@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 04:47:06 +0100
+Subject: [PATCH 26/29] leds: rgb: aw22127: Reject frames longer than 8191 ms
+
+The MCU takes frame durations of at most 8191 ms: with a longer one it
+runs the program but leaves that zone dark. A pattern entry longer than
+that was clamped to 65535 ms and silently gave a dark LED; reject it
+instead.
+
+The unit was measured as 1 ms (three 10 s cycles took about 30 s).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/leds/rgb/leds-aw22127.c | 17 ++++++++++++-----
+ 1 file changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/leds/rgb/leds-aw22127.c b/drivers/leds/rgb/leds-aw22127.c
+index 6454f628e..8702fade3 100644
+--- a/drivers/leds/rgb/leds-aw22127.c
++++ b/drivers/leds/rgb/leds-aw22127.c
+@@ -10,7 +10,9 @@
+  *
+  *   duration (ms, big endian), start level, end level, red, green, blue
+  *
+- * the level ramping linearly from start to end over the frame.
++ * the duration being at most 8191 ms (the MCU leaves a zone dark if it
++ * is longer) and the level ramping linearly from start to end over the
++ * frame.
+  *
+  * The board this was written for (the Nubia RedMagic 9S Pro) uses two
+  * groups: the fan ring, four zones, and a group with the left and right
+@@ -58,6 +60,7 @@
+ 
+ #define AW22127_MAX_LEVEL		0xff
+ #define AW22127_STATIC_MS		1000
++#define AW22127_MAX_MS			8191
+ /* The MCU drops a program streamed before it has stopped the old one */
+ #define AW22127_STOP_DELAY_MS		200
+ 
+@@ -332,9 +335,9 @@ static int aw22127_brightness_set(struct led_classdev *cdev,
+ }
+ 
+ /*
+- * Each pattern entry is a frame of delta_t ms whose level ramps from the
+- * entry's brightness to the next entry's; the colour is the LED's
+- * multi_intensity.
++ * Each pattern entry is a frame of delta_t ms (1 to 8191) whose level
++ * ramps from the entry's brightness to the next entry's; the colour is the
++ * LED's multi_intensity.
+  */
+ static int aw22127_pattern_set(struct led_classdev *cdev,
+ 			       struct led_pattern *pattern, u32 len, int repeat)
+@@ -351,6 +354,10 @@ static int aw22127_pattern_set(struct led_classdev *cdev,
+ 	if (!len || len > AW22127_MAX_FRAMES || repeat > 0xff)
+ 		return -EINVAL;
+ 
++	for (i = 0; i < len; i++)
++		if (pattern[i].delta_t > AW22127_MAX_MS)
++			return -EINVAL;
++
+ 	guard(mutex)(&chip->lock);
+ 
+ 	memcpy(saved, led->frames, sizeof(saved));
+@@ -365,7 +372,7 @@ static int aw22127_pattern_set(struct led_classdev *cdev,
+ 		u32 next = pattern[(i + 1) % len].brightness;
+ 		unsigned int c;
+ 
+-		f->duration = clamp_t(u32, pattern[i].delta_t, 1, U16_MAX);
++		f->duration = max_t(u32, pattern[i].delta_t, 1);
+ 		f->start = min_t(u32, pattern[i].brightness, max) * AW22127_MAX_LEVEL / max;
+ 		f->end = min_t(u32, next, max) * AW22127_MAX_LEVEL / max;
+ 		for (c = 0; c < 3; c++)

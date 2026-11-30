@@ -1,0 +1,107 @@
+#!/bin/bash
+# Minimal test userspace for a first `fastboot boot` of the nx769j kernel.
+# Brings up a USB serial console (ACM, /dev/ttyGS0) and a shell on it.
+# Writes nothing to the phone's storage. If the USB gadget never comes up,
+# it powers off after GIVE_UP seconds.
+
+GIVE_UP=90
+
+export PATH=/usr/bin
+mkdir -p /proc /sys /dev /run /tmp /sys/kernel/config
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mount -t configfs configfs /sys/kernel/config
+mkdir -p /sys/fs/pstore && mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+
+log() { echo "nx769j-init: $*" > /dev/kmsg; }
+
+log "userspace up: $(uname -r)"
+if [ -e /sys/firmware/devicetree/base/chosen/linux,fdt-handoff ]; then
+	log "fdt-handoff marker present (built-in tree booted)"
+else
+	log "fdt-handoff marker MISSING"
+fi
+
+# Wait for the USB device controller (dwc3 at a600000).
+udc=
+for i in $(seq 1 "$GIVE_UP"); do
+	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+	[ -n "$udc" ] && break
+	sleep 1
+done
+if [ -z "$udc" ]; then
+	log "no UDC after ${GIVE_UP}s, powering off"
+	sleep 2
+	# Power off, not reboot: visible as the lit splash going dark, and it
+	# does not depend on the reset path working.
+	echo o > /proc/sysrq-trigger
+fi
+log "UDC $udc"
+
+# Gadget: ACM serial console plus NCM network (not configured here).
+g=/sys/kernel/config/usb_gadget/g1
+mkdir -p $g
+echo 0x1d6b > $g/idVendor	# Linux Foundation
+echo 0x0104 > $g/idProduct	# Multifunction Composite Gadget
+mkdir -p $g/strings/0x409
+echo "nx769j-test" > $g/strings/0x409/serialnumber
+echo "Linux" > $g/strings/0x409/manufacturer
+echo "RedMagic 9S Pro test kernel" > $g/strings/0x409/product
+mkdir -p $g/configs/c.1/strings/0x409
+echo "ACM+NCM" > $g/configs/c.1/strings/0x409/configuration
+mkdir -p $g/functions/acm.usb0 $g/functions/ncm.usb0
+ln -s $g/functions/acm.usb0 $g/configs/c.1/
+ln -s $g/functions/ncm.usb0 $g/configs/c.1/
+echo "$udc" > $g/UDC
+log "gadget bound"
+
+# USB network (NCM) with IPv6 link-local addresses only, for file transfers
+# from the host (bash's /dev/tcp); nothing else configures it.
+ip link set lo up
+ip link set usb0 up 2>/dev/null
+
+# The ADSP runs the battery and charger firmware: without it there is no
+# power supply. Its firmware is read in place from this slot's modem
+# partition, mounted read-only; only the ADSP's files are linked, so the
+# modem and the CDSP stay off.
+start_adsp() {
+	local slot part u d f fw=/lib/firmware/qcom/sm8650/nubia/nx769j
+	slot=$(sed -n 's/^androidboot\.slot_suffix = "\(.*\)"$/\1/p' /proc/bootconfig)
+	for u in /sys/class/block/*/uevent; do
+		if grep -qx "PARTNAME=modem${slot:-_b}" "$u"; then
+			d=${u%/uevent}
+			part=${d##*/}
+			break
+		fi
+	done
+	if [ -z "$part" ]; then
+		log "no modem${slot} partition, ADSP not started"
+		return
+	fi
+	mkdir -p /mnt/modem "$fw"
+	if ! mount -t vfat -o ro "/dev/$part" /mnt/modem; then
+		log "cannot mount $part (modem$slot), ADSP not started"
+		return
+	fi
+	for f in /mnt/modem/image/adsp.* /mnt/modem/image/adsp_dtb.* \
+		 /mnt/modem/image/*.jsn; do
+		ln -sf "$f" "$fw/"
+	done
+	local m dir=/lib/modules/$(uname -r)
+	while read -r m; do
+		insmod "$dir/$m" || log "insmod $m failed"
+	done < "$dir/load.order"
+	log "ADSP modules loaded (firmware from $part, modem$slot)"
+}
+start_adsp &
+
+# Shell on the USB serial console, restarted when it exits.
+while true; do
+	if [ -c /dev/ttyGS0 ]; then
+		setsid bash -i < /dev/ttyGS0 > /dev/ttyGS0 2>&1
+	fi
+	sleep 1
+done

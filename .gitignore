@@ -1,0 +1,13 @@
+# Never publish: proprietary firmware, loaders, boot images, partition dumps
+*.img
+*.bin
+*.mbn
+*.mdt
+*.elf
+*.b[0-9][0-9]
+*.zip
+*.dtb
+*.apk
+record.md
+NOTES.md
+initramfs/out/

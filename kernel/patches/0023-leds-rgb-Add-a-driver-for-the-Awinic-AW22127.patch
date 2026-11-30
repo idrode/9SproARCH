@@ -1,0 +1,707 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 19:10:26 +0100
+Subject: [PATCH 23/29] leds: rgb: Add a driver for the Awinic AW22127
+
+The AW22127's MCU runs its firmware from on-chip flash, which is never
+written here, and plays programs streamed by the host: one per group of
+RGB zones, every zone looping through frames of a duration, a level
+ramp and a colour.
+
+Register every zone as a multicolor LED: a static colour is one frame,
+and a pattern trigger hw_pattern becomes the zone's frames. Whole group
+programs, such as effects running across zones, can be loaded through
+the fan_program and logo_program attributes.
+
+The MCU drops a program streamed before it has stopped the previous
+one, so wait after stopping a group; the vendor's interrupt handler,
+which puts the chip in standby when a function completes, is not
+reproduced.
+
+Based on the GPL-2.0 vendor driver in the Nubia NX769J kernel.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/leds/rgb/Kconfig        |  12 +
+ drivers/leds/rgb/Makefile       |   1 +
+ drivers/leds/rgb/leds-aw22127.c | 637 ++++++++++++++++++++++++++++++++
+ 3 files changed, 650 insertions(+)
+ create mode 100644 drivers/leds/rgb/leds-aw22127.c
+
+diff --git a/drivers/leds/rgb/Kconfig b/drivers/leds/rgb/Kconfig
+index 6e9ab5f60..cc24d68c3 100644
+--- a/drivers/leds/rgb/Kconfig
++++ b/drivers/leds/rgb/Kconfig
+@@ -2,6 +2,18 @@
+ 
+ if LEDS_CLASS_MULTICOLOR
+ 
++config LEDS_AW22127
++	tristate "LED support for the Awinic AW22127"
++	depends on I2C
++	select REGMAP_I2C
++	help
++	  Say Y here to drive the RGB LEDs of an Awinic AW22127 controller,
++	  whose MCU runs programs of frames for groups of zones, such as the
++	  fan, trigger and logo lights of the Nubia RedMagic 9S Pro.
++
++	  To compile this driver as a module, choose M here: the module
++	  will be called leds-aw22127.
++
+ config LEDS_GROUP_MULTICOLOR
+ 	tristate "LEDs group multi-color support"
+ 	depends on OF
+diff --git a/drivers/leds/rgb/Makefile b/drivers/leds/rgb/Makefile
+index cc0f2df66..49a1fff78 100644
+--- a/drivers/leds/rgb/Makefile
++++ b/drivers/leds/rgb/Makefile
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: GPL-2.0
+ 
++obj-$(CONFIG_LEDS_AW22127)		+= leds-aw22127.o
+ obj-$(CONFIG_LEDS_GROUP_MULTICOLOR)	+= leds-group-multicolor.o
+ obj-$(CONFIG_LEDS_KTD202X)		+= leds-ktd202x.o
+ obj-$(CONFIG_LEDS_LP5812)		+= leds-lp5812.o
+diff --git a/drivers/leds/rgb/leds-aw22127.c b/drivers/leds/rgb/leds-aw22127.c
+new file mode 100644
+index 000000000..6454f628e
+--- /dev/null
++++ b/drivers/leds/rgb/leds-aw22127.c
+@@ -0,0 +1,637 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Awinic AW22127 RGB LED controller with an MCU
++ *
++ * The chip drives its LEDs from a small program that its MCU runs: the
++ * MCU firmware lives in on-chip flash (programmed by the vendor; never
++ * written here) and the host only streams programs to it. Each program
++ * covers one group of RGB zones; every zone loops through a list of
++ * frames:
++ *
++ *   duration (ms, big endian), start level, end level, red, green, blue
++ *
++ * the level ramping linearly from start to end over the frame.
++ *
++ * The board this was written for (the Nubia RedMagic 9S Pro) uses two
++ * groups: the fan ring, four zones, and a group with the left and right
++ * shoulder triggers and the logo, three zones. The fan ring is only lit
++ * while the fan is powered.
++ *
++ * Each zone is a multicolor LED: a static colour is a single frame, and
++ * a hardware pattern (the "pattern" trigger's hw_pattern) becomes the
++ * zone's frames. Whole programs, such as effects running across zones,
++ * can also be loaded through the fan_program and logo_program attributes.
++ *
++ * Based on the GPL-2.0 vendor driver from the Nubia NX769J kernel.
++ */
++
++#include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/led-class-multicolor.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/property.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++
++#define AW22127_REG_CHIPID		0x00
++#define AW22127_REG_SRST		0x01
++#define AW22127_REG_GCR			0x02
++#define AW22127_REG_MCUCTR		0x04
++#define AW22127_REG_TASK0		0x05
++#define AW22127_REG_TASK1		0x06
++#define AW22127_REG_INTEN		0x09
++#define AW22127_REG_IMAX		0x0b
++#define AW22127_REG_AUDCTR		0x0c
++#define AW22127_REG_PAGE		0xff
++
++#define AW22127_CHIPID			0x27
++#define AW22127_SRST_RESET		0x55
++#define AW22127_SRST_READY		0x76
++#define AW22127_GCR_CHIPEN		BIT(0)
++#define AW22127_MCUCTR_WORK		BIT(0)
++#define AW22127_MCUCTR_RUN		BIT(1)
++#define AW22127_MCUCTR_WAKEUP		BIT(2)
++#define AW22127_IMAX_30MA		0x04
++
++#define AW22127_MAX_LEVEL		0xff
++#define AW22127_STATIC_MS		1000
++/* The MCU drops a program streamed before it has stopped the old one */
++#define AW22127_STOP_DELAY_MS		200
++
++#define AW22127_GROUP_FAN		0
++#define AW22127_GROUP_LOGO		1
++#define AW22127_NUM_GROUPS		2
++#define AW22127_FAN_ZONES		4
++#define AW22127_LOGO_ZONES		3
++#define AW22127_NUM_ZONES		(AW22127_FAN_ZONES + AW22127_LOGO_ZONES)
++
++#define AW22127_HDR_LEN			21
++#define AW22127_ZONE_HDR_LEN		9
++#define AW22127_FRAME_LEN		7
++/* Largest programs seen to run; longer ones lose their last zones */
++#define AW22127_FAN_MAX_LEN		313
++#define AW22127_LOGO_MAX_LEN		135
++#define AW22127_MAX_FRAMES		36
++
++struct aw22127_frame {
++	u16 duration;
++	u8 start;
++	u8 end;
++	u8 rgb[3];
++};
++
++struct aw22127;
++
++struct aw22127_led {
++	struct aw22127 *chip;
++	struct led_classdev_mc mc;
++	struct mc_subled subled[3];
++	unsigned int zone;
++	unsigned int num_frames;
++	u8 repeat;
++	bool pattern;
++	struct aw22127_frame frames[AW22127_MAX_FRAMES];
++};
++
++struct aw22127_group {
++	u8 id;
++	u8 start_cmd;
++	u8 end_cmd;
++	u8 hdr;
++	unsigned int first_zone;
++	unsigned int num_zones;
++	size_t max_len;
++};
++
++struct aw22127 {
++	struct device *dev;
++	struct regmap *regmap;
++	struct gpio_desc *reset;
++	struct regulator *vfan;
++	bool vfan_on;
++	struct mutex lock;
++	struct aw22127_led *zones[AW22127_NUM_ZONES];
++	u8 prog[AW22127_FAN_MAX_LEN];
++};
++
++static const struct aw22127_group aw22127_groups[AW22127_NUM_GROUPS] = {
++	[AW22127_GROUP_FAN] = {
++		.id = 0x00, .start_cmd = 0x01, .end_cmd = 0x80, .hdr = 0x01,
++		.first_zone = 0, .num_zones = AW22127_FAN_ZONES,
++		.max_len = AW22127_FAN_MAX_LEN,
++	},
++	[AW22127_GROUP_LOGO] = {
++		.id = 0x01, .start_cmd = 0x41, .end_cmd = 0x81, .hdr = 0x00,
++		.first_zone = AW22127_FAN_ZONES, .num_zones = AW22127_LOGO_ZONES,
++		.max_len = AW22127_LOGO_MAX_LEN,
++	},
++};
++
++static const struct regmap_config aw22127_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = 0xff,
++};
++
++static unsigned int aw22127_zone_group(unsigned int zone)
++{
++	return zone < AW22127_FAN_ZONES ? AW22127_GROUP_FAN : AW22127_GROUP_LOGO;
++}
++
++static int aw22127_vfan_set(struct aw22127 *chip, bool on)
++{
++	int ret;
++
++	if (!chip->vfan || chip->vfan_on == on)
++		return 0;
++
++	ret = on ? regulator_enable(chip->vfan) : regulator_disable(chip->vfan);
++	if (!ret)
++		chip->vfan_on = on;
++
++	return ret;
++}
++
++static int aw22127_stop(struct aw22127 *chip, unsigned int group)
++{
++	const struct aw22127_group *g = &aw22127_groups[group];
++	int ret;
++
++	ret = regmap_write(chip->regmap, AW22127_REG_PAGE, 0);
++	if (!ret && group == AW22127_GROUP_FAN)
++		ret = regmap_write(chip->regmap, AW22127_REG_AUDCTR, 0);
++	if (!ret)
++		ret = regmap_write(chip->regmap, AW22127_REG_TASK0, g->start_cmd);
++	if (ret)
++		return ret;
++
++	msleep(AW22127_STOP_DELAY_MS);
++
++	return 0;
++}
++
++/* Stop the group, then stream a program to it and start it */
++static int aw22127_load(struct aw22127 *chip, unsigned int group,
++			const u8 *prog, size_t len)
++{
++	const struct aw22127_group *g = &aw22127_groups[group];
++	size_t i;
++	int ret;
++
++	if (group == AW22127_GROUP_FAN) {
++		ret = aw22127_vfan_set(chip, true);
++		if (ret)
++			return ret;
++	}
++
++	ret = aw22127_stop(chip, group);
++	if (ret)
++		return ret;
++
++	for (i = 0; i < len; i++) {
++		ret = regmap_write(chip->regmap, AW22127_REG_TASK1, prog[i]);
++		if (!ret)
++			ret = regmap_write(chip->regmap, AW22127_REG_MCUCTR,
++					   AW22127_MCUCTR_WORK |
++					   AW22127_MCUCTR_RUN |
++					   AW22127_MCUCTR_WAKEUP);
++		if (ret)
++			return ret;
++	}
++
++	return regmap_write(chip->regmap, AW22127_REG_TASK0, g->end_cmd);
++}
++
++static void aw22127_static_frame(struct aw22127_led *led)
++{
++	struct aw22127_frame *f = &led->frames[0];
++	enum led_brightness brightness = led->mc.led_cdev.brightness;
++	unsigned int i;
++
++	led_mc_calc_color_components(&led->mc, brightness);
++
++	f->duration = AW22127_STATIC_MS;
++	f->start = AW22127_MAX_LEVEL;
++	f->end = AW22127_MAX_LEVEL;
++	for (i = 0; i < 3; i++)
++		f->rgb[i] = led->subled[i].brightness;
++
++	led->num_frames = 1;
++	led->repeat = 0;
++}
++
++static bool aw22127_led_lit(struct aw22127_led *led)
++{
++	unsigned int i;
++
++	if (!led)
++		return false;
++	if (led->pattern)
++		return true;
++
++	for (i = 0; i < 3; i++)
++		if (led->frames[0].rgb[i])
++			return true;
++
++	return false;
++}
++
++/* Build a group's program from its zones' frames and load it */
++static int aw22127_update_group(struct aw22127 *chip, unsigned int group)
++{
++	const struct aw22127_group *g = &aw22127_groups[group];
++	static const struct aw22127_frame off = { .duration = AW22127_STATIC_MS };
++	bool lit = false;
++	unsigned int z, i;
++	u8 *p = chip->prog;
++	size_t len;
++
++	len = AW22127_HDR_LEN + g->num_zones * (AW22127_ZONE_HDR_LEN + 1);
++	for (z = 0; z < g->num_zones; z++) {
++		struct aw22127_led *led = chip->zones[g->first_zone + z];
++
++		len += AW22127_FRAME_LEN * (led ? led->num_frames : 1);
++		lit |= aw22127_led_lit(led);
++	}
++
++	if (len > g->max_len)
++		return -E2BIG;
++
++	if (!lit) {
++		int ret = aw22127_stop(chip, group);
++
++		if (!ret && group == AW22127_GROUP_FAN)
++			ret = aw22127_vfan_set(chip, false);
++
++		return ret;
++	}
++
++	memset(p, 0, AW22127_HDR_LEN);
++	p[0] = g->id;
++	p[1] = g->end_cmd;
++	p[2] = g->hdr;
++	p[3] = 0x01;
++	p[4] = 0x07;
++	p[7] = 0x01;
++	p[8] = g->num_zones;
++	p += AW22127_HDR_LEN;
++
++	for (z = 0; z < g->num_zones; z++) {
++		struct aw22127_led *led = chip->zones[g->first_zone + z];
++
++		memset(p, 0, AW22127_ZONE_HDR_LEN);
++		p[0] = led ? led->repeat : 0;
++		p[1] = 0x01;
++		p[2] = led ? led->num_frames : 1;
++		p += AW22127_ZONE_HDR_LEN;
++	}
++
++	for (z = 0; z < g->num_zones; z++) {
++		struct aw22127_led *led = chip->zones[g->first_zone + z];
++		const struct aw22127_frame *frames = led ? led->frames : &off;
++		unsigned int n = led ? led->num_frames : 1;
++
++		*p++ = z;
++		for (i = 0; i < n; i++) {
++			const struct aw22127_frame *f = &frames[i];
++
++			*p++ = f->duration >> 8;
++			*p++ = f->duration & 0xff;
++			*p++ = f->start;
++			*p++ = f->end;
++			memcpy(p, f->rgb, 3);
++			p += 3;
++		}
++	}
++
++	return aw22127_load(chip, group, chip->prog, len);
++}
++
++static struct aw22127_led *to_aw22127_led(struct led_classdev *cdev)
++{
++	return container_of(lcdev_to_mccdev(cdev), struct aw22127_led, mc);
++}
++
++static int aw22127_brightness_set(struct led_classdev *cdev,
++				  enum led_brightness brightness)
++{
++	struct aw22127_led *led = to_aw22127_led(cdev);
++	struct aw22127 *chip = led->chip;
++
++	guard(mutex)(&chip->lock);
++
++	if (led->pattern)
++		return 0;
++
++	aw22127_static_frame(led);
++
++	return aw22127_update_group(chip, aw22127_zone_group(led->zone));
++}
++
++/*
++ * Each pattern entry is a frame of delta_t ms whose level ramps from the
++ * entry's brightness to the next entry's; the colour is the LED's
++ * multi_intensity.
++ */
++static int aw22127_pattern_set(struct led_classdev *cdev,
++			       struct led_pattern *pattern, u32 len, int repeat)
++{
++	struct aw22127_led *led = to_aw22127_led(cdev);
++	struct aw22127 *chip = led->chip;
++	unsigned int max = cdev->max_brightness;
++	struct aw22127_frame saved[AW22127_MAX_FRAMES];
++	unsigned int saved_num, i;
++	u8 saved_repeat;
++	bool saved_pattern;
++	int ret;
++
++	if (!len || len > AW22127_MAX_FRAMES || repeat > 0xff)
++		return -EINVAL;
++
++	guard(mutex)(&chip->lock);
++
++	memcpy(saved, led->frames, sizeof(saved));
++	saved_num = led->num_frames;
++	saved_repeat = led->repeat;
++	saved_pattern = led->pattern;
++
++	led_mc_calc_color_components(&led->mc, max);
++
++	for (i = 0; i < len; i++) {
++		struct aw22127_frame *f = &led->frames[i];
++		u32 next = pattern[(i + 1) % len].brightness;
++		unsigned int c;
++
++		f->duration = clamp_t(u32, pattern[i].delta_t, 1, U16_MAX);
++		f->start = min_t(u32, pattern[i].brightness, max) * AW22127_MAX_LEVEL / max;
++		f->end = min_t(u32, next, max) * AW22127_MAX_LEVEL / max;
++		for (c = 0; c < 3; c++)
++			f->rgb[c] = led->subled[c].brightness;
++	}
++
++	led->num_frames = len;
++	led->repeat = repeat < 0 ? 0 : repeat;
++	led->pattern = true;
++
++	ret = aw22127_update_group(chip, aw22127_zone_group(led->zone));
++	if (ret) {
++		memcpy(led->frames, saved, sizeof(saved));
++		led->num_frames = saved_num;
++		led->repeat = saved_repeat;
++		led->pattern = saved_pattern;
++	}
++
++	return ret;
++}
++
++static int aw22127_pattern_clear(struct led_classdev *cdev)
++{
++	struct aw22127_led *led = to_aw22127_led(cdev);
++	struct aw22127 *chip = led->chip;
++
++	guard(mutex)(&chip->lock);
++
++	led->pattern = false;
++	aw22127_static_frame(led);
++
++	return aw22127_update_group(chip, aw22127_zone_group(led->zone));
++}
++
++/*
++ * Raw programs: the bytes of a whole group program, header included, as
++ * the vendor's effect files stream them. Setting any LED of the group
++ * afterwards replaces it.
++ */
++static ssize_t aw22127_program_store(struct device *dev, unsigned int group,
++				     const char *buf, size_t count)
++{
++	struct aw22127 *chip = dev_get_drvdata(dev);
++	const struct aw22127_group *g = &aw22127_groups[group];
++	int ret;
++
++	if (count < AW22127_HDR_LEN || count > g->max_len ||
++	    buf[1] != g->end_cmd || buf[8] != g->num_zones)
++		return -EINVAL;
++
++	guard(mutex)(&chip->lock);
++
++	ret = aw22127_load(chip, group, (const u8 *)buf, count);
++
++	return ret ? ret : count;
++}
++
++static ssize_t fan_program_store(struct device *dev,
++				 struct device_attribute *attr,
++				 const char *buf, size_t count)
++{
++	return aw22127_program_store(dev, AW22127_GROUP_FAN, buf, count);
++}
++static DEVICE_ATTR_WO(fan_program);
++
++static ssize_t logo_program_store(struct device *dev,
++				  struct device_attribute *attr,
++				  const char *buf, size_t count)
++{
++	return aw22127_program_store(dev, AW22127_GROUP_LOGO, buf, count);
++}
++static DEVICE_ATTR_WO(logo_program);
++
++static struct attribute *aw22127_prog_attrs[] = {
++	&dev_attr_fan_program.attr,
++	&dev_attr_logo_program.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(aw22127_prog);
++
++static int aw22127_chip_init(struct aw22127 *chip)
++{
++	struct regmap *map = chip->regmap;
++	unsigned int val;
++	int ret;
++
++	gpiod_set_value_cansleep(chip->reset, 1);
++	usleep_range(1000, 2000);
++	gpiod_set_value_cansleep(chip->reset, 0);
++	usleep_range(1000, 2000);
++
++	regmap_write(map, AW22127_REG_PAGE, 0);
++	regmap_write(map, AW22127_REG_SRST, AW22127_SRST_RESET);
++	usleep_range(2000, 3000);
++
++	ret = regmap_read(map, AW22127_REG_SRST, &val);
++	if (ret)
++		return ret;
++	if (val != AW22127_SRST_READY)
++		return dev_err_probe(chip->dev, -ENODEV,
++				     "not ready after reset (%#x)\n", val);
++
++	ret = regmap_read(map, AW22127_REG_CHIPID, &val);
++	if (ret)
++		return ret;
++	if (val != AW22127_CHIPID)
++		return dev_err_probe(chip->dev, -ENODEV,
++				     "unknown chip id %#x\n", val);
++
++	/* Enable the chip, then start the MCU with both groups idle */
++	regmap_write(map, AW22127_REG_GCR, AW22127_GCR_CHIPEN);
++	usleep_range(2000, 3000);
++	regmap_write(map, AW22127_REG_INTEN, 0);
++	regmap_write(map, AW22127_REG_AUDCTR, 0);
++	regmap_write(map, AW22127_REG_IMAX, AW22127_IMAX_30MA);
++	regmap_write(map, AW22127_REG_TASK0,
++		     aw22127_groups[AW22127_GROUP_FAN].start_cmd);
++	regmap_write(map, AW22127_REG_MCUCTR, AW22127_MCUCTR_WORK);
++	regmap_write(map, AW22127_REG_MCUCTR,
++		     AW22127_MCUCTR_WORK | AW22127_MCUCTR_RUN);
++	ret = regmap_write(map, AW22127_REG_TASK0,
++			   aw22127_groups[AW22127_GROUP_LOGO].start_cmd);
++	if (ret)
++		return ret;
++
++	msleep(AW22127_STOP_DELAY_MS);
++
++	return 0;
++}
++
++static int aw22127_add_led(struct aw22127 *chip, struct fwnode_handle *node)
++{
++	struct led_init_data init_data = { .fwnode = node };
++	struct fwnode_handle *child;
++	struct aw22127_led *led;
++	unsigned int n = 0;
++	u32 zone, color;
++	int ret;
++
++	ret = fwnode_property_read_u32(node, "reg", &zone);
++	if (ret || zone >= AW22127_NUM_ZONES || chip->zones[zone])
++		return dev_err_probe(chip->dev, -EINVAL, "bad zone %u\n", zone);
++
++	led = devm_kzalloc(chip->dev, sizeof(*led), GFP_KERNEL);
++	if (!led)
++		return -ENOMEM;
++
++	fwnode_for_each_child_node(node, child) {
++		if (n >= ARRAY_SIZE(led->subled) ||
++		    fwnode_property_read_u32(child, "color", &color)) {
++			fwnode_handle_put(child);
++			return dev_err_probe(chip->dev, -EINVAL,
++					     "zone %u: bad colours\n", zone);
++		}
++		led->subled[n].color_index = color;
++		led->subled[n].channel = n;
++		led->subled[n].intensity = AW22127_MAX_LEVEL;
++		n++;
++	}
++	if (n != ARRAY_SIZE(led->subled))
++		return dev_err_probe(chip->dev, -EINVAL,
++				     "zone %u needs red, green and blue\n", zone);
++
++	led->chip = chip;
++	led->zone = zone;
++	led->num_frames = 1;
++	led->frames[0].duration = AW22127_STATIC_MS;
++	led->mc.subled_info = led->subled;
++	led->mc.num_colors = n;
++	led->mc.led_cdev.max_brightness = AW22127_MAX_LEVEL;
++	led->mc.led_cdev.brightness_set_blocking = aw22127_brightness_set;
++	led->mc.led_cdev.pattern_set = aw22127_pattern_set;
++	led->mc.led_cdev.pattern_clear = aw22127_pattern_clear;
++	chip->zones[zone] = led;
++
++	return devm_led_classdev_multicolor_register_ext(chip->dev, &led->mc,
++							 &init_data);
++}
++
++static void aw22127_shutdown(void *data)
++{
++	struct aw22127 *chip = data;
++
++	mutex_lock(&chip->lock);
++	aw22127_stop(chip, AW22127_GROUP_FAN);
++	aw22127_stop(chip, AW22127_GROUP_LOGO);
++	regmap_write(chip->regmap, AW22127_REG_GCR, 0);
++	gpiod_set_value_cansleep(chip->reset, 1);
++	aw22127_vfan_set(chip, false);
++	mutex_unlock(&chip->lock);
++}
++
++static int aw22127_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct aw22127 *chip;
++	int ret;
++
++	chip = devm_kzalloc(dev, sizeof(*chip), GFP_KERNEL);
++	if (!chip)
++		return -ENOMEM;
++
++	chip->dev = dev;
++	i2c_set_clientdata(client, chip);
++
++	ret = devm_mutex_init(dev, &chip->lock);
++	if (ret)
++		return ret;
++
++	chip->regmap = devm_regmap_init_i2c(client, &aw22127_regmap_config);
++	if (IS_ERR(chip->regmap))
++		return PTR_ERR(chip->regmap);
++
++	chip->reset = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++	if (IS_ERR(chip->reset))
++		return dev_err_probe(dev, PTR_ERR(chip->reset),
++				     "failed to get reset gpio\n");
++
++	chip->vfan = devm_regulator_get_optional(dev, "vfan");
++	if (IS_ERR(chip->vfan)) {
++		if (PTR_ERR(chip->vfan) != -ENODEV)
++			return dev_err_probe(dev, PTR_ERR(chip->vfan),
++					     "failed to get vfan\n");
++		chip->vfan = NULL;
++	}
++
++	ret = aw22127_chip_init(chip);
++	if (ret)
++		return ret;
++
++	/* Runs after the LEDs, registered below, are gone */
++	ret = devm_add_action_or_reset(dev, aw22127_shutdown, chip);
++	if (ret)
++		return ret;
++
++	device_for_each_child_node_scoped(dev, child) {
++		ret = aw22127_add_led(chip, child);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static const struct of_device_id aw22127_of_match[] = {
++	{ .compatible = "awinic,aw22127" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, aw22127_of_match);
++
++static const struct i2c_device_id aw22127_id[] = {
++	{ "aw22127" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, aw22127_id);
++
++static struct i2c_driver aw22127_driver = {
++	.driver = {
++		.name = "leds-aw22127",
++		.of_match_table = aw22127_of_match,
++		.dev_groups = aw22127_prog_groups,
++	},
++	.probe = aw22127_probe,
++	.id_table = aw22127_id,
++};
++module_i2c_driver(aw22127_driver);
++
++MODULE_DESCRIPTION("Awinic AW22127 RGB LED controller driver");
++MODULE_LICENSE("GPL");

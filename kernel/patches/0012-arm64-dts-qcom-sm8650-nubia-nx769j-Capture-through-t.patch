@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 18:14:06 +0100
+Subject: [PATCH 12/29] arm64: dts: qcom: sm8650-nubia-nx769j: Capture through
+ the TX SoundWire input DAI
+
+Since sm8650.dtsi gives swr2 its output port, qcom,dout-ports = <1>,
+the controller's DAI 0 is that output port, playback only: the WCD
+Capture link left the SoundWire master out of the stream, no master
+port was set up and the capture read zeros. Take its first input DAI,
+as the X1E boards with the same swr2 layout do.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index de282eaae..2187ae29f 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -235,7 +235,7 @@ cpu {
+ 			};
+ 
+ 			codec {
+-				sound-dai = <&wcd939x 1>, <&swr2 0>, <&lpass_txmacro 0>;
++				sound-dai = <&wcd939x 1>, <&swr2 1>, <&lpass_txmacro 0>;
+ 			};
+ 
+ 			platform {

@@ -1,0 +1,480 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 17:40:15 +0100
+Subject: [PATCH 19/29] Input: Add a driver for the Awinic AW9620x SAR sensor
+
+The AW96203/AW96205/AW96208 run their own firmware from on-chip flash,
+which the vendor programs. Reset the MCU, wait for the firmware to come
+up, load the board's register configuration and report the proximity
+state of one channel as a key. The chip sleeps while the input device
+is closed.
+
+The flash is never written: a chip with the old ROM bootloader or no
+firmware is left alone.
+
+Based on the GPL-2.0 vendor driver in the Nubia NX769J kernel.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/input/misc/Kconfig   |  12 +
+ drivers/input/misc/Makefile  |   1 +
+ drivers/input/misc/aw9620x.c | 415 +++++++++++++++++++++++++++++++++++
+ 3 files changed, 428 insertions(+)
+ create mode 100644 drivers/input/misc/aw9620x.c
+
+diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
+index 483df8fd3..009295c3a 100644
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -137,6 +137,18 @@ config INPUT_AW86927
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called aw86927.
+ 
++config INPUT_AW9620X
++	tristate "Awinic AW9620x SAR sensor touch key"
++	depends on I2C && INPUT
++	select REGMAP_I2C
++	help
++	  Say Y here if you have an Awinic AW96203/AW96205/AW96208
++	  capacitive (SAR) sensor used as a touch key, such as the
++	  shoulder triggers of the Nubia RedMagic 9S Pro.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called aw9620x.
++
+ config INPUT_BBNSM_PWRKEY
+ 	tristate "NXP BBNSM Power Key Driver"
+ 	depends on ARCH_MXC || COMPILE_TEST
+diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
+index 9bad2604e..52289d3fe 100644
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -24,6 +24,7 @@ obj-$(CONFIG_INPUT_ATI_REMOTE2)		+= ati_remote2.o
+ obj-$(CONFIG_INPUT_ATLAS_BTNS)		+= atlas_btns.o
+ obj-$(CONFIG_INPUT_ATMEL_CAPTOUCH)	+= atmel_captouch.o
+ obj-$(CONFIG_INPUT_AW86927)		+= aw86927.o
++obj-$(CONFIG_INPUT_AW9620X)		+= aw9620x.o
+ obj-$(CONFIG_INPUT_BBNSM_PWRKEY)	+= nxp-bbnsm-pwrkey.o
+ obj-$(CONFIG_INPUT_BMA150)		+= bma150.o
+ obj-$(CONFIG_INPUT_CM109)		+= cm109.o
+diff --git a/drivers/input/misc/aw9620x.c b/drivers/input/misc/aw9620x.c
+new file mode 100644
+index 000000000..1c737f23f
+--- /dev/null
++++ b/drivers/input/misc/aw9620x.c
+@@ -0,0 +1,415 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Awinic AW9620x capacitive (SAR) sensor, used as a touch key
++ *
++ * The AW96203/AW96205/AW96208 run their own firmware from on-chip flash.
++ * The vendor programs that flash, so this driver never writes it: it only
++ * resets the MCU, waits for the firmware to come up, loads the board's
++ * register configuration and reports the proximity state of one channel
++ * as a key.
++ *
++ * Based on the GPL-2.0 vendor driver from the Nubia NX769J kernel.
++ */
++
++#include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/firmware.h>
++#include <linux/i2c.h>
++#include <linux/input.h>
++#include <linux/interrupt.h>
++#include <linux/iopoll.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++#include <linux/unaligned.h>
++
++#define AW9620X_REG_SCANCTRL0		0x1a00
++#define AW9620X_REG_FWVER		0x1a10
++#define AW9620X_REG_STAT0		0x1a18
++#define AW9620X_REG_CMD			0x4408
++#define AW9620X_REG_HOSTIRQSRC		0x4410
++#define AW9620X_REG_HOSTIRQEN		0x4414
++#define AW9620X_REG_MCFG00		0x4444
++#define AW9620X_REG_FLASH_WAKE_UP	0x4700
++#define AW9620X_REG_BOOT_LOADER_ACTIVE	0x4748
++#define AW9620X_REG_CHIP_ID		0xff00
++#define AW9620X_REG_RSTNALL		0xff18
++#define AW9620X_REG_APB_ACCESS_EN	0xff20
++
++#define AW9620X_MCFG00_CPU_HALT		BIT(16)
++#define AW9620X_APB_ACCESS_ALL		0x3cffffff
++#define AW9620X_APB_ACCESS_RESET	0x3c00f091
++#define AW9620X_RSTNALL_RESET		0x3c
++#define AW9620X_FLASH_WAKE_UP		0x110
++#define AW9620X_FLASH_RUN		0x102
++
++#define AW9620X_CMD_ACTIVE		1
++#define AW9620X_CMD_SLEEP		2
++
++#define AW9620X_IRQ_INIT_OVER		BIT(0)
++
++#define AW96203_CHIP_ID			0x20226203
++#define AW96205_CHIP_ID			0x20226205
++#define AW96208_CHIP_ID			0x20226208
++
++#define AW9620X_POWER_ON_DELAY_MS	25
++#define AW9620X_INIT_TIMEOUT_US		(100 * USEC_PER_MSEC)
++
++/* Register configuration file ("aw9620x_reg_N.bin" in the vendor's tree) */
++#define AW9620X_BIN_HDR_LEN		60
++#define AW9620X_BIN_DATA_LEN		16
++#define AW9620X_BIN_CHIP_TYPE		24
++#define AW9620X_BIN_CHIP_TYPE_LEN	8
++#define AW9620X_BIN_REC_LEN		6
++
++struct aw9620x {
++	struct i2c_client *client;
++	struct regmap *regmap;
++	struct input_dev *input;
++	const char *chip_name;
++	unsigned int keycode;
++	u32 channel;
++	u32 hostirqen;
++	bool pressed;
++};
++
++static const struct regmap_config aw9620x_regmap_config = {
++	.reg_bits = 16,
++	.val_bits = 32,
++	.max_register = 0xffff,
++};
++
++static int aw9620x_reset(struct aw9620x *aw)
++{
++	struct device *dev = &aw->client->dev;
++	unsigned int val;
++	int ret;
++
++	/* Halt the MCU and see whether the old ROM bootloader is mapped */
++	ret = regmap_write(aw->regmap, AW9620X_REG_MCFG00,
++			   AW9620X_MCFG00_CPU_HALT);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to halt the MCU\n");
++
++	regmap_write(aw->regmap, AW9620X_REG_APB_ACCESS_EN,
++		     AW9620X_APB_ACCESS_ALL);
++	ret = regmap_read(aw->regmap, AW9620X_REG_BOOT_LOADER_ACTIVE, &val);
++	if (ret)
++		return ret;
++	if (val)
++		/* Updating it means rewriting flash; leave that to the vendor */
++		return dev_err_probe(dev, -ENODEV,
++				     "old bootloader active, flash update needed\n");
++
++	regmap_write(aw->regmap, AW9620X_REG_MCFG00, 0);
++	regmap_write(aw->regmap, AW9620X_REG_RSTNALL, AW9620X_RSTNALL_RESET);
++	msleep(AW9620X_POWER_ON_DELAY_MS);
++
++	ret = regmap_read(aw->regmap, AW9620X_REG_CHIP_ID, &val);
++	if (ret)
++		return ret;
++
++	switch (val) {
++	case AW96203_CHIP_ID:
++		aw->chip_name = "AW96203";
++		break;
++	case AW96205_CHIP_ID:
++		aw->chip_name = "AW96205";
++		break;
++	case AW96208_CHIP_ID:
++		aw->chip_name = "AW96208";
++		break;
++	default:
++		return dev_err_probe(dev, -ENODEV,
++				     "unknown chip id %#x (no firmware?)\n", val);
++	}
++
++	/* Soft reset, then let the firmware run from flash */
++	regmap_write(aw->regmap, AW9620X_REG_APB_ACCESS_EN,
++		     AW9620X_APB_ACCESS_RESET);
++	regmap_write(aw->regmap, AW9620X_REG_FLASH_WAKE_UP,
++		     AW9620X_FLASH_WAKE_UP);
++	usleep_range(1000, 2000);
++	regmap_write(aw->regmap, AW9620X_REG_MCFG00, 0);
++	regmap_write(aw->regmap, AW9620X_REG_RSTNALL, AW9620X_RSTNALL_RESET);
++	msleep(AW9620X_POWER_ON_DELAY_MS);
++	ret = regmap_write(aw->regmap, AW9620X_REG_FLASH_WAKE_UP,
++			   AW9620X_FLASH_RUN);
++	if (ret)
++		return ret;
++
++	ret = regmap_read_poll_timeout(aw->regmap, AW9620X_REG_HOSTIRQSRC, val,
++				       val & AW9620X_IRQ_INIT_OVER, 1000,
++				       AW9620X_INIT_TIMEOUT_US);
++	if (ret)
++		return dev_err_probe(dev, ret, "firmware did not start\n");
++
++	ret = regmap_read(aw->regmap, AW9620X_REG_FWVER, &val);
++	if (ret)
++		return ret;
++
++	dev_info(dev, "%s, firmware version %#010x\n", aw->chip_name, val);
++
++	return 0;
++}
++
++static int aw9620x_load_config(struct aw9620x *aw, const char *name)
++{
++	struct device *dev = &aw->client->dev;
++	const struct firmware *fw;
++	char chip_type[AW9620X_BIN_CHIP_TYPE_LEN + 1];
++	u32 data_len, sum = 0, nregs, i;
++	const u8 *rec;
++	int ret;
++
++	ret = request_firmware(&fw, name, dev);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to load %s\n", name);
++
++	ret = -EINVAL;
++	if (fw->size < AW9620X_BIN_HDR_LEN + 4)
++		goto err_format;
++
++	data_len = get_unaligned_le32(fw->data + AW9620X_BIN_DATA_LEN);
++	if (data_len < 4 || data_len > fw->size - AW9620X_BIN_HDR_LEN)
++		goto err_format;
++
++	for (i = 4; i < AW9620X_BIN_HDR_LEN + data_len; i++)
++		sum += fw->data[i];
++	if (sum != get_unaligned_le32(fw->data)) {
++		dev_err(dev, "%s: bad checksum\n", name);
++		goto out;
++	}
++
++	strscpy(chip_type, fw->data + AW9620X_BIN_CHIP_TYPE, sizeof(chip_type));
++	if (strcmp(chip_type, aw->chip_name)) {
++		dev_err(dev, "%s is for %s, not %s\n", name, chip_type,
++			aw->chip_name);
++		goto out;
++	}
++
++	nregs = get_unaligned_le32(fw->data + AW9620X_BIN_HDR_LEN);
++	if (nregs > (data_len - 4) / AW9620X_BIN_REC_LEN)
++		goto err_format;
++
++	rec = fw->data + AW9620X_BIN_HDR_LEN + 4;
++	for (i = 0; i < nregs; i++, rec += AW9620X_BIN_REC_LEN) {
++		u16 reg = get_unaligned_le16(rec);
++		u32 val = get_unaligned_le32(rec + 2);
++
++		/* Interrupts are only enabled while the input device is open */
++		if (reg == AW9620X_REG_HOSTIRQEN) {
++			aw->hostirqen = val;
++			continue;
++		}
++
++		ret = regmap_write(aw->regmap, reg, val);
++		if (ret) {
++			dev_err(dev, "failed to write %#06x: %d\n", reg, ret);
++			goto out;
++		}
++	}
++
++	ret = 0;
++	goto out;
++
++err_format:
++	dev_err(dev, "%s: bad format\n", name);
++out:
++	release_firmware(fw);
++	return ret;
++}
++
++static int aw9620x_set_active(struct aw9620x *aw, bool active)
++{
++	int ret;
++
++	ret = regmap_write(aw->regmap, AW9620X_REG_CMD,
++			   active ? AW9620X_CMD_ACTIVE : AW9620X_CMD_SLEEP);
++	if (ret)
++		return ret;
++
++	return regmap_write(aw->regmap, AW9620X_REG_HOSTIRQEN,
++			    active ? aw->hostirqen : 0);
++}
++
++static irqreturn_t aw9620x_irq(int irq, void *data)
++{
++	struct aw9620x *aw = data;
++	unsigned int src, stat;
++	bool pressed;
++
++	/* Reading the source register clears the interrupt */
++	if (regmap_read(aw->regmap, AW9620X_REG_HOSTIRQSRC, &src) ||
++	    regmap_read(aw->regmap, AW9620X_REG_STAT0, &stat))
++		return IRQ_NONE;
++
++	/* STAT0 bit n: channel n is above its first proximity threshold */
++	pressed = stat & BIT(aw->channel);
++	if (pressed != aw->pressed) {
++		aw->pressed = pressed;
++		input_report_key(aw->input, aw->keycode, pressed);
++		input_sync(aw->input);
++	}
++
++	return IRQ_HANDLED;
++}
++
++static int aw9620x_open(struct input_dev *input)
++{
++	struct aw9620x *aw = input_get_drvdata(input);
++	int ret;
++
++	ret = aw9620x_set_active(aw, true);
++	if (ret)
++		return ret;
++
++	enable_irq(aw->client->irq);
++
++	return 0;
++}
++
++static void aw9620x_close(struct input_dev *input)
++{
++	struct aw9620x *aw = input_get_drvdata(input);
++
++	disable_irq(aw->client->irq);
++	aw9620x_set_active(aw, false);
++
++	if (aw->pressed) {
++		aw->pressed = false;
++		input_report_key(input, aw->keycode, 0);
++		input_sync(input);
++	}
++}
++
++static int aw9620x_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	const char *fw_name;
++	struct aw9620x *aw;
++	int ret;
++
++	if (!client->irq)
++		return dev_err_probe(dev, -EINVAL, "no interrupt\n");
++
++	aw = devm_kzalloc(dev, sizeof(*aw), GFP_KERNEL);
++	if (!aw)
++		return -ENOMEM;
++
++	aw->client = client;
++	i2c_set_clientdata(client, aw);
++
++	aw->regmap = devm_regmap_init_i2c(client, &aw9620x_regmap_config);
++	if (IS_ERR(aw->regmap))
++		return PTR_ERR(aw->regmap);
++
++	ret = device_property_read_u32(dev, "linux,code", &aw->keycode);
++	if (ret)
++		return dev_err_probe(dev, ret, "missing linux,code\n");
++
++	device_property_read_u32(dev, "awinic,channel", &aw->channel);
++	if (aw->channel > 7)
++		return dev_err_probe(dev, -EINVAL, "bad channel %u\n",
++				     aw->channel);
++
++	ret = device_property_read_string(dev, "firmware-name", &fw_name);
++	if (ret)
++		return dev_err_probe(dev, ret, "missing firmware-name\n");
++
++	ret = devm_regulator_get_enable(dev, "vcc");
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to enable vcc\n");
++
++	msleep(AW9620X_POWER_ON_DELAY_MS);
++
++	ret = aw9620x_reset(aw);
++	if (ret)
++		return ret;
++
++	ret = aw9620x_load_config(aw, fw_name);
++	if (ret)
++		return ret;
++
++	/* Sleep until someone opens the input device */
++	ret = aw9620x_set_active(aw, false);
++	if (ret)
++		return ret;
++
++	aw->input = devm_input_allocate_device(dev);
++	if (!aw->input)
++		return -ENOMEM;
++
++	aw->input->name = "aw9620x SAR key";
++	aw->input->phys = "aw9620x/input0";
++	aw->input->id.bustype = BUS_I2C;
++	aw->input->open = aw9620x_open;
++	aw->input->close = aw9620x_close;
++	input_set_capability(aw->input, EV_KEY, aw->keycode);
++	input_set_drvdata(aw->input, aw);
++
++	ret = devm_request_threaded_irq(dev, client->irq, NULL, aw9620x_irq,
++					IRQF_ONESHOT | IRQF_NO_AUTOEN,
++					dev_name(dev), aw);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to request irq\n");
++
++	return input_register_device(aw->input);
++}
++
++static int aw9620x_suspend(struct device *dev)
++{
++	struct aw9620x *aw = dev_get_drvdata(dev);
++
++	guard(mutex)(&aw->input->mutex);
++	if (input_device_enabled(aw->input)) {
++		disable_irq(aw->client->irq);
++		aw9620x_set_active(aw, false);
++	}
++
++	return 0;
++}
++
++static int aw9620x_resume(struct device *dev)
++{
++	struct aw9620x *aw = dev_get_drvdata(dev);
++	int ret = 0;
++
++	guard(mutex)(&aw->input->mutex);
++	if (input_device_enabled(aw->input)) {
++		ret = aw9620x_set_active(aw, true);
++		enable_irq(aw->client->irq);
++	}
++
++	return ret;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(aw9620x_pm_ops, aw9620x_suspend,
++				aw9620x_resume);
++
++static const struct of_device_id aw9620x_of_match[] = {
++	{ .compatible = "awinic,aw96205" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, aw9620x_of_match);
++
++static const struct i2c_device_id aw9620x_id[] = {
++	{ "aw96205" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, aw9620x_id);
++
++static struct i2c_driver aw9620x_driver = {
++	.driver = {
++		.name = "aw9620x",
++		.of_match_table = aw9620x_of_match,
++		.pm = pm_sleep_ptr(&aw9620x_pm_ops),
++	},
++	.probe = aw9620x_probe,
++	.id_table = aw9620x_id,
++};
++module_i2c_driver(aw9620x_driver);
++
++MODULE_DESCRIPTION("Awinic AW9620x SAR sensor touch key driver");
++MODULE_LICENSE("GPL");

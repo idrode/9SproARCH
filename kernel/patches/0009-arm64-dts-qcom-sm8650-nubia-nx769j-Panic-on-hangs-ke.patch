@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 16:27:07 +0100
+Subject: [PATCH 09/29] arm64: dts: qcom: sm8650-nubia-nx769j: Panic on hangs,
+ keep unused resources
+
+While the port is brought up, a hang leaves nothing to read: the phone
+clears its RAM on reboot, so ramoops is lost. Panic on soft lockups,
+hung tasks and RCU stalls, so that the watchdog resets the phone, and
+keep the clocks, power domains and regulators the bootloader left on
+until their consumers are described.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index 435aff583..6ff8c7e3f 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -41,7 +41,7 @@ aliases {
+ 	};
+ 
+ 	chosen {
+-		bootargs = "rdinit=/init console=tty0 panic=0 loglevel=7 log_buf_len=2M bootconfig";
++		bootargs = "rdinit=/init console=tty0 panic=0 softlockup_panic=1 hung_task_panic=1 hung_task_timeout_secs=30 sysctl.kernel.panic_on_rcu_stall=1 loglevel=7 log_buf_len=2M clk_ignore_unused pd_ignore_unused regulator_ignore_unused bootconfig";
+ 		stdout-path = "serial0:115200n8";
+ 
+ 		/*

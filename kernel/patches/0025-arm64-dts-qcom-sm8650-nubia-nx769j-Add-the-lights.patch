@@ -1,0 +1,231 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 19:10:27 +0100
+Subject: [PATCH 25/29] arm64: dts: qcom: sm8650-nubia-nx769j: Add the lights
+
+The fan ring (four zones), the shoulder triggers and the "9S" logo are
+RGB LEDs of an Awinic AW22127 at 0x6a on I2C hub 3, as in the stock
+tree, with its reset on GPIO 123. The fan ring only lights while the
+fan is powered, so the controller shares the fan's supply.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../boot/dts/qcom/sm8650-nubia-nx769j.dts     | 191 ++++++++++++++++++
+ 1 file changed, 191 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index 6614db5bb..08457e184 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -14,6 +14,7 @@
+ #include <dt-bindings/gpio/gpio.h>
+ #include <dt-bindings/input/linux-event-codes.h>
+ #include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/leds/common.h>
+ #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
+ #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+ #include "sm8650.dtsi"
+@@ -877,6 +878,189 @@ speaker_left: amplifier@35 {
+ 		awinic,audio-channel = <0>;
+ 		firmware-name = "qcom/sm8650/nubia/nx769j/aw882xx_acf.bin";
+ 	};
++
++	/*
++	 * Stock aw22xxx_led: the fan ring (zones 0 to 3), the left and right
++	 * shoulder triggers (4 and 5) and the "9S" logo (6). The fan ring only
++	 * lights while the fan is powered.
++	 */
++	led-controller@6a {
++		compatible = "awinic,aw22127";
++		reg = <0x6a>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		reset-gpios = <&tlmm 123 GPIO_ACTIVE_LOW>;
++		vfan-supply = <&vreg_fan>;
++
++		pinctrl-0 = <&led_controller_reset>;
++		pinctrl-names = "default";
++
++		multi-led@0 {
++			reg = <0>;
++			color = <LED_COLOR_ID_RGB>;
++			function = "fan";
++			function-enumerator = <1>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			led@0 {
++				reg = <0>;
++				color = <LED_COLOR_ID_RED>;
++			};
++
++			led@1 {
++				reg = <1>;
++				color = <LED_COLOR_ID_GREEN>;
++			};
++
++			led@2 {
++				reg = <2>;
++				color = <LED_COLOR_ID_BLUE>;
++			};
++		};
++
++		multi-led@1 {
++			reg = <1>;
++			color = <LED_COLOR_ID_RGB>;
++			function = "fan";
++			function-enumerator = <2>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			led@0 {
++				reg = <0>;
++				color = <LED_COLOR_ID_RED>;
++			};
++
++			led@1 {
++				reg = <1>;
++				color = <LED_COLOR_ID_GREEN>;
++			};
++
++			led@2 {
++				reg = <2>;
++				color = <LED_COLOR_ID_BLUE>;
++			};
++		};
++
++		multi-led@2 {
++			reg = <2>;
++			color = <LED_COLOR_ID_RGB>;
++			function = "fan";
++			function-enumerator = <3>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			led@0 {
++				reg = <0>;
++				color = <LED_COLOR_ID_RED>;
++			};
++
++			led@1 {
++				reg = <1>;
++				color = <LED_COLOR_ID_GREEN>;
++			};
++
++			led@2 {
++				reg = <2>;
++				color = <LED_COLOR_ID_BLUE>;
++			};
++		};
++
++		multi-led@3 {
++			reg = <3>;
++			color = <LED_COLOR_ID_RGB>;
++			function = "fan";
++			function-enumerator = <4>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			led@0 {
++				reg = <0>;
++				color = <LED_COLOR_ID_RED>;
++			};
++
++			led@1 {
++				reg = <1>;
++				color = <LED_COLOR_ID_GREEN>;
++			};
++
++			led@2 {
++				reg = <2>;
++				color = <LED_COLOR_ID_BLUE>;
++			};
++		};
++
++		multi-led@4 {
++			reg = <4>;
++			color = <LED_COLOR_ID_RGB>;
++			function = "shoulder-left";
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			led@0 {
++				reg = <0>;
++				color = <LED_COLOR_ID_RED>;
++			};
++
++			led@1 {
++				reg = <1>;
++				color = <LED_COLOR_ID_GREEN>;
++			};
++
++			led@2 {
++				reg = <2>;
++				color = <LED_COLOR_ID_BLUE>;
++			};
++		};
++
++		multi-led@5 {
++			reg = <5>;
++			color = <LED_COLOR_ID_RGB>;
++			function = "shoulder-right";
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			led@0 {
++				reg = <0>;
++				color = <LED_COLOR_ID_RED>;
++			};
++
++			led@1 {
++				reg = <1>;
++				color = <LED_COLOR_ID_GREEN>;
++			};
++
++			led@2 {
++				reg = <2>;
++				color = <LED_COLOR_ID_BLUE>;
++			};
++		};
++
++		multi-led@6 {
++			reg = <6>;
++			color = <LED_COLOR_ID_RGB>;
++			function = "logo";
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			led@0 {
++				reg = <0>;
++				color = <LED_COLOR_ID_RED>;
++			};
++
++			led@1 {
++				reg = <1>;
++				color = <LED_COLOR_ID_GREEN>;
++			};
++
++			led@2 {
++				reg = <2>;
++				color = <LED_COLOR_ID_BLUE>;
++			};
++		};
++	};
+ };
+ 
+ &i2c_hub_7 {
+@@ -1227,6 +1411,13 @@ game_switch_default: game-switch-default-state {
+ 		bias-disable;
+ 	};
+ 
++	led_controller_reset: led-controller-reset-state {
++		pins = "gpio123";
++		function = "gpio";
++		drive-strength = <6>;
++		bias-pull-up;
++	};
++
+ 	mdp_vsync: mdp-vsync-state {
+ 		pins = "gpio86";
+ 		function = "mdp_vsync";

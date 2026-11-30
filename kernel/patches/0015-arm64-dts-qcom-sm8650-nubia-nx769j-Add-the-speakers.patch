@@ -1,0 +1,164 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 18:33:44 +0100
+Subject: [PATCH 15/29] arm64: dts: qcom: sm8650-nubia-nx769j: Add the speakers
+
+The speakers are two Awinic AW88261 amplifiers at 0x34 (right) and
+0x35 (left) on I2C hub 3, as in the stock tree, fed by the primary
+MI2S on GPIOs 126 to 129. Enable the I2C hub wrapper and the bus, and
+add the amplifiers with the stock aw882xx_acf.bin, the MI2S bit clock
+and pins, and the speaker playback link, after the NX809J's.
+
+The amplifiers take their data on the second MI2S data line, gpio128:
+the board's topology has to set the I2S module's SD line to SD1.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../boot/dts/qcom/sm8650-nubia-nx769j.dts     | 99 ++++++++++++++++++-
+ 1 file changed, 96 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index aa9b7dcaf..7955776a6 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -192,9 +192,9 @@ vreg_ts_vddio: regulator-ts-vddio {
+ 	};
+ 
+ 	/*
+-	 * Headset only: the 3.5 mm jack is on the WCD9395. The speakers are
+-	 * two Awinic AW882xx amplifiers on an I2C hub, not WSA884x, and are
+-	 * left out until their driver is known.
++	 * The 3.5 mm jack is on the WCD9395. The speakers are two Awinic
++	 * AW88261 amplifiers on I2C hub 3, fed by the primary MI2S, not
++	 * WSA884x.
+ 	 */
+ 	sound {
+ 		compatible = "qcom,sm8650-sndcard", "qcom,sm8450-sndcard";
+@@ -211,6 +211,9 @@ sound {
+ 				"TX SWR_INPUT2", "ADC3_OUTPUT",
+ 				"TX SWR_INPUT3", "ADC4_OUTPUT";
+ 
++		pinctrl-0 = <&speaker_mi2s_active>;
++		pinctrl-names = "default";
++
+ 		wcd-playback-dai-link {
+ 			link-name = "WCD Playback";
+ 
+@@ -242,6 +245,22 @@ platform {
+ 				sound-dai = <&q6apm>;
+ 			};
+ 		};
++
++		speaker-playback-dai-link {
++			link-name = "Speaker Playback";
++
++			cpu {
++				sound-dai = <&q6apmbedai PRIMARY_MI2S_RX>;
++			};
++
++			codec {
++				sound-dai = <&speaker_left>, <&speaker_right>;
++			};
++
++			platform {
++				sound-dai = <&q6apm>;
++			};
++		};
+ 	};
+ 
+ 	vph_pwr: vph-pwr-regulator {
+@@ -816,6 +835,38 @@ &gpu_zap_shader {
+ 	firmware-name = "qcom/sm8650/nubia/nx769j/gen70900_zap.mbn";
+ };
+ 
++&i2c_hub_3 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	/* Stock aw882xx_smartpa@34, sound-channel 1 */
++	speaker_right: amplifier@34 {
++		compatible = "awinic,aw88261";
++		reg = <0x34>;
++		#sound-dai-cells = <0>;
++		sound-name-prefix = "Right";
++
++		awinic,audio-channel = <1>;
++		firmware-name = "qcom/sm8650/nubia/nx769j/aw882xx_acf.bin";
++	};
++
++	/* Stock aw882xx_smartpa@35, sound-channel 0 */
++	speaker_left: amplifier@35 {
++		compatible = "awinic,aw88261";
++		reg = <0x35>;
++		#sound-dai-cells = <0>;
++		sound-name-prefix = "Left";
++
++		awinic,audio-channel = <0>;
++		firmware-name = "qcom/sm8650/nubia/nx769j/aw882xx_acf.bin";
++	};
++};
++
++&i2c_master_hub_0 {
++	status = "okay";
++};
++
+ &mdss {
+ 	status = "okay";
+ };
+@@ -946,6 +997,17 @@ &pon_resin {
+ 	status = "okay";
+ };
+ 
++&q6apmbedai {
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	dai@10 {
++		reg = <PRIMARY_MI2S_RX>;
++		clocks = <&q6prmcc LPASS_CLK_ID_PRI_MI2S_IBIT LPASS_CLK_ATTRIBUTE_COUPLE_NO>;
++		clock-names = "bclk";
++	};
++};
++
+ &qupv3_id_0 {
+ 	status = "okay";
+ };
+@@ -1107,6 +1169,37 @@ mdp_vsync: mdp-vsync-state {
+ 		bias-pull-down;
+ 	};
+ 
++	/* Stock pri_mi2s_pinctrl "aud_active" */
++	speaker_mi2s_active: speaker-mi2s-active-state {
++		sck-pins {
++			pins = "gpio126";
++			function = "i2s0_sck";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		data0-pins {
++			pins = "gpio127";
++			function = "i2s0_data0";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		data1-pins {
++			pins = "gpio128";
++			function = "i2s0_data1";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		ws-pins {
++			pins = "gpio129";
++			function = "i2s0_ws";
++			drive-strength = <8>;
++			bias-disable;
++		};
++	};
++
+ 	ts_irq: ts-irq-state {
+ 		pins = "gpio162";
+ 		function = "gpio";

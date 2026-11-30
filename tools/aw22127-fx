@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0
+"""Light effects for the RedMagic 9S Pro LEDs (AW22127, leds-aw22127 driver).
+
+Builds whole programs for the chip's two groups and writes them to the
+driver's fan_program and logo_program attributes:
+
+  fan group:  zones 0-3, the fan ring (counterclockwise)
+  logo group: zone 0 left trigger, 1 right trigger, 2 "9S" logo
+
+Every zone loops through frames of (ms, start level, end level, r, g, b).
+The logo group holds at most 12 frames in all, the fan group 36.
+
+Examples:
+  aw22127-fx snake ff0000,0000ff --step 128   # runs across all 7 LEDs
+  aw22127-fx breathe 00ff00 --period 2000
+  aw22127-fx static ff0000                    # every LED red
+  aw22127-fx notify ffffff                    # double flash on the logo
+  aw22127-fx call 00ff00                      # ring spins, rest pulses
+  aw22127-fx off
+  aw22127-fx snake 0000ff --out /tmp/fx       # write .bin files instead
+"""
+
+import argparse
+import glob
+import os
+import sys
+
+FAN, LOGO = 'fan', 'logo'
+GROUPS = {
+    FAN: dict(head=(0x00, 0x80, 0x01), zones=4, max_len=313),
+    LOGO: dict(head=(0x01, 0x81, 0x00), zones=3, max_len=135),
+}
+# Path through the LEDs: left trigger, fan ring, right trigger, logo
+PATH = [(LOGO, 0), (FAN, 0), (FAN, 1), (FAN, 2), (FAN, 3), (LOGO, 1), (LOGO, 2)]
+
+
+def build(group, zones):
+    """zones: list of (repeat, [(ms, start, end, (r, g, b)), ...])"""
+    g = GROUPS[group]
+    s = list(g['head']) + [0x01, 0x07, 0x00, 0x00, 0x01, len(zones)] + [0] * 12
+    for rep, frames in zones:
+        s += [rep, 0x01, len(frames)] + [0] * 6
+    for k, (_, frames) in enumerate(zones):
+        s.append(k)
+        for ms, a, b, (r, gg, bb) in frames:
+            ms = max(1, min(int(ms), 0x1fff))  # the MCU leaves a zone dark above 8191 ms
+            s += [ms >> 8, ms & 0xff, a, b, r, gg, bb]
+    if len(s) > g['max_len']:
+        sys.exit(f'{group}: program of {len(s)} bytes, at most {g["max_len"]}')
+    return bytes(s)
+
+
+def color(text):
+    return tuple(bytes.fromhex(text))
+
+
+def snake(colors, step):
+    """One LED at a time along PATH, one lap per colour."""
+    n = len(PATH)
+    zones = {FAN: [None] * 4, LOGO: [None] * 3}
+    for pos, (group, zone) in enumerate(PATH):
+        frames, wait = [], pos * step
+        for c in colors:
+            if wait:
+                frames.append((wait, 0, 0, c))
+            frames.append((step, 0xff, 0xff, c))
+            wait = (n - 1) * step
+        if n - 1 - pos:
+            frames.append(((n - 1 - pos) * step, 0, 0, colors[0]))
+        zones[group][zone] = (0, frames)
+    return zones
+
+
+def breathe(c, period):
+    q = period // 4
+    frames = [(q, 0, 0xff, c), (q, 0xff, 0xff, c), (q, 0xff, 0, c), (q, 0, 0, c)]
+    return {g: [(0, frames)] * GROUPS[g]['zones'] for g in GROUPS}
+
+
+def notify(c, period):
+    """Two short flashes on the logo every period ms, the rest dark."""
+    on, gap = 120, 150
+    frames = [(on, 0xff, 0xff, c), (gap, 0, 0, c),
+              (on, 0xff, 0xff, c), (max(1, period - 2 * on - gap), 0, 0, c)]
+    zones = static((0, 0, 0))
+    zones[LOGO] = [zones[LOGO][0], zones[LOGO][1], (0, frames)]
+    return zones
+
+
+def call(c, step, period):
+    """One LED spinning round the fan ring, triggers and logo pulsing."""
+    ring = []
+    for pos in range(4):
+        frames = []
+        if pos:
+            frames.append((pos * step, 0, 0, c))
+        frames.append((step, 0xff, 0xff, c))
+        if 3 - pos:
+            frames.append(((3 - pos) * step, 0, 0, c))
+        ring.append((0, frames))
+    return {FAN: ring, LOGO: breathe(c, period)[LOGO]}
+
+
+def static(c):
+    return {g: [(0, [(1000, 0xff, 0xff, c)])] * GROUPS[g]['zones'] for g in GROUPS}
+
+
+def find_dev():
+    for d in glob.glob('/sys/bus/i2c/drivers/leds-aw22127/*-006a'):
+        return d
+    sys.exit('leds-aw22127 not found')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('effect', choices=['snake', 'breathe', 'static', 'notify', 'call', 'off'])
+    ap.add_argument('colors', nargs='?', default='0000ff',
+                    help='comma-separated RRGGBB colours')
+    ap.add_argument('--step', type=int, default=128, help='snake, call: ms per LED')
+    ap.add_argument('--period', type=int, default=2000, help='breathe, call: ms; notify: 3000')
+    ap.add_argument('--out', help='write fan.bin and logo.bin here instead')
+    args = ap.parse_args()
+
+    colors = [color(c) for c in args.colors.split(',')]
+    if args.effect == 'snake':
+        zones = snake(colors, args.step)
+    elif args.effect == 'breathe':
+        zones = breathe(colors[0], args.period)
+    elif args.effect == 'notify':
+        zones = notify(colors[0], args.period if args.period != 2000 else 3000)
+    elif args.effect == 'call':
+        zones = call(colors[0], args.step, args.period)
+    elif args.effect == 'static':
+        zones = static(colors[0])
+    else:
+        zones = static((0, 0, 0))
+
+    progs = {g: build(g, zones[g]) for g in (FAN, LOGO)}
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        for g, p in progs.items():
+            with open(os.path.join(args.out, g + '.bin'), 'wb') as f:
+                f.write(p)
+        return
+
+    dev = find_dev()
+    for g, p in progs.items():
+        with open(os.path.join(dev, g + '_program'), 'wb', buffering=0) as f:
+            f.write(p)
+
+
+if __name__ == '__main__':
+    main()

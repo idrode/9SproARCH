@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Mon, 23 Nov 2026 17:39:14 +0100
+Subject: [PATCH 03/29] dt-bindings: arm: qcom: Add Nubia RedMagic 9S Pro
+
+Document the Nubia RedMagic 9S Pro (NX769J), an SM8650 phone.
+
+Assisted-by: claude-opus-5-5
+---
+ Documentation/devicetree/bindings/arm/qcom.yaml | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/Documentation/devicetree/bindings/arm/qcom.yaml b/Documentation/devicetree/bindings/arm/qcom.yaml
+index 6cf28953d..e5cf403f0 100644
+--- a/Documentation/devicetree/bindings/arm/qcom.yaml
++++ b/Documentation/devicetree/bindings/arm/qcom.yaml
+@@ -1167,6 +1167,7 @@ properties:
+       - items:
+           - enum:
+               - ayaneo,pocket-s2
++              - nubia,nx769j
+               - qcom,sm8650-hdk
+               - qcom,sm8650-mtp
+               - qcom,sm8650-qrd

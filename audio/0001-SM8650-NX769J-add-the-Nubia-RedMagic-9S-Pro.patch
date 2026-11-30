@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 17:00:16 +0100
+Subject: [PATCH] SM8650-NX769J: add the Nubia RedMagic 9S Pro
+
+As the SM8550 HDK template, but its two AW88261 speaker amplifiers take
+Primary MI2S data on SD1, not SD0. SM8550-HDK.m4 takes the SD line from
+PRIMARY_MI2S_SD_LINE when a board defines it, so its other users build
+to the same binaries as before.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CMakeLists.txt          | 1 +
+ sm8550/SM8550-HDK.m4    | 4 +++-
+ sm8550/SM8650-NX769J.m4 | 5 +++++
+ 3 files changed, 9 insertions(+), 1 deletion(-)
+ create mode 100644 sm8550/SM8650-NX769J.m4
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4c29f31..0a14b22 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -24,6 +24,7 @@ set(TPLGS
+ 	"sm8550/SM8550-HDK\;SM8650-QRD\;qcom/sm8650\;"
+ 	"sm8550/SM8550-HDK\;SM8650-APS2\;qcom/sm8650/ayaneo/ps2\;"
+ 	"sm8550/SM8550-HDK\;SM8650-MTP\;qcom/sm8650\;"
++	"sm8550/SM8650-NX769J\;SM8650-NX769J\;qcom/sm8650\;"
+ 	"sm8550/SM8550-HDK\;SM8650-HDK\;qcom/sm8650\;"
+ 	"sm8550/SM8550-HDK\;SM8750-MTP\;qcom/sm8750\;"
+ 	"sm8550/SM8550-HDK\;SM8750-QRD\;qcom/sm8750\;"
+diff --git a/sm8550/SM8550-HDK.m4 b/sm8550/SM8550-HDK.m4
+index 5475d39..49c5181 100644
+--- a/sm8550/SM8550-HDK.m4
++++ b/sm8550/SM8550-HDK.m4
+@@ -60,7 +60,9 @@ dnl
+ dnl Primary MI2S Playback
+ DEVICE_SG_ADD(audioreach/subgraph-device-i2s-playback.m4, `Primary', PRIMARY_MI2S_RX,
+ 	`S16_LE', 48000, 48000, 2, 2,
+-	LPAIF_INTF_TYPE_LPAIF, I2S_INTF_TYPE_PRIMARY, SD_LINE_IDX_I2S_SD0, DATA_FORMAT_FIXED_POINT,
++	LPAIF_INTF_TYPE_LPAIF, I2S_INTF_TYPE_PRIMARY,
++	ifdef(`PRIMARY_MI2S_SD_LINE', `PRIMARY_MI2S_SD_LINE', `SD_LINE_IDX_I2S_SD0'),
++	DATA_FORMAT_FIXED_POINT,
+ 	0x00004006, 0x00004006, 0x00006060, `PRIMARY_MI2S_RX')
+ dnl
+ dnl WCDRX Playback
+diff --git a/sm8550/SM8650-NX769J.m4 b/sm8550/SM8650-NX769J.m4
+new file mode 100644
+index 0000000..30a622b
+--- /dev/null
++++ b/sm8550/SM8650-NX769J.m4
+@@ -0,0 +1,5 @@
++# SPDX-License-Identifier: BSD-3-Clause
++dnl Nubia RedMagic 9S Pro (NX769J): as the SM8550 HDK, but its two AW88261
++dnl speaker amplifiers take Primary MI2S data on SD1, not SD0.
++define(`PRIMARY_MI2S_SD_LINE', `SD_LINE_IDX_I2S_SD1') dnl
++include(`sm8550/SM8550-HDK.m4')

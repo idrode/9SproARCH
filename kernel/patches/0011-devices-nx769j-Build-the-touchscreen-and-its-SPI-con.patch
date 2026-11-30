@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 17:01:39 +0100
+Subject: [PATCH 11/29] devices: nx769j: Build the touchscreen and its SPI
+ controller in
+
+The boot userspace loads no modules, so the GENI SPI controller and the
+Goodix Berlin driver, modules in defconfig, never probed there.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ devices/nx769j/kernel.config | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/devices/nx769j/kernel.config b/devices/nx769j/kernel.config
+index 465426f91..3303a6419 100644
+--- a/devices/nx769j/kernel.config
++++ b/devices/nx769j/kernel.config
+@@ -4,7 +4,10 @@
+ CONFIG_BUILTIN_DTB_NAME="qcom/sm8650-nubia-nx769j"
+ 
+ CONFIG_DRM_PANEL_RAYDIUM_RM692H0=y
+-CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI=m
++# Built in, with its SPI controller, for the boot userspace, which loads
++# no modules.
++CONFIG_SPI_QCOM_GENI=y
++CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI=y
+ CONFIG_TYPEC_MUX_WCD939X_USBSS=y
+ CONFIG_SENSORS_PWM_FAN=m
+ 

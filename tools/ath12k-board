@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0
+"""List an ath12k board-2.bin, or write a copy with board data added.
+
+  ath12k-board list board-2.bin
+  ath12k-board add board-2.bin OUT NAME BDF [NAME ...]
+
+add puts a board entry with BDF under each NAME ahead of the existing
+entries (the driver takes the first match), keeping the rest, regdb
+included. Format: "QCA-ATH12K-BOARD\\0" aligned to 4, then IEs of
+(id u32, len u32, data aligned to 4); a board IE (0) or regdb IE (1)
+holds name (0) and data (1) sub-IEs.
+"""
+import hashlib
+import struct
+import sys
+
+MAGIC = b'QCA-ATH12K-BOARD\0'
+
+
+def pad(b):
+    return b + b'\0' * (-len(b) % 4)
+
+
+def ies(buf):
+    off = 0
+    while off + 8 <= len(buf):
+        i, n = struct.unpack_from('<II', buf, off)
+        yield i, buf[off + 8:off + 8 + n]
+        off += 8 + n + (-n % 4)
+
+
+def ie(i, data):
+    return struct.pack('<II', i, len(data)) + pad(data)
+
+
+def load(path):
+    buf = open(path, 'rb').read()
+    head = pad(MAGIC)
+    if not buf.startswith(MAGIC):
+        sys.exit(f'{path}: not a board-2.bin')
+    return buf[:len(head)], buf[len(head):]
+
+
+def main():
+    cmd, path = sys.argv[1], sys.argv[2]
+    head, body = load(path)
+    if cmd == 'list':
+        for i, data in ies(body):
+            kind = {0: 'board', 1: 'regdb'}.get(i, f'ie{i}')
+            for j, sub in ies(data):
+                if j == 0:
+                    print(kind, sub.decode())
+                elif j == 1:
+                    print(f'  {len(sub)} bytes sha256 {hashlib.sha256(sub).hexdigest()[:16]}')
+    elif cmd == 'add':
+        out, names, bdf = sys.argv[3], sys.argv[4:-1], sys.argv[-1]
+        data = open(bdf, 'rb').read()
+        new = b''.join(ie(0, ie(0, n.encode()) + ie(1, data)) for n in names)
+        open(out, 'wb').write(head + new + body)
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == '__main__':
+    main()

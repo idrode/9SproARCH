@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 17:40:15 +0100
+Subject: [PATCH 21/29] arm64: dts: qcom: sm8650-nubia-nx769j: Add the shoulder
+ triggers
+
+The shoulder triggers are two Awinic AW96205 SAR sensors, as in the
+stock tree: the right one at 0x12 on I2C hub 7 (interrupt on GPIO 84),
+the left one at 0x13 on I2C hub 8 (GPIO 171), both powered from L9B.
+They report KEY_F8 and KEY_F7, as stock does, using the stock register
+configuration files aw9620x_reg_1.bin and aw9620x_reg_0.bin.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../boot/dts/qcom/sm8650-nubia-nx769j.dts     | 56 +++++++++++++++++++
+ 1 file changed, 56 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index b03bac267..6614db5bb 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -879,6 +879,48 @@ speaker_left: amplifier@35 {
+ 	};
+ };
+ 
++&i2c_hub_7 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	/* Right shoulder trigger, stock aw9620x_sar_1 */
++	sar_key_1: touch-key@12 {
++		compatible = "awinic,aw96205";
++		reg = <0x12>;
++
++		interrupts-extended = <&tlmm 84 IRQ_TYPE_LEVEL_LOW>;
++		pinctrl-0 = <&sar_key_1_irq>;
++		pinctrl-names = "default";
++
++		vcc-supply = <&vreg_l9b_2p9>;
++
++		firmware-name = "qcom/sm8650/nubia/nx769j/aw9620x_reg_1.bin";
++		linux,code = <KEY_F8>;
++	};
++};
++
++&i2c_hub_8 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	/* Left shoulder trigger, stock aw9620x_sar_0 */
++	sar_key_0: touch-key@13 {
++		compatible = "awinic,aw96205";
++		reg = <0x13>;
++
++		interrupts-extended = <&tlmm 171 IRQ_TYPE_LEVEL_LOW>;
++		pinctrl-0 = <&sar_key_0_irq>;
++		pinctrl-names = "default";
++
++		vcc-supply = <&vreg_l9b_2p9>;
++
++		firmware-name = "qcom/sm8650/nubia/nx769j/aw9620x_reg_0.bin";
++		linux,code = <KEY_F7>;
++	};
++};
++
+ &i2c_master_hub_0 {
+ 	status = "okay";
+ };
+@@ -1193,6 +1235,20 @@ mdp_vsync: mdp-vsync-state {
+ 	};
+ 
+ 	/* Stock pri_mi2s_pinctrl "aud_active" */
++	sar_key_0_irq: sar-key-0-irq-state {
++		pins = "gpio171";
++		function = "gpio";
++		drive-strength = <6>;
++		bias-pull-up;
++	};
++
++	sar_key_1_irq: sar-key-1-irq-state {
++		pins = "gpio84";
++		function = "gpio";
++		drive-strength = <6>;
++		bias-pull-up;
++	};
++
+ 	speaker_mi2s_active: speaker-mi2s-active-state {
+ 		sck-pins {
+ 			pins = "gpio126";

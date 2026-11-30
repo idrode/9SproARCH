@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 19:10:27 +0100
+Subject: [PATCH 24/29] devices: nx769j: Build the AW22127 LED driver
+
+The fan ring, shoulder trigger and logo lights hang off an AW22127.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ devices/nx769j/kernel.config | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/devices/nx769j/kernel.config b/devices/nx769j/kernel.config
+index 265596064..3ecd916bb 100644
+--- a/devices/nx769j/kernel.config
++++ b/devices/nx769j/kernel.config
+@@ -12,6 +12,7 @@ CONFIG_TYPEC_MUX_WCD939X_USBSS=y
+ CONFIG_SENSORS_PWM_FAN=m
+ CONFIG_SND_SOC_AW88261=m
+ CONFIG_INPUT_AW9620X=m
++CONFIG_LEDS_AW22127=m
+ 
+ # Built in so that a hang in the boot userspace, which loads no modules,
+ # resets the phone instead of leaving it stuck.

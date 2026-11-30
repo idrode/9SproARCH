@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Factory wifi and Bluetooth addresses of the RedMagic 9S Pro (NX769J).
+#
+# Without them the WCN7850 comes up with the same generic Qualcomm MAC
+# on every phone (00:03:7f:12:25:7f). Nubia stores the real ones in the
+# persist partition (ext4), read here with debugfs, read-only and
+# without mounting it:
+#   /wifimac.dat   "wifiaddr:0xDC 0xF0 0x90 0x.. 0x.. 0x.. "
+#   /.bt_nv.bin    01 00 06, then the address, bytes reversed
+#
+# Usage: nx769j-macs show | wifi IFACE | bt HCI
+#   wifi: set IFACE's MAC (run by udev when the interface appears)
+#   bt:   set the controller's public address (btmgmt, bluez-utils)
+set -eu
+
+PERSIST=${NX769J_PERSIST:-/dev/disk/by-partlabel/persist}
+
+die() { echo "nx769j-macs: $*" >&2; exit 1; }
+
+dump() {
+	debugfs -R "cat $1" "$PERSIST" 2>/dev/null
+}
+
+# Six hex bytes, colon separated, lowercase; a unicast, non-zero address
+check() {
+	echo "$1" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || return 1
+	[ "$1" != 00:00:00:00:00:00 ] || return 1
+	[ $((0x${1%%:*} & 1)) -eq 0 ]
+}
+
+wifi_mac() {
+	m=$(dump /wifimac.dat | sed -n 's/^wifiaddr://p' |
+		tr 'A-F' 'a-f' | sed 's/0x//g; s/ *$//; s/ /:/g')
+	check "$m" || die "no wifi address in $PERSIST"
+	echo "$m"
+}
+
+bt_mac() {
+	set -- $(dump /.bt_nv.bin | od -An -v -tx1 -N9)
+	[ $# -eq 9 ] && [ "$1 $2 $3" = "01 00 06" ] ||
+		die "no Bluetooth address in $PERSIST"
+	m="$9:$8:$7:$6:$5:$4"
+	check "$m" || die "bad Bluetooth address in $PERSIST"
+	echo "$m"
+}
+
+case "${1:-}" in
+show)
+	echo "wifi $(wifi_mac)"
+	echo "bt   $(bt_mac)"
+	;;
+wifi)
+	[ $# -eq 2 ] || die "usage: nx769j-macs wifi IFACE"
+	m=$(wifi_mac)
+	ip link set dev "$2" down
+	ip link set dev "$2" address "$m"
+	;;
+bt)
+	[ $# -eq 2 ] || die "usage: nx769j-macs bt HCI"
+	m=$(bt_mac)
+	btmgmt --index "${2#hci}" public-addr "$m"
+	;;
+*)
+	die "usage: nx769j-macs show | wifi IFACE | bt HCI"
+	;;
+esac

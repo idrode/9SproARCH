@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 18:33:44 +0100
+Subject: [PATCH 14/29] devices: nx769j: Build the AW88261 amplifier driver
+
+The speakers are two Awinic AW88261 amplifiers (chip ID 0x2113).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ devices/nx769j/kernel.config | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/devices/nx769j/kernel.config b/devices/nx769j/kernel.config
+index 3303a6419..3dd569010 100644
+--- a/devices/nx769j/kernel.config
++++ b/devices/nx769j/kernel.config
+@@ -10,6 +10,7 @@ CONFIG_SPI_QCOM_GENI=y
+ CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI=y
+ CONFIG_TYPEC_MUX_WCD939X_USBSS=y
+ CONFIG_SENSORS_PWM_FAN=m
++CONFIG_SND_SOC_AW88261=m
+ 
+ # Built in so that a hang in the boot userspace, which loads no modules,
+ # resets the phone instead of leaving it stuck.

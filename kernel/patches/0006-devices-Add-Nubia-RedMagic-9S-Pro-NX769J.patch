@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Mon, 23 Nov 2026 17:39:14 +0100
+Subject: [PATCH 06/29] devices: Add Nubia RedMagic 9S Pro (NX769J)
+
+Register the Nubia RedMagic 9S Pro with its SM8650 tree, its panel,
+touchscreen and fan drivers, and the Android container options (binder),
+which mobile.config already provides and the fragment marks as optional.
+
+Assisted-by: claude-opus-5-5
+---
+ devices/nx769j/device        |  5 +++++
+ devices/nx769j/kernel.config | 19 +++++++++++++++++++
+ 2 files changed, 24 insertions(+)
+ create mode 100644 devices/nx769j/device
+ create mode 100644 devices/nx769j/kernel.config
+
+diff --git a/devices/nx769j/device b/devices/nx769j/device
+new file mode 100644
+index 000000000..4c85aba7e
+--- /dev/null
++++ b/devices/nx769j/device
+@@ -0,0 +1,5 @@
++# Nubia RedMagic 9S Pro (NX769J)
++name='Nubia RedMagic 9S Pro'
++vendor=qcom
++soc=sm8650
++boot=android-gki
+diff --git a/devices/nx769j/kernel.config b/devices/nx769j/kernel.config
+new file mode 100644
+index 000000000..03970cbc0
+--- /dev/null
++++ b/devices/nx769j/kernel.config
+@@ -0,0 +1,19 @@
++# SPDX-License-Identifier: GPL-2.0
++#
++# Nubia RedMagic 9S Pro (NX769J)
++CONFIG_BUILTIN_DTB_NAME="qcom/sm8650-nubia-nx769j"
++
++CONFIG_DRM_PANEL_RAYDIUM_RM692H0=y
++CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI=m
++CONFIG_TYPEC_MUX_WCD939X_USBSS=y
++CONFIG_SENSORS_PWM_FAN=m
++
++# Built in so that a hang in the boot userspace, which loads no modules,
++# resets the phone instead of leaving it stuck.
++CONFIG_QCOM_WDT=y
++
++# Optional, for an Android container (Waydroid) later. mobile.config
++# already builds binder and binderfs in; these only repeat that this
++# device depends on them. Remove them here to drop the container.
++CONFIG_ANDROID_BINDER_IPC=y
++CONFIG_ANDROID_BINDERFS=y

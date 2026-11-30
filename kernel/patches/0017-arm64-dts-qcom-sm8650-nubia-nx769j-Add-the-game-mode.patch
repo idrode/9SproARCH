@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 18:54:52 +0100
+Subject: [PATCH 17/29] arm64: dts: qcom: sm8650-nubia-nx769j: Add the game
+ mode switch
+
+The game mode slider is GPIO 65, active high; stock reports it as
+SW_PEN_INSERTED, as the NX809J's description does.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../boot/dts/qcom/sm8650-nubia-nx769j.dts     | 22 ++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index 86a6a2adc..b03bac267 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -92,7 +92,7 @@ wcd939x: audio-codec {
+ 	gpio-keys {
+ 		compatible = "gpio-keys";
+ 
+-		pinctrl-0 = <&volume_up_n>;
++		pinctrl-0 = <&volume_up_n>, <&game_switch_default>;
+ 		pinctrl-names = "default";
+ 
+ 		key-volume-up {
+@@ -103,6 +103,19 @@ key-volume-up {
+ 			linux,can-disable;
+ 			wakeup-source;
+ 		};
++
++		/*
++		 * Game mode slider. Stock (gpio-keys_nubia game_sw) reads
++		 * GPIO 65, its complement on GPIO 182, and reports it as
++		 * SW_PEN_INSERTED, as on the NX809J.
++		 */
++		switch-game-mode {
++			label = "Game Mode Switch";
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_PEN_INSERTED>;
++			gpios = <&tlmm 65 GPIO_ACTIVE_HIGH>;
++			debounce-interval = <30>;
++		};
+ 	};
+ 
+ 	pmic-glink {
+@@ -1165,6 +1178,13 @@ fan_tach_default: fan-tach-default-state {
+ 		input-enable;
+ 	};
+ 
++	game_switch_default: game-switch-default-state {
++		pins = "gpio65";
++		function = "gpio";
++		output-disable;
++		bias-disable;
++	};
++
+ 	mdp_vsync: mdp-vsync-state {
+ 		pins = "gpio86";
+ 		function = "mdp_vsync";

@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 04:47:06 +0100
+Subject: [PATCH 27/29] leds: rgb: aw22127: Load black frames into a dark group
+
+When every zone of a group went dark the group was only stopped. After
+such a bare stop the MCU can drop the next streamed program and restart
+the old one: with the right shoulder blinking in 8191 ms frames, turning
+both shoulders off and then setting a pattern on the logo left the old
+shoulder program running instead.
+
+Load a program of black frames into a dark group instead, and only
+power the fan while its ring is lit.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/leds/rgb/leds-aw22127.c | 28 ++++++++++++++--------------
+ 1 file changed, 14 insertions(+), 14 deletions(-)
+
+diff --git a/drivers/leds/rgb/leds-aw22127.c b/drivers/leds/rgb/leds-aw22127.c
+index 8702fade3..527a410e5 100644
+--- a/drivers/leds/rgb/leds-aw22127.c
++++ b/drivers/leds/rgb/leds-aw22127.c
+@@ -184,12 +184,6 @@ static int aw22127_load(struct aw22127 *chip, unsigned int group,
+ 	size_t i;
+ 	int ret;
+ 
+-	if (group == AW22127_GROUP_FAN) {
+-		ret = aw22127_vfan_set(chip, true);
+-		if (ret)
+-			return ret;
+-	}
+-
+ 	ret = aw22127_stop(chip, group);
+ 	if (ret)
+ 		return ret;
+@@ -251,6 +245,7 @@ static int aw22127_update_group(struct aw22127 *chip, unsigned int group)
+ 	unsigned int z, i;
+ 	u8 *p = chip->prog;
+ 	size_t len;
++	int ret;
+ 
+ 	len = AW22127_HDR_LEN + g->num_zones * (AW22127_ZONE_HDR_LEN + 1);
+ 	for (z = 0; z < g->num_zones; z++) {
+@@ -263,13 +258,14 @@ static int aw22127_update_group(struct aw22127 *chip, unsigned int group)
+ 	if (len > g->max_len)
+ 		return -E2BIG;
+ 
+-	if (!lit) {
+-		int ret = aw22127_stop(chip, group);
+-
+-		if (!ret && group == AW22127_GROUP_FAN)
+-			ret = aw22127_vfan_set(chip, false);
+-
+-		return ret;
++	/*
++	 * A dark group still gets a program, of black frames: after a bare
++	 * stop the MCU may drop the next program and restart the old one.
++	 */
++	if (group == AW22127_GROUP_FAN && lit) {
++		ret = aw22127_vfan_set(chip, true);
++		if (ret)
++			return ret;
+ 	}
+ 
+ 	memset(p, 0, AW22127_HDR_LEN);
+@@ -310,7 +306,11 @@ static int aw22127_update_group(struct aw22127 *chip, unsigned int group)
+ 		}
+ 	}
+ 
+-	return aw22127_load(chip, group, chip->prog, len);
++	ret = aw22127_load(chip, group, chip->prog, len);
++	if (!ret && group == AW22127_GROUP_FAN && !lit)
++		ret = aw22127_vfan_set(chip, false);
++
++	return ret;
+ }
+ 
+ static struct aw22127_led *to_aw22127_led(struct led_classdev *cdev)

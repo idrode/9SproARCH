@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 04:58:19 +0100
+Subject: [PATCH 28/29] arm64: dts: qcom: sm8650-nubia-nx769j: Send macro keys
+ from the triggers
+
+The shoulder triggers sent KEY_F7 and KEY_F8, as on the stock software,
+but applications take those as function keys. Send KEY_MACRO1 (left)
+and KEY_MACRO2 (right) instead, which do nothing until mapped.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index 08457e184..0a7639247 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -1080,7 +1080,7 @@ sar_key_1: touch-key@12 {
+ 		vcc-supply = <&vreg_l9b_2p9>;
+ 
+ 		firmware-name = "qcom/sm8650/nubia/nx769j/aw9620x_reg_1.bin";
+-		linux,code = <KEY_F8>;
++		linux,code = <KEY_MACRO2>;
+ 	};
+ };
+ 
+@@ -1101,7 +1101,7 @@ sar_key_0: touch-key@13 {
+ 		vcc-supply = <&vreg_l9b_2p9>;
+ 
+ 		firmware-name = "qcom/sm8650/nubia/nx769j/aw9620x_reg_0.bin";
+-		linux,code = <KEY_F7>;
++		linux,code = <KEY_MACRO1>;
+ 	};
+ };
+ 

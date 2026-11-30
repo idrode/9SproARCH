@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 16:24:58 +0100
+Subject: [PATCH 07/29] drm/msm/mdss: Power-cycle the MDSS domain once at probe
+ on SM8650
+
+On the Nubia RedMagic 9S Pro (NX769J), the first enable of its
+command-mode DSI panel after the bootloader's splash leaves the panel
+dark, or dotted when the panel keeps the bootloader's state. The core
+reset at probe does not clear it; one blank/unblank later, which powers
+the MDSS domain off and on, brings the panel up clean.
+
+Suspend the MDSS once at probe on SM8650 too, as on Eliza and SM8550.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/gpu/drm/msm/msm_mdss.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/msm/msm_mdss.c b/drivers/gpu/drm/msm/msm_mdss.c
+index f013dca21..5fea85338 100644
+--- a/drivers/gpu/drm/msm/msm_mdss.c
++++ b/drivers/gpu/drm/msm/msm_mdss.c
+@@ -548,11 +548,14 @@ static int mdss_probe(struct platform_device *pdev)
+ 	 * On Eliza, state the core reset leaves behind stalls the first DSI
+ 	 * enable after the splash (command DMA busy, CTL reset incomplete).
+ 	 * On SM8550 the panel's first answer after the splash arrives garbled.
++	 * On SM8650 the first enable of a command-mode panel after the splash
++	 * leaves it dark, or dotted when its state is kept.
+ 	 * One power-off of the MDSS domain clears it: suspend once now, the
+ 	 * first user powers it back on.
+ 	 */
+ 	if (of_device_is_compatible(dev->of_node, "qcom,eliza-mdss") ||
+-	    of_device_is_compatible(dev->of_node, "qcom,sm8550-mdss")) {
++	    of_device_is_compatible(dev->of_node, "qcom,sm8550-mdss") ||
++	    of_device_is_compatible(dev->of_node, "qcom,sm8650-mdss")) {
+ 		dev_pm_genpd_release_boot_on(dev);
+ 		pm_runtime_get_sync(dev);
+ 		pm_runtime_put_sync(dev);

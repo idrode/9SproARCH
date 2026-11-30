@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 18:40:04 +0100
+Subject: [PATCH 16/29] arm64: dts: qcom: sm8650-nubia-nx769j: Set the jack's
+ ground switch type
+
+The phone has a 3.5 mm jack, not the QRD's USB-C audio. The stock tree
+has its HPHL switch normally open and its ground switch normally
+closed (qcom,msm-mbhc-hphl-swh = <1>, qcom,msm-mbhc-gnd-swh = <0>);
+with both normally open, a plugged headphone was never detected.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index 7955776a6..86a6a2adc 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -72,6 +72,9 @@ wcd939x: audio-codec {
+ 		/* Stock 2.7 V headset mic limit (qcom,msm-mbhc-hs-mic-max-threshold-mv) */
+ 		qcom,mbhc-headset-vthreshold-microvolt = <2700000>;
+ 		qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
++
++		/* Stock qcom,msm-mbhc-hphl-swh = <1>, qcom,msm-mbhc-gnd-swh = <0> */
++		qcom,ground-jack-type-normally-closed;
+ 		qcom,rx-device = <&wcd_rx>;
+ 		qcom,tx-device = <&wcd_tx>;
+ 

@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Thu, 26 Nov 2026 16:27:07 +0100
+Subject: [PATCH 08/29] devices: nx769j: Build the NVMEM reboot mode in
+
+The boot userspace loads no modules, so the reboot mode driver, a module
+in defconfig, never probed and "reboot bootloader" restarted into
+Android. Built in, it writes the reboot reason to the PMIC SDAM and the
+phone reboots into fastboot without the keys.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ devices/nx769j/kernel.config | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/devices/nx769j/kernel.config b/devices/nx769j/kernel.config
+index 03970cbc0..465426f91 100644
+--- a/devices/nx769j/kernel.config
++++ b/devices/nx769j/kernel.config
+@@ -12,6 +12,10 @@ CONFIG_SENSORS_PWM_FAN=m
+ # resets the phone instead of leaving it stuck.
+ CONFIG_QCOM_WDT=y
+ 
++# Built in so that the boot userspace, which loads no modules, can reboot
++# to fastboot: the reboot reason goes to the PMIC SDAM.
++CONFIG_NVMEM_REBOOT_MODE=y
++
+ # Optional, for an Android container (Waydroid) later. mobile.config
+ # already builds binder and binderfs in; these only repeat that this
+ # device depends on them. Remove them here to drop the container.

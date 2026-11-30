@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 17:40:15 +0100
+Subject: [PATCH 18/29] dt-bindings: input: Add the Awinic AW96205 SAR sensor
+
+The AW96205 is a capacitive (SAR) proximity sensor with an MCU that runs
+its firmware from on-chip flash. Phones such as the RedMagic 9S Pro use
+one channel of it as a touch key; describe it as such, with the board's
+register configuration file and the key code.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../bindings/input/awinic,aw96205.yaml        | 70 +++++++++++++++++++
+ 1 file changed, 70 insertions(+)
+ create mode 100644 Documentation/devicetree/bindings/input/awinic,aw96205.yaml
+
+diff --git a/Documentation/devicetree/bindings/input/awinic,aw96205.yaml b/Documentation/devicetree/bindings/input/awinic,aw96205.yaml
+new file mode 100644
+index 000000000..ff2843d56
+--- /dev/null
++++ b/Documentation/devicetree/bindings/input/awinic,aw96205.yaml
+@@ -0,0 +1,70 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/input/awinic,aw96205.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Awinic AW9620x SAR sensor used as a touch key
++
++maintainers:
++  - Dmitry Torokhov <dmitry.torokhov@gmail.com>
++
++description:
++  Capacitive (SAR) proximity sensor with its own MCU running firmware from
++  on-chip flash. The proximity state of one channel is reported as a key.
++
++allOf:
++  - $ref: input.yaml#
++
++properties:
++  compatible:
++    const: awinic,aw96205
++
++  reg:
++    maxItems: 1
++
++  interrupts:
++    maxItems: 1
++
++  vcc-supply: true
++
++  firmware-name:
++    maxItems: 1
++    description: Register configuration file for this board.
++
++  linux,code: true
++
++  awinic,channel:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    maximum: 7
++    default: 0
++    description: Sensor channel reported as the key.
++
++required:
++  - compatible
++  - reg
++  - interrupts
++  - vcc-supply
++  - firmware-name
++  - linux,code
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/input/linux-event-codes.h>
++    #include <dt-bindings/interrupt-controller/irq.h>
++
++    i2c {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        touch-key@12 {
++            compatible = "awinic,aw96205";
++            reg = <0x12>;
++            interrupts = <84 IRQ_TYPE_LEVEL_LOW>;
++            vcc-supply = <&vreg_sar>;
++            firmware-name = "aw9620x_reg_1.bin";
++            linux,code = <KEY_F8>;
++        };
++    };

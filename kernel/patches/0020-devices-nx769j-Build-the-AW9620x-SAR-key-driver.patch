@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 17:40:15 +0100
+Subject: [PATCH 20/29] devices: nx769j: Build the AW9620x SAR key driver
+
+The shoulder triggers are two AW96205 SAR sensors.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ devices/nx769j/kernel.config | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/devices/nx769j/kernel.config b/devices/nx769j/kernel.config
+index 3dd569010..265596064 100644
+--- a/devices/nx769j/kernel.config
++++ b/devices/nx769j/kernel.config
+@@ -11,6 +11,7 @@ CONFIG_TOUCHSCREEN_GOODIX_BERLIN_SPI=y
+ CONFIG_TYPEC_MUX_WCD939X_USBSS=y
+ CONFIG_SENSORS_PWM_FAN=m
+ CONFIG_SND_SOC_AW88261=m
++CONFIG_INPUT_AW9620X=m
+ 
+ # Built in so that a hang in the boot userspace, which loads no modules,
+ # resets the phone instead of leaving it stuck.

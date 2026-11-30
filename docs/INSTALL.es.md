@@ -76,14 +76,7 @@ Sigue [UNLOCK.es.md](UNLOCK.es.md).
 
 ## 6. Root con KernelSU (opcional)
 
-Solo sirve para leer datos del sistema de stock. Se parchea **tu** `init_boot`:
-
-```bash
-ksud boot-patch -b backup/init_boot_b.img --kmi android14-6.1 -o .
-adb reboot bootloader
-fastboot flash init_boot_b kernelsu_patched_*.img
-fastboot reboot
-```
+No hace falta para continuar. Ver [ROOT.es.md](ROOT.es.md).
 
 ## 7. Compilar el kernel
 

@@ -44,6 +44,7 @@ Most hardware was tested by loading modules by hand in the test userspace, not o
 
 | Path | Contents |
 |---|---|
+| [docs/UNLOCK.md](docs/UNLOCK.md) | Unlocking the bootloader from Linux |
 | [docs/INSTALL.md](docs/INSTALL.md) | Backups, unlock, build, test boot, recovery |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Progress log |
 | `kernel/` | Patches on top of [linux-perpetua](https://github.com/denialwm/linux-perpetua); base commit in `kernel/BASE` |

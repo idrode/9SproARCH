@@ -23,15 +23,9 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="05c6", ATTR{idProduct}=="900e", MODE="0660", 
 
 On the phone, in Developer options, enable **OEM unlocking** and **USB debugging**.
 
-## 2. Third-party files (not included here)
+## 2. Unlock files
 
-The production ABL rejects `fastboot flashing unlock`. The engineering ABL and firehose programmer used here come from the "RM9 Toolbox" (RedMagic 9 Pro thread on XDA). It is a closed third-party tool: **use it at your own risk** and check that you have the same files:
-
-| File | SHA-256 |
-|---|---|
-| `toolbox.zip` | `91e1d24d1638d2b7bbb75dacc80f4b15003e62391becb8cb7e2833447847ecf5` |
-| `firehose` | `01e4f38fd9ffff2056baffde8123ebe966feb6279f2be71bf831729ba66954d9` |
-| `abl_unlock.elf` | `196876875fa02a87f8bec79f0a25d1db33bb3ce006839c15bdedb68a81216e5a` |
+See [UNLOCK.md](UNLOCK.md): where `firehose` and `abl_unlock.elf` come from and how to verify them. You already need them for the EDL backups.
 
 ## 3. EDL mode
 
@@ -78,16 +72,7 @@ Keep the backups off the phone and **do not publish them**.
 
 ## 5. Unlock the bootloader (ERASES ALL DATA)
 
-```bash
-adb reboot edl
-E w abl_a abl_unlock.elf --lun=4
-E w abl_b abl_unlock.elf --lun=4
-~/edlvenv/bin/edl reset --loader=firehose
-
-adb reboot bootloader          # or powered off: Vol− + Power
-fastboot flashing unlock       # confirm on the phone
-fastboot getvar unlocked       # unlocked: yes
-```
+Follow [UNLOCK.md](UNLOCK.md).
 
 ## 6. Root with KernelSU (optional)
 

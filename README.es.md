@@ -44,6 +44,7 @@ La mayor parte del hardware se probó cargando módulos a mano en el sistema de 
 
 | Ruta | Contenido |
 |---|---|
+| [docs/UNLOCK.es.md](docs/UNLOCK.es.md) | Desbloquear el bootloader desde Linux |
 | [docs/INSTALL.es.md](docs/INSTALL.es.md) | Copias, desbloqueo, compilación, arranque de prueba y recuperación |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Bitácora de avance |
 | `kernel/` | Parches sobre [linux-perpetua](https://github.com/denialwm/linux-perpetua); commit base en `kernel/BASE` |

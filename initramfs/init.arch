@@ -1,0 +1,48 @@
+#!/bin/bash
+# Boots Arch Linux ARM from the userdata partition of the RedMagic 9S Pro.
+# Finds userdata by its GPT name (its PARTUUID repeats on another LUN),
+# mounts it, checks that it holds Arch, and switches to its systemd.
+# Never formats or writes anything but the ext4 mount itself. On any
+# failure it runs the rescue init (USB serial shell) instead.
+
+WAIT=30
+NEWROOT=/newroot
+
+export PATH=/usr/bin
+mkdir -p /proc /sys /dev /run "$NEWROOT"
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+
+log() { echo "nx769j-init: $*" > /dev/kmsg; }
+
+rescue() {
+	log "$*: starting the rescue shell"
+	umount "$NEWROOT" 2>/dev/null
+	umount /dev /sys /proc 2>/dev/null
+	exec /init.rescue
+}
+
+part=
+for _ in $(seq 1 "$WAIT"); do
+	for u in /sys/class/block/*/uevent; do
+		if grep -qx 'PARTNAME=userdata' "$u"; then
+			d=${u%/uevent}
+			part=${d##*/}
+			break 2
+		fi
+	done
+	sleep 1
+done
+[ -n "$part" ] || rescue "no userdata partition after ${WAIT}s"
+
+mount -t ext4 -o noatime "/dev/$part" "$NEWROOT" ||
+	rescue "cannot mount /dev/$part as ext4"
+[ -x "$NEWROOT/usr/lib/systemd/systemd" ] && [ -e "$NEWROOT/etc/arch-release" ] ||
+	rescue "/dev/$part does not hold Arch Linux"
+
+log "switching to Arch Linux on /dev/$part"
+# switch_root moves /dev, /proc and /sys into the new root itself.
+# Off-mode charging (androidboot.mode=charger) is handled in Arch by
+# /etc/systemd/system-generators/nx769j-charger-generator.
+exec switch_root "$NEWROOT" /usr/lib/systemd/systemd

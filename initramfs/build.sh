@@ -10,7 +10,7 @@ root=$out/root
 
 tools="bash ls cat mount umount mkdir ln rm cp mv sleep seq head tail grep sed
 	dmesg uname ip ps free df find setsid sync stty readlink chmod
-	cut wc"
+	cut wc switch_root"
 
 rm -rf "$root"
 mkdir -p "$root"/usr/bin "$root"/usr/lib "$root"/dev
@@ -37,7 +37,14 @@ for t in $tools; do
 	done
 done
 
-install -m 0755 "$here/init" "$root/init"
+# BOOT=arch: /init boots Arch Linux from userdata and falls back to the
+# rescue init, kept as /init.rescue. Otherwise /init is the rescue init.
+if [ "${BOOT:-rescue}" = arch ]; then
+	install -m 0755 "$here/init.arch" "$root/init"
+	install -m 0755 "$here/init" "$root/init.rescue"
+else
+	install -m 0755 "$here/init" "$root/init"
+fi
 ${CC:-cc} -O2 -Wall -o "$root/usr/bin/insmod" "$here/insmod.c"
 ${CC:-cc} -O2 -Wall -o "$root/usr/bin/rmmod" "$here/rmmod.c"
 

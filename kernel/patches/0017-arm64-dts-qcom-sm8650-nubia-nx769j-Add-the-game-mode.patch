@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 18:54:52 +0100
-Subject: [PATCH 17/29] arm64: dts: qcom: sm8650-nubia-nx769j: Add the game
+Subject: [PATCH 17/30] arm64: dts: qcom: sm8650-nubia-nx769j: Add the game
  mode switch
 
 The game mode slider is GPIO 65, active high; stock reports it as

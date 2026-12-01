@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 16:27:07 +0100
-Subject: [PATCH 08/29] devices: nx769j: Build the NVMEM reboot mode in
+Subject: [PATCH 08/30] devices: nx769j: Build the NVMEM reboot mode in
 
 The boot userspace loads no modules, so the reboot mode driver, a module
 in defconfig, never probed and "reboot bootloader" restarted into

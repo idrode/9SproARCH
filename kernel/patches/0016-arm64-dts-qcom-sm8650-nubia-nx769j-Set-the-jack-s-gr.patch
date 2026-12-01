@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 18:40:04 +0100
-Subject: [PATCH 16/29] arm64: dts: qcom: sm8650-nubia-nx769j: Set the jack's
+Subject: [PATCH 16/30] arm64: dts: qcom: sm8650-nubia-nx769j: Set the jack's
  ground switch type
 
 The phone has a 3.5 mm jack, not the QRD's USB-C audio. The stock tree

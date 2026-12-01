@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Fri, 27 Nov 2026 17:40:15 +0100
-Subject: [PATCH 20/29] devices: nx769j: Build the AW9620x SAR key driver
+Subject: [PATCH 20/30] devices: nx769j: Build the AW9620x SAR key driver
 
 The shoulder triggers are two AW96205 SAR sensors.
 

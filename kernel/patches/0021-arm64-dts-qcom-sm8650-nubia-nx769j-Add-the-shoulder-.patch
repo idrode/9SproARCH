@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Fri, 27 Nov 2026 17:40:15 +0100
-Subject: [PATCH 21/29] arm64: dts: qcom: sm8650-nubia-nx769j: Add the shoulder
+Subject: [PATCH 21/30] arm64: dts: qcom: sm8650-nubia-nx769j: Add the shoulder
  triggers
 
 The shoulder triggers are two Awinic AW96205 SAR sensors, as in the

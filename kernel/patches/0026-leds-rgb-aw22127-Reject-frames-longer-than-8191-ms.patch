@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 04:47:06 +0100
-Subject: [PATCH 26/29] leds: rgb: aw22127: Reject frames longer than 8191 ms
+Subject: [PATCH 26/30] leds: rgb: aw22127: Reject frames longer than 8191 ms
 
 The MCU takes frame durations of at most 8191 ms: with a longer one it
 runs the program but leaves that zone dark. A pattern entry longer than

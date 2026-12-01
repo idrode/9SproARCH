@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 16:27:07 +0100
-Subject: [PATCH 09/29] arm64: dts: qcom: sm8650-nubia-nx769j: Panic on hangs,
+Subject: [PATCH 09/30] arm64: dts: qcom: sm8650-nubia-nx769j: Panic on hangs,
  keep unused resources
 
 While the port is brought up, a hang leaves nothing to read: the phone

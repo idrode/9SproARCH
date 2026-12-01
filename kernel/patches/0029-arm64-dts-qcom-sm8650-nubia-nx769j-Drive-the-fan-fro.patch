@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Mon, 30 Nov 2026 16:20:13 +0100
-Subject: [PATCH 29/29] arm64: dts: qcom: sm8650-nubia-nx769j: Drive the fan
+Subject: [PATCH 29/30] arm64: dts: qcom: sm8650-nubia-nx769j: Drive the fan
  from the thermal zones
 
 The fan was only controllable by hand through hwmon. Give it eleven

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 04:47:06 +0100
-Subject: [PATCH 27/29] leds: rgb: aw22127: Load black frames into a dark group
+Subject: [PATCH 27/30] leds: rgb: aw22127: Load black frames into a dark group
 
 When every zone of a group went dark the group was only stopped. After
 such a bare stop the MCU can drop the next streamed program and restart

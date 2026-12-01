@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Fri, 27 Nov 2026 19:10:27 +0100
-Subject: [PATCH 25/29] arm64: dts: qcom: sm8650-nubia-nx769j: Add the lights
+Subject: [PATCH 25/30] arm64: dts: qcom: sm8650-nubia-nx769j: Add the lights
 
 The fan ring (four zones), the shoulder triggers and the "9S" logo are
 RGB LEDs of an Awinic AW22127 at 0x6a on I2C hub 3, as in the stock

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 04:58:19 +0100
-Subject: [PATCH 28/29] arm64: dts: qcom: sm8650-nubia-nx769j: Send macro keys
+Subject: [PATCH 28/30] arm64: dts: qcom: sm8650-nubia-nx769j: Send macro keys
  from the triggers
 
 The shoulder triggers sent KEY_F7 and KEY_F8, as on the stock software,

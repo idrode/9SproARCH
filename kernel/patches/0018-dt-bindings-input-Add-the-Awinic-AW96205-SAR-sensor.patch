@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Fri, 27 Nov 2026 17:40:15 +0100
-Subject: [PATCH 18/29] dt-bindings: input: Add the Awinic AW96205 SAR sensor
+Subject: [PATCH 18/30] dt-bindings: input: Add the Awinic AW96205 SAR sensor
 
 The AW96205 is a capacitive (SAR) proximity sensor with an MCU that runs
 its firmware from on-chip flash. Phones such as the RedMagic 9S Pro use

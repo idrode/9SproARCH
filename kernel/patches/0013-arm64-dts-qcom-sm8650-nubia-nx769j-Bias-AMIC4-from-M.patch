@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 18:14:06 +0100
-Subject: [PATCH 13/29] arm64: dts: qcom: sm8650-nubia-nx769j: Bias AMIC4 from
+Subject: [PATCH 13/30] arm64: dts: qcom: sm8650-nubia-nx769j: Bias AMIC4 from
  MIC BIAS4
 
 AMIC4 is the phone's working microphone. The stock tree routes it from

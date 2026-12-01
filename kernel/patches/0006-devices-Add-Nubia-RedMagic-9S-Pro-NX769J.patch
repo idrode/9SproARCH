@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Mon, 23 Nov 2026 17:39:14 +0100
-Subject: [PATCH 06/29] devices: Add Nubia RedMagic 9S Pro (NX769J)
+Subject: [PATCH 06/30] devices: Add Nubia RedMagic 9S Pro (NX769J)
 
 Register the Nubia RedMagic 9S Pro with its SM8650 tree, its panel,
 touchscreen and fan drivers, and the Android container options (binder),

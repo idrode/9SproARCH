@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 17:01:39 +0100
-Subject: [PATCH 10/29] arm64: dts: qcom: sm8650-nubia-nx769j: Fix the
+Subject: [PATCH 10/30] arm64: dts: qcom: sm8650-nubia-nx769j: Fix the
  touchscreen
 
 The touchscreen never probed: spi4 takes its DMA channels from GPI DMA 1,

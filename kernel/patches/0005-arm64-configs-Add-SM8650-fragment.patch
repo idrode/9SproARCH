@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Mon, 23 Nov 2026 17:39:14 +0100
-Subject: [PATCH 05/29] arm64: configs: Add SM8650 fragment
+Subject: [PATCH 05/30] arm64: configs: Add SM8650 fragment
 
 Build in the display and GPU clock controllers and the USB 2.0 PHY that
 SM8650 devices need at boot, as sm8550.config does for SM8550.

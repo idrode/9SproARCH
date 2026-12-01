@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Fri, 27 Nov 2026 17:40:15 +0100
-Subject: [PATCH 19/29] Input: Add a driver for the Awinic AW9620x SAR sensor
+Subject: [PATCH 19/30] Input: Add a driver for the Awinic AW9620x SAR sensor
 
 The AW96203/AW96205/AW96208 run their own firmware from on-chip flash,
 which the vendor programs. Reset the MCU, wait for the firmware to come

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 18:14:06 +0100
-Subject: [PATCH 12/29] arm64: dts: qcom: sm8650-nubia-nx769j: Capture through
+Subject: [PATCH 12/30] arm64: dts: qcom: sm8650-nubia-nx769j: Capture through
  the TX SoundWire input DAI
 
 Since sm8650.dtsi gives swr2 its output port, qcom,dout-ports = <1>,

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Mon, 23 Nov 2026 17:39:13 +0100
-Subject: [PATCH 01/29] dt-bindings: display: panel: Add Raydium RM692H0
+Subject: [PATCH 01/30] dt-bindings: display: panel: Add Raydium RM692H0
 
 The Raydium RM692H0 is a DSI panel IC for AMOLED panels, such as the 6.8"
 1116x2480 DSC command mode panel of the Nubia RedMagic 9S Pro.

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Mon, 23 Nov 2026 17:39:14 +0100
-Subject: [PATCH 04/29] arm64: dts: qcom: Add Nubia RedMagic 9S Pro
+Subject: [PATCH 04/30] arm64: dts: qcom: Add Nubia RedMagic 9S Pro
 
 The Nubia RedMagic 9S Pro (NX769J) is built on the SM8650 MTP board: its
 stock bootloader picks the MTP overlay (board-id 8). Describe it from

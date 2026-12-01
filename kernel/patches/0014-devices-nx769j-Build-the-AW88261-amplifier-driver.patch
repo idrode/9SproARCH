@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 18:33:44 +0100
-Subject: [PATCH 14/29] devices: nx769j: Build the AW88261 amplifier driver
+Subject: [PATCH 14/30] devices: nx769j: Build the AW88261 amplifier driver
 
 The speakers are two Awinic AW88261 amplifiers (chip ID 0x2113).
 

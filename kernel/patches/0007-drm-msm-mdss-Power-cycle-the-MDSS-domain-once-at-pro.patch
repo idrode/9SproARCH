@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 16:24:58 +0100
-Subject: [PATCH 07/29] drm/msm/mdss: Power-cycle the MDSS domain once at probe
+Subject: [PATCH 07/30] drm/msm/mdss: Power-cycle the MDSS domain once at probe
  on SM8650
 
 On the Nubia RedMagic 9S Pro (NX769J), the first enable of its

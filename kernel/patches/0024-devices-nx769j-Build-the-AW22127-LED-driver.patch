@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Fri, 27 Nov 2026 19:10:27 +0100
-Subject: [PATCH 24/29] devices: nx769j: Build the AW22127 LED driver
+Subject: [PATCH 24/30] devices: nx769j: Build the AW22127 LED driver
 
 The fan ring, shoulder trigger and logo lights hang off an AW22127.
 

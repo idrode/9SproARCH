@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: idrode <312248870+idrode@users.noreply.github.com>
 Date: Mon, 23 Nov 2026 17:39:13 +0100
-Subject: [PATCH 02/29] drm/panel: Add Raydium RM692H0 DSC panel
+Subject: [PATCH 02/30] drm/panel: Add Raydium RM692H0 DSC panel
 
 Add a driver for the Raydium RM692H0 based 6.8" 1116x2480 AMOLED panel of
 the Nubia RedMagic 9S Pro (NX769J), downstream name

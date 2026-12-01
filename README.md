@@ -22,23 +22,25 @@ Other models, regions and firmware versions are **untested**.
 
 | Component | State | Notes |
 |---|---|---|
-| Boot to userspace | ✅ | `fastboot boot`, serial console over USB |
+| Boot to userspace | ✅ | kernel in `boot_b`, own initramfs in `init_boot_b`; serial console over USB |
 | Battery and charging | ✅ | ADSP firmware read from the phone's own modem partition |
 | Display and touchscreen | ✅ | |
 | GPU (Adreno 750) | ✅ | needs the zap firmware from stock |
-| Wi-Fi and Bluetooth | ✅ | upstream firmware with the generic board file |
-| Speakers, headphones, microphone | ✅ | only AMIC4 gives a clean signal |
+| Wi-Fi and Bluetooth | ✅ | upstream firmware with the generic board file; factory MAC addresses; Bluetooth audio (A2DP) |
+| Speakers, headphones, microphone | ✅ | PipeWire + UCM; only AMIC4 gives a clean signal (offered as a mono source) |
 | Jack hot-plug detection | ❌ | no interrupt while SoundWire is suspended |
 | Headset microphone | ❌ | records noise only |
 | Fan | ✅ | driven by the thermal zones |
 | Game switch and shoulder triggers | ✅ | |
 | LEDs | ✅ | new AW22127 driver |
 | Camera | ❌ | not started |
-| Modem (calls, data) | ❌ | needs userspace services from the root filesystem |
-| Arch Linux ARM root filesystem | ❌ | not started |
-| Graphical shell (Hyprland or niri) | ❌ | not started |
+| Modem: mobile data | ✅ | rmtfs (read only) + tqftpserv + IPA + ModemManager; data as a fallback behind Wi-Fi |
+| Modem: calls and SMS | ❌ | not started |
+| Arch Linux ARM root filesystem | ✅ | installed in `userdata`, boots on its own |
+| Off-mode charging | ✅ | screen off, charge LED, powers off when unplugged, long power key press boots |
+| Graphical shell | 🟡 | Hyprland + on-screen keyboard; touch login screen (SIM PIN + password) with greetd; phone shell not started |
 
-Most hardware was tested by loading modules by hand in the test userspace, not on an installed system.
+The hardware was first tested in the test userspace and now works on the installed Arch system.
 
 ## Repository layout
 
@@ -50,8 +52,8 @@ Most hardware was tested by loading modules by hand in the test userspace, not o
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Progress log |
 | `kernel/` | Patches on top of [linux-perpetua](https://github.com/denialwm/linux-perpetua); base commit in `kernel/BASE` |
 | `audio/` | Patch for [audioreach-topology](https://github.com/linux-msm/audioreach-topology) |
-| `initramfs/` | Test userspace |
-| `rootfs/` | UCM, udev and systemd files for the future root filesystem |
+| `initramfs/` | Initramfs: boots Arch from `userdata`, with a USB serial rescue shell |
+| `rootfs/` | Files for the Arch root filesystem (systemd, udev, UCM, PipeWire, login screen); see [rootfs/README.md](rootfs/README.md) |
 | `tools/` | Factory MAC addresses, LED effects, ath12k board files |
 | `scripts/` | Repository maintenance |
 

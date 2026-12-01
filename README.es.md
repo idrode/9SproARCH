@@ -22,23 +22,25 @@ Otros modelos, regiones y versiones de firmware están **sin probar**.
 
 | Componente | Estado | Notas |
 |---|---|---|
-| Arranque hasta el espacio de usuario | ✅ | `fastboot boot`, consola serie por USB |
+| Arranque hasta el espacio de usuario | ✅ | kernel en `boot_b`, initramfs propio en `init_boot_b`; consola serie por USB |
 | Batería y carga | ✅ | firmware del ADSP leído de la partición modem del propio teléfono |
 | Pantalla y táctil | ✅ | |
 | GPU (Adreno 750) | ✅ | necesita el firmware zap de stock |
-| Wifi y Bluetooth | ✅ | firmware upstream con el fichero de placa genérico |
-| Altavoces, auriculares y micrófono | ✅ | solo AMIC4 da señal limpia |
+| Wifi y Bluetooth | ✅ | firmware upstream con el fichero de placa genérico; MAC de fábrica; audio por Bluetooth (A2DP) |
+| Altavoces, auriculares y micrófono | ✅ | PipeWire + UCM; solo AMIC4 da señal limpia (se ofrece como fuente mono) |
 | Detección del jack al enchufar | ❌ | no llega interrupción con SoundWire suspendido |
 | Micrófono de los auriculares | ❌ | solo graba ruido |
 | Ventilador | ✅ | controlado por las zonas térmicas |
 | Interruptor de juego y gatillos | ✅ | |
 | LEDs | ✅ | driver nuevo para el AW22127 |
 | Cámara | ❌ | sin empezar |
-| Módem (llamadas, datos) | ❌ | necesita servicios del sistema de ficheros raíz |
-| Sistema Arch Linux ARM | ❌ | sin empezar |
-| Interfaz gráfica (Hyprland o niri) | ❌ | sin empezar |
+| Módem: datos móviles | ✅ | rmtfs (solo lectura) + tqftpserv + IPA + ModemManager; datos como respaldo de la wifi |
+| Módem: llamadas y SMS | ❌ | sin empezar |
+| Sistema Arch Linux ARM | ✅ | instalado en `userdata`, arranca solo |
+| Carga con el teléfono apagado | ✅ | pantalla apagada, LED de carga, se apaga al desenchufar, pulsación larga del botón para arrancar |
+| Interfaz gráfica | 🟡 | Hyprland + teclado en pantalla; inicio de sesión táctil (PIN de la SIM + contraseña) con greetd; capa de teléfono sin empezar |
 
-La mayor parte del hardware se probó cargando módulos a mano en el sistema de pruebas, no en un sistema instalado.
+El hardware se probó primero en el sistema de pruebas y ahora funciona en el Arch instalado.
 
 ## Estructura del repositorio
 
@@ -50,8 +52,8 @@ La mayor parte del hardware se probó cargando módulos a mano en el sistema de 
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Bitácora de avance |
 | `kernel/` | Parches sobre [linux-perpetua](https://github.com/denialwm/linux-perpetua); commit base en `kernel/BASE` |
 | `audio/` | Parche para [audioreach-topology](https://github.com/linux-msm/audioreach-topology) |
-| `initramfs/` | Sistema de pruebas |
-| `rootfs/` | Ficheros UCM, udev y systemd para el futuro sistema raíz |
+| `initramfs/` | Initramfs: arranca Arch desde `userdata`, con consola de rescate por USB |
+| `rootfs/` | Ficheros para el sistema Arch (systemd, udev, UCM, PipeWire, pantalla de inicio de sesión); ver [rootfs/README.md](rootfs/README.md) |
 | `tools/` | MAC de fábrica, efectos de LEDs, ficheros de placa de ath12k |
 | `scripts/` | Mantenimiento del repositorio |
 

@@ -1,5 +1,7 @@
 #!/usr/bin/python3
-"""Touch login screen for the RedMagic 9S Pro, run by greetd inside cage.
+"""Touch login and lock screen for the RedMagic 9S Pro.
+
+Login (default): run by greetd inside cage.
 
 1. SIM PIN: when ModemManager reports the SIM locked, a numeric keypad
    sends the PIN to it (polkit lets the greeter user do it). It can be
@@ -9,10 +11,19 @@
 
 The password step goes through greetd's PAM conversation, so a later
 fingerprint module (pam_fprintd) fits in as one more auth message.
+
+Lock (--lock): run in the user's Hyprland session. The same password
+screen, shown through the ext-session-lock protocol (Gtk4SessionLock):
+if this program dies, the session stays locked. The password is checked
+with PAM (service nx769j-lock). SIGUSR1 clears what was typed, sent when
+the screen turns on, since the touchscreen stays live while it is off.
+Needs LD_PRELOAD=libgtk4-layer-shell.so (see nx769j-lock).
 """
 
+import getpass
 import json
 import os
+import signal
 import socket
 import struct
 import sys
@@ -25,7 +36,9 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-USER = os.environ.get("NX769J_GREETER_USER", "alarm")
+LOCK = "--lock" in sys.argv[1:]
+USER = getpass.getuser() if LOCK else os.environ.get("NX769J_GREETER_USER", "alarm")
+PAM_SERVICE = "nx769j-lock"
 SESSION_CMD = os.environ.get("NX769J_GREETER_CMD", "start-hyprland").split()
 MODEM_WAIT_SECONDS = 25
 
@@ -39,6 +52,7 @@ CSS = """
 window { background: #0d0f14; color: #e8eaf0; }
 .clock { font-size: 64px; font-weight: 300; }
 .date { font-size: 17px; color: #9aa0b0; }
+.status { font-size: 15px; color: #9aa0b0; }
 .title { font-size: 21px; font-weight: 600; }
 .subtitle { font-size: 15px; color: #9aa0b0; }
 .subtitle.error { color: #ff7b72; }
@@ -108,6 +122,62 @@ def greetd_login(user, password, cmd):
     return reply.get("description") or "Error al iniciar la sesión"
 
 
+def pam_check(user, password):
+    """Lock mode: None when PAM accepts the password, else an error text."""
+    import pam
+    p = pam.pam()
+    if p.authenticate(user, password, service=PAM_SERVICE):
+        return None
+    if p.code == 7:  # PAM_AUTH_ERR
+        return "Contraseña incorrecta"
+    return p.reason or "Contraseña incorrecta"
+
+
+# --- status line -----------------------------------------------------------
+
+BATTERY = "/sys/class/power_supply/qcom-battmgr-bat"
+MM_3GPP = "org.freedesktop.ModemManager1.Modem.Modem3gpp"
+BARS = " ▂▄▆█"
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def access_tech(bits):
+    """ModemManager access technology bitmask to 2G/3G/4G/5G."""
+    if bits & (1 << 15):
+        return "5G"
+    if bits & (1 << 14):
+        return "4G"
+    if bits & 0x3fe0:  # UMTS, HSDPA, HSUPA, HSPA, HSPA+, 1xRTT, EV-DO
+        return "3G"
+    if bits & 0x1e:  # GSM, GSM compact, GPRS, EDGE
+        return "2G"
+    return ""
+
+
+def status_text(modem):
+    """Battery · operator, technology and signal · Wi-Fi."""
+    parts = []
+    cap = read(f"{BATTERY}/capacity")
+    if cap:
+        charging = read(f"{BATTERY}/status") in ("Charging", "Full")
+        parts.append(f"{'⚡' if charging else ''}{cap} %")
+    if modem is not None:
+        try:
+            parts.append(modem.radio())
+        except GLib.Error:
+            pass
+    if read("/sys/class/net/wlan0/operstate") == "up":
+        parts.append("Wi-Fi")
+    return "   ·   ".join(p for p in parts if p)
+
+
 # --- ModemManager ------------------------------------------------------------
 
 class Modem:
@@ -137,6 +207,26 @@ class Modem:
             retries = dict(modem.get("UnlockRetries", {}))
             return lock, retries.get(lock), modem.get("Sim", "/")
         return None
+
+    def radio(self):
+        """'Operator 4G ▂▄▆' of the first modem, '' without one."""
+        objs = self._call(MM_PATH, "org.freedesktop.DBus.ObjectManager",
+                          "GetManagedObjects")[0]
+        for ifaces in objs.values():
+            modem = ifaces.get(MM_MODEM)
+            if modem is None:
+                continue
+            if modem.get("UnlockRequired", 0) in (MM_LOCK_SIM_PIN,
+                                                  MM_LOCK_SIM_PUK):
+                return "SIM bloqueada"
+            op = ifaces.get(MM_3GPP, {}).get("OperatorName", "")
+            if modem.get("State", 0) < 8:  # not registered yet
+                return op or "Sin servicio"
+            quality = modem.get("SignalQuality", (0, False))[0]
+            bars = BARS[:1 + min(4, (quality + 12) // 25)].strip()
+            tech = access_tech(modem.get("AccessTechnologies", 0))
+            return " ".join(x for x in (op, tech, bars) if x)
+        return ""
 
     def send_pin(self, sim, pin):
         self._call(sim, MM_SIM, "SendPin", GLib.Variant("(s)", (pin,)),
@@ -247,8 +337,10 @@ class Greeter(Gtk.ApplicationWindow):
         self.set_child(root)
         self.clock = Gtk.Label(css_classes=["clock"])
         self.date = Gtk.Label(css_classes=["date"])
+        self.status = Gtk.Label(css_classes=["status"])
         root.append(self.clock)
         root.append(self.date)
+        root.append(self.status)
 
         spacer = Gtk.Box(vexpand=True)
         root.append(spacer)
@@ -270,8 +362,13 @@ class Greeter(Gtk.ApplicationWindow):
 
         self.tick()
         GLib.timeout_add_seconds(1, self.tick)
+        self.status_busy = False
+        self.update_status()
+        GLib.timeout_add_seconds(5, self.update_status)
         # Test mode, outside greetd only: show the SIM screen without a modem.
-        if os.environ.get("NX769J_GREETER_TEST") == "sim":
+        if LOCK:
+            self.start_password()
+        elif os.environ.get("NX769J_GREETER_TEST") == "sim":
             self.sim_screen((MM_LOCK_SIM_PIN, 3, "/"))
         else:
             self.start_sim()
@@ -281,6 +378,28 @@ class Greeter(Gtk.ApplicationWindow):
         now = GLib.DateTime.new_now_local()
         self.clock.set_text(now.format("%H:%M"))
         self.date.set_text(now.format("%A, %-d de %B"))
+        return True
+
+    def update_status(self):
+        """Refreshes the status line off the UI thread (D-Bus may block)."""
+        if self.status_busy:
+            return True
+        self.status_busy = True
+
+        def run():
+            try:
+                if self.modem is None:
+                    self.modem = Modem()
+                text = status_text(self.modem)
+            except Exception:
+                text = status_text(None)
+
+            def show():
+                self.status.set_text(text)
+                self.status_busy = False
+                return False
+            GLib.idle_add(show)
+        threading.Thread(target=run, daemon=True).start()
         return True
 
     def screen(self, title, subtitle, keys, link=None, link_cb=None):
@@ -416,26 +535,79 @@ class Greeter(Gtk.ApplicationWindow):
 
         def done(err):
             if err is None:
-                self.get_application().quit()
+                self.get_application().finish()
             else:
                 self.say(str(err), error=True)
 
-        self.work(lambda: greetd_login(USER, password, SESSION_CMD), done)
+        if LOCK:
+            self.work(lambda: pam_check(USER, password), done)
+        else:
+            self.work(lambda: greetd_login(USER, password, SESSION_CMD), done)
+
+    def clear(self):
+        """The screen turned on: drop what stray touches typed."""
+        if not self.busy:
+            self.secret = ""
+            self.update_dots()
+            self.say("")
 
 
 class App(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="org.nx769j.Greeter")
+        super().__init__(
+            application_id="org.nx769j.Lock" if LOCK else "org.nx769j.Greeter",
+            flags=Gio.ApplicationFlags.NON_UNIQUE if not LOCK else
+            Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+        self.lock = None
+        self.windows = []
 
     def do_activate(self):
         css = Gtk.CssProvider()
         css.load_from_string(CSS)
+        display = Gdk.Display.get_default()
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), css,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        win = Greeter(self)
-        win.fullscreen()
-        win.present()
+            display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        if not LOCK:
+            win = Greeter(self)
+            win.fullscreen()
+            win.present()
+            return
+
+        gi.require_version("Gtk4SessionLock", "1.0")
+        from gi.repository import Gtk4SessionLock
+        if not Gtk4SessionLock.is_supported():
+            print("nx769j-lock: no ext-session-lock in this compositor")
+            self.quit()
+            return
+        self.hold()
+        self.lock = Gtk4SessionLock.Instance.new()
+        self.lock.connect("failed", lambda _l: self.quit())
+        self.lock.connect("unlocked", lambda _l: self.quit())
+        if not self.lock.lock():
+            self.quit()
+            return
+        monitors = display.get_monitors()
+        for i in range(monitors.get_n_items()):
+            win = Greeter(self)
+            self.lock.assign_window_to_monitor(win, monitors.get_item(i))
+            self.windows.append(win)
+        try:
+            gi.require_version("GLibUnix", "2.0")
+            from gi.repository import GLibUnix
+            add_signal = GLibUnix.signal_add
+        except (ImportError, ValueError):
+            add_signal = GLib.unix_signal_add
+        add_signal(GLib.PRIORITY_DEFAULT, signal.SIGUSR1,
+                   lambda: [w.clear() for w in self.windows] and True)
+
+    def finish(self):
+        """Password accepted: unlock (lock mode) or let greetd start the
+        session (login mode)."""
+        if self.lock is not None:
+            self.lock.unlock()
+        else:
+            self.quit()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,29 @@
+#!/bin/sh
+# nx769j-screen on|off|toggle — screen power for the Hyprland session.
+# off: the panel goes dark and the touchscreen is ignored, so pocket
+#      touches cannot type on the lock screen (3 failures lock the account
+#      for 10 minutes, pam_faillock);
+# on:  panel and touchscreen back, and the lock screen forgets anything
+#      typed meanwhile.
+dpms() { hyprctl dispatch "hl.dsp.dpms({ action = \"$1\" })" >/dev/null; }
+touch_input() { hyprctl eval "hl.config({ input = { touchdevice = { enabled = $1 } } })" >/dev/null; }
+is_on() { hyprctl -j monitors | grep -q '"dpmsStatus": *true'; }
+
+case $1 in
+toggle) if is_on; then set -- off; else set -- on; fi ;;
+esac
+case $1 in
+off)
+	touch_input false
+	dpms off
+	;;
+on)
+	dpms on
+	touch_input true
+	pkill -USR1 -f 'nx769j-greeter --lock'
+	;;
+*)
+	echo "usage: nx769j-screen on|off|toggle" >&2
+	exit 2
+	;;
+esac

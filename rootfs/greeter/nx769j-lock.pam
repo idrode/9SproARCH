@@ -1,0 +1,6 @@
+#%PAM-1.0
+# /etc/pam.d/nx769j-lock: password check of the lock screen (nx769j-lock).
+# The lock runs as the user, already logged in: only the password is
+# checked (pam_unix's account check needs root and only logs a warning).
+auth      include   system-auth
+account   required  pam_permit.so

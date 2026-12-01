@@ -1,0 +1,12 @@
+#!/bin/sh
+# Power key, short press (Hyprland bind, also while locked), as on a phone:
+#   screen on  -> lock the session and turn the screen off;
+#   screen off -> turn it on (the lock screen is waiting there).
+# The long press (about 5 s) is logind's: power off.
+if hyprctl -j monitors | grep -q '"dpmsStatus": *true'; then
+	setsid -f nx769j-lock >/dev/null 2>&1
+	sleep 0.4
+	nx769j-screen off
+else
+	nx769j-screen on
+fi

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Lock the Hyprland session with the touch password screen (nx769j-greeter
+# --lock). Does nothing when it is already locked. The check lives here,
+# in a script: a "pgrep -f" inside an "sh -c" command line would find
+# that shell itself (its text holds the pattern) and never lock.
+pgrep -f 'nx769j-greeter --lock' >/dev/null && exit 0
+# gtk4-layer-shell must be loaded before libwayland-client.
+export LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+:$LD_PRELOAD}
+exec /usr/local/bin/nx769j-greeter --lock

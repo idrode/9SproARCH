@@ -4,6 +4,11 @@
 # ModemManager connects the bearer but does not configure the network
 # interface. This loop, every few seconds:
 #   - waits until the SIM is unlocked (the PIN is entered by the user);
+#   - sets the LTE attach APN (initial EPS bearer) once per modem start:
+#     the modem forgets it on every boot (rmtfs -r keeps its EFS read
+#     only). Empty lets the network pick it, which roaming partners
+#     expect: with the operator's own APN they reject the LTE attach
+#     (cause 17, network failure) and the phone stays on 3G;
 #   - enables the modem and connects with the APN of /etc/nx769j-mobile-data.conf;
 #   - applies the bearer's address, a default route with a high metric
 #     (wifi, from iwd, has a lower one and wins while it is up) and the
@@ -20,6 +25,9 @@ PASSWORD=
 AUTH=
 IP_TYPE=ipv4
 ALLOW_ROAMING=yes
+SET_ATTACH_APN=yes
+ATTACH_APN=
+ATTACH_IP_TYPE=ipv4v6
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
 
@@ -59,6 +67,22 @@ apply() { # apply BEARER
 	applied=$want
 }
 
+attach_set=
+
+attach() { # attach MODEM OUTPUT: the LTE attach APN, once per modem object
+	[ "$SET_ATTACH_APN" = yes ] || return 0
+	# Modem numbers restart at 0 with ModemManager: key on its PID too.
+	local key="$1:$(pidof ModemManager)"
+	[ "$attach_set" = "$key" ] && return 0
+	attach_set=$key
+	[ "$(kv modem.3gpp.eps.initial-bearer.settings.apn <<<"$2")" = "$ATTACH_APN" ] &&
+		[ "$(kv modem.3gpp.eps.initial-bearer.settings.ip-type <<<"$2")" = "$ATTACH_IP_TYPE" ] &&
+		return 0
+	log "setting the LTE attach APN to '${ATTACH_APN}' ($ATTACH_IP_TYPE)"
+	timeout 60 mmcli -m "$1" \
+		--3gpp-set-initial-eps-bearer-settings="apn=$ATTACH_APN,ip-type=$ATTACH_IP_TYPE"
+}
+
 connect() { # connect MODEM
 	local args="apn=$APN,ip-type=$IP_TYPE,allow-roaming=$ALLOW_ROAMING"
 	[ -n "$USER" ] && args="$args,user=$USER"
@@ -90,6 +114,10 @@ while :; do
 		waiting=
 		mmcli -m "$m" -e
 		;;
+	enabled|searching)
+		waiting=
+		attach "$m" "$out"
+		;;
 	connected)
 		waiting=
 		b=$(kv 'modem.generic.bearers.value[1]' <<<"$out")
@@ -98,6 +126,7 @@ while :; do
 	registered)
 		waiting=
 		applied=
+		attach "$m" "$out"
 		connect "$m"
 		;;
 	*)

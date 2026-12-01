@@ -7,3 +7,8 @@ AUTH=
 IP_TYPE=ipv4
 # yes: also connect while roaming (EU roaming has no extra cost for most plans)
 ALLOW_ROAMING=yes
+# LTE attach APN, set on every modem start (the modem forgets it).
+# Empty: the network picks it; roaming partners may refuse LTE otherwise.
+SET_ATTACH_APN=yes
+ATTACH_APN=
+ATTACH_IP_TYPE=ipv4v6

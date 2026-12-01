@@ -1,0 +1,108 @@
+#!/bin/bash
+# Keeps mobile data up on the RedMagic 9S Pro, as a fallback behind wifi.
+#
+# ModemManager connects the bearer but does not configure the network
+# interface. This loop, every few seconds:
+#   - waits until the SIM is unlocked (the PIN is entered by the user);
+#   - enables the modem and connects with the APN of /etc/nx769j-mobile-data.conf;
+#   - applies the bearer's address, a default route with a high metric
+#     (wifi, from iwd, has a lower one and wins while it is up) and the
+#     operator's DNS servers to systemd-resolved;
+#   - reconnects after a drop or a modem restart.
+
+CONF=/etc/nx769j-mobile-data.conf
+METRIC=1000
+INTERVAL=15
+
+APN=
+USER=
+PASSWORD=
+AUTH=
+IP_TYPE=ipv4
+ALLOW_ROAMING=yes
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+
+log() { echo "$*"; }
+
+kv() { # kv KEY: value of KEY in the mmcli key-value output on stdin
+	awk -F': ' -v k="$1" '{ sub(/ +$/, "", $1) } $1 == k { print $2; exit }'
+}
+
+applied=
+
+apply() { # apply BEARER
+	local out iface addr prefix gw mtu dns
+	out=$(mmcli -b "$1" --output-keyvalue 2>/dev/null) || return 1
+	iface=$(kv bearer.status.interface <<<"$out")
+	addr=$(kv bearer.ipv4-config.address <<<"$out")
+	prefix=$(kv bearer.ipv4-config.prefix <<<"$out")
+	gw=$(kv bearer.ipv4-config.gateway <<<"$out")
+	mtu=$(kv bearer.ipv4-config.mtu <<<"$out")
+	dns=$(awk -F': ' '$1 ~ /^bearer.ipv4-config.dns.value/ { print $2 }' <<<"$out")
+	[ -n "$iface" ] && [ -n "$addr" ] && [ "$addr" != "--" ] || return 1
+
+	local want="$iface $addr/$prefix $gw $mtu $dns"
+	if [ "$want" = "$applied" ] && ip -4 addr show dev "$iface" | grep -q "inet $addr/"; then
+		return 0
+	fi
+	log "configuring $iface: $addr/$prefix via $gw, dns $(echo $dns)"
+	ip link set "$iface" up
+	ip -4 addr flush dev "$iface"
+	ip -4 addr add "$addr/$prefix" dev "$iface"
+	[ -n "$mtu" ] && [ "$mtu" != "--" ] && ip link set "$iface" mtu "$mtu" 2>/dev/null
+	ip -4 route replace default via "$gw" dev "$iface" metric "$METRIC"
+	if [ -n "$dns" ]; then
+		# shellcheck disable=SC2086
+		resolvectl dns "$iface" $dns
+	fi
+	applied=$want
+}
+
+connect() { # connect MODEM
+	local args="apn=$APN,ip-type=$IP_TYPE,allow-roaming=$ALLOW_ROAMING"
+	[ -n "$USER" ] && args="$args,user=$USER"
+	[ -n "$PASSWORD" ] && args="$args,password=$PASSWORD"
+	[ -n "$AUTH" ] && args="$args,allowed-auth=$AUTH"
+	log "connecting (apn $APN)"
+	timeout 90 mmcli -m "$1" --simple-connect="$args"
+}
+
+[ -n "$APN" ] || { log "no APN in $CONF"; exit 1; }
+waiting=
+while :; do
+	sleep "$INTERVAL" &
+	m=$(mmcli -L 2>/dev/null | grep -o '/Modem/[0-9]*' | head -1)
+	m=${m##*/}
+	if [ -z "$m" ]; then
+		applied=
+		wait
+		continue
+	fi
+	out=$(mmcli -m "$m" --output-keyvalue 2>/dev/null)
+	state=$(kv modem.generic.state <<<"$out")
+	case $state in
+	locked)
+		[ "$waiting" = pin ] || log "SIM locked: waiting for the PIN"
+		waiting=pin
+		;;
+	disabled)
+		waiting=
+		mmcli -m "$m" -e
+		;;
+	connected)
+		waiting=
+		b=$(kv 'modem.generic.bearers.value[1]' <<<"$out")
+		apply "${b##*/}" || log "bearer ${b##*/} has no usable IPv4 configuration"
+		;;
+	registered)
+		waiting=
+		applied=
+		connect "$m"
+		;;
+	*)
+		applied=
+		;;
+	esac
+	wait
+done

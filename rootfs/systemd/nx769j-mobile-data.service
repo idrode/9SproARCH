@@ -1,0 +1,12 @@
+[Unit]
+Description=Mobile data as a fallback behind wifi (RedMagic 9S Pro)
+Requires=ModemManager.service
+After=ModemManager.service nx769j-rmtfs.service systemd-resolved.service
+
+[Service]
+ExecStart=/usr/local/bin/nx769j-mobile-data
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

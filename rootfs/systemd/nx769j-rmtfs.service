@@ -1,0 +1,22 @@
+[Unit]
+Description=Remote filesystem for the modem EFS; starts the modem (RedMagic 9S Pro)
+# -P: the real modemst1/modemst2/fsg/fsc partitions (by-partlabel).
+# -r: read only; the modem's writes stay in RAM, the EFS (IMEI, radio
+#     calibration) is never written.
+# -s: start and stop the modem remoteproc through sysfs.
+# Without rmtfs the modem hangs the phone in 1-2 minutes.
+Requires=nx769j-tqftpserv.service
+After=nx769j-tqftpserv.service systemd-modules-load.service
+After=dev-disk-by\x2dpartlabel-modemst1.device dev-disk-by\x2dpartlabel-modemst2.device
+After=dev-disk-by\x2dpartlabel-fsg.device dev-disk-by\x2dpartlabel-fsc.device
+Requires=dev-disk-by\x2dpartlabel-modemst1.device dev-disk-by\x2dpartlabel-modemst2.device
+Requires=dev-disk-by\x2dpartlabel-fsg.device dev-disk-by\x2dpartlabel-fsc.device
+Before=ModemManager.service
+
+[Service]
+ExecStart=/usr/local/bin/rmtfs -P -r -s
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# /etc/nx769j-mobile-data.conf (mode 600) for nx769j-mobile-data.
+# Fill in your operator's APN; USER, PASSWORD and AUTH only if it needs them.
+APN=internet
+USER=
+PASSWORD=
+AUTH=
+IP_TYPE=ipv4
+# yes: also connect while roaming (EU roaming has no extra cost for most plans)
+ALLOW_ROAMING=yes

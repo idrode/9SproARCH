@@ -53,13 +53,29 @@ show)
 wifi)
 	[ $# -eq 2 ] || die "usage: nx769j-macs wifi IFACE"
 	m=$(wifi_mac)
+	[ "$(cat "/sys/class/net/$2/address")" = "$m" ] && exit 0
 	ip link set dev "$2" down
 	ip link set dev "$2" address "$m"
+	# iwd may have powered the interface up already; it takes the
+	# down above as "powered off" and stops, so power it on again.
+	if command -v iwctl >/dev/null && systemctl -q is-active iwd; then
+		for _ in 1 2 3 4 5; do
+			iwctl device "$2" set-property Powered on 2>/dev/null && break
+			sleep 1
+		done
+	fi
 	;;
 bt)
 	[ $# -eq 2 ] || die "usage: nx769j-macs bt HCI"
 	m=$(bt_mac)
-	btmgmt --index "${2#hci}" public-addr "$m"
+	# udev adds hciN before the WCN7850 has loaded its firmware (about
+	# 2 s at boot); until then the management interface answers Invalid
+	# Index. Retry for up to 20 s.
+	for _ in $(seq 1 20); do
+		btmgmt --index "${2#hci}" public-addr "$m" && exit 0
+		sleep 1
+	done
+	die "cannot set the public address of $2"
 	;;
 *)
 	die "usage: nx769j-macs show | wifi IFACE | bt HCI"

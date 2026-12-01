@@ -1,0 +1,5 @@
+# Keep the SoundWire masters and the WCD9395 awake: in runtime suspend
+# (clock stop) the codec's jack interrupt never reaches the host, so
+# plugging headphones goes unnoticed. Workaround until the wake path works.
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="6ad0000.soundwire|6d30000.soundwire", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="soundwire", ATTR{power/control}="on"

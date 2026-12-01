@@ -1,0 +1,4 @@
+# With 802.11 power save on, the WCN7850 misses the ARP requests of other
+# hosts on the LAN, so nothing can reach the phone over wifi (SSH) until
+# it talks first. Keep power save off.
+ACTION=="add", SUBSYSTEM=="net", DRIVERS=="ath12k_pci|ath12k_wifi7_pci", RUN+="/usr/bin/iw dev $name set power_save off"

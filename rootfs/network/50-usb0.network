@@ -1,0 +1,19 @@
+# USB network to the host, for SSH only: the phone hands the host an
+# address but advertises no route or DNS, so the host keeps its uplink.
+[Match]
+MACAddress=02:76:39:00:00:01
+
+[Network]
+Address=10.76.39.1/24
+DHCPServer=yes
+LinkLocalAddressing=ipv6
+IPv6AcceptRA=no
+
+[DHCPServer]
+PoolOffset=10
+PoolSize=10
+EmitRouter=no
+EmitDNS=no
+
+[Link]
+RequiredForOnline=no

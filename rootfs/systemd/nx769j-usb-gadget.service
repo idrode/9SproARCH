@@ -1,0 +1,14 @@
+[Unit]
+Description=USB gadget: serial console and network (RedMagic 9S Pro)
+DefaultDependencies=no
+After=sys-kernel-config.mount systemd-modules-load.service
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/nx769j-usb-gadget
+
+[Install]
+WantedBy=sysinit.target

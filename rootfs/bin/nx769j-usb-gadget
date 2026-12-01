@@ -1,0 +1,36 @@
+#!/bin/bash
+# USB gadget of the RedMagic 9S Pro under Arch: ACM serial console
+# (ttyGS0, with a getty) plus NCM network (usb0, SSH). The same functions
+# as the rescue initramfs, so the host sees the phone the same way.
+set -eu
+
+g=/sys/kernel/config/usb_gadget/nx769j
+[ -d /sys/kernel/config/usb_gadget ] || mount -t configfs configfs /sys/kernel/config
+
+# The UDC (dwc3 at a600000) may probe after this starts.
+udc=
+for _ in $(seq 1 60); do
+	udc=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+	[ -n "$udc" ] && break
+	sleep 1
+done
+[ -n "$udc" ] || { echo "no UDC" >&2; exit 1; }
+
+if [ ! -d "$g" ]; then
+	mkdir -p "$g"
+	echo 0x1d6b > "$g/idVendor"	# Linux Foundation
+	echo 0x0104 > "$g/idProduct"	# Multifunction Composite Gadget
+	mkdir -p "$g/strings/0x409"
+	echo "nx769j" > "$g/strings/0x409/serialnumber"
+	echo "Linux" > "$g/strings/0x409/manufacturer"
+	echo "RedMagic 9S Pro (Arch Linux ARM)" > "$g/strings/0x409/product"
+	mkdir -p "$g/configs/c.1/strings/0x409"
+	echo "ACM+NCM" > "$g/configs/c.1/strings/0x409/configuration"
+	mkdir -p "$g/functions/acm.usb0" "$g/functions/ncm.usb0"
+	# Fixed addresses, so the host keeps its connection profile.
+	echo 02:76:39:00:00:01 > "$g/functions/ncm.usb0/dev_addr"
+	echo 02:76:39:00:00:02 > "$g/functions/ncm.usb0/host_addr"
+	ln -s "$g/functions/acm.usb0" "$g/configs/c.1/"
+	ln -s "$g/functions/ncm.usb0" "$g/configs/c.1/"
+fi
+[ -n "$(cat "$g/UDC")" ] || echo "$udc" > "$g/UDC"

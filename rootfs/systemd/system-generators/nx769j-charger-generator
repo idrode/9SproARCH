@@ -1,0 +1,9 @@
+#!/bin/sh
+# Off-mode charging: with the cable in, a powered-off phone is started by
+# the bootloader with androidboot.mode=charger, which reaches Linux only in
+# bootconfig (/proc/bootconfig), not in the kernel command line. Then make
+# nx769j-charger.target the default target: screen off, charge LED, power
+# off on unplug, long power key press to boot normally.
+# $2 is the early generator directory, which takes precedence over /etc.
+grep -q '^androidboot\.mode = "charger"' /proc/bootconfig 2>/dev/null || exit 0
+ln -sf /etc/systemd/system/nx769j-charger.target "$2/default.target"

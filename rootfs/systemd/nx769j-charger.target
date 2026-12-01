@@ -1,0 +1,7 @@
+[Unit]
+Description=Off-mode charging (started by the initramfs on androidboot.mode=charger)
+Requires=basic.target nx769j-charger.service
+# Debug access while charging: USB serial console and SSH over USB/wifi.
+Wants=nx769j-usb-gadget.service serial-getty@ttyGS0.service systemd-networkd.service sshd.service
+After=basic.target
+AllowIsolate=yes

@@ -1,0 +1,159 @@
+#!/usr/bin/python3
+"""Off-mode charging for the RedMagic 9S Pro (nx769j-charger.target).
+
+The bootloader starts a powered-off phone with androidboot.mode=charger
+when a cable is plugged in; the initramfs then boots only this target.
+This program:
+  - turns the screen off and lets the logo LED show the charge state
+    (kernel trigger: orange while charging, green when full);
+  - powers the phone off when no charger has been present for a few
+    seconds;
+  - boots Arch normally on a long press of the power key.
+It grabs the power key so that systemd-logind does not power off.
+"""
+
+import fcntl
+import glob
+import os
+import select
+import signal
+import struct
+import subprocess
+import sys
+import time
+
+LED = "/sys/class/leds/rgb:logo"
+LED_TRIGGER = "qcom-battmgr-bat-charging-orange-full-green"
+SUPPLIES = ("qcom-battmgr-usb", "qcom-battmgr-wls")
+POWER_KEY_NAME = "pmic_pwrkey"
+
+UNPLUG_SECONDS = 4      # no charger for this long: power off
+LONG_PRESS_SECONDS = 2  # power key held this long: normal boot
+POLL_SECONDS = 1
+
+EV_KEY = 1
+KEY_POWER = 116
+EVIOCGRAB = 0x40044590
+EVENT = struct.Struct("llHHi")  # struct input_event on 64-bit
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def write(path, value):
+    try:
+        with open(path, "w") as f:
+            f.write(value)
+    except OSError as e:
+        log(f"cannot write {value!r} to {path}: {e}")
+
+
+def charger_present():
+    for name in SUPPLIES:
+        try:
+            with open(f"/sys/class/power_supply/{name}/online") as f:
+                if f.read().strip() == "1":
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def open_power_key():
+    for name_file in glob.glob("/sys/class/input/event*/device/name"):
+        with open(name_file) as f:
+            if f.read().strip() != POWER_KEY_NAME:
+                continue
+        dev = "/dev/input/" + name_file.split("/")[4]
+        fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(fd, EVIOCGRAB, 1)
+        except OSError as e:
+            log(f"cannot grab {dev}: {e}")
+        return fd
+    log("power key not found")
+    return None
+
+
+saved_brightness = {}
+
+
+def screen_off():
+    for bl in glob.glob("/sys/class/backlight/*"):
+        try:
+            with open(f"{bl}/brightness") as f:
+                saved_brightness[bl] = f.read().strip()
+        except OSError:
+            pass
+        write(f"{bl}/brightness", "0")
+        write(f"{bl}/bl_power", "4")
+    for fb in glob.glob("/sys/class/graphics/fb*/blank"):
+        write(fb, "1")
+
+
+def restore_brightness():
+    # systemd-backlight saves the brightness on shutdown and restores it
+    # on the next boot: leaving it at 0 would make the next normal boot
+    # start at its 1% minimum.
+    for bl, value in saved_brightness.items():
+        write(f"{bl}/bl_power", "0")
+        write(f"{bl}/brightness", value)
+    for fb in glob.glob("/sys/class/graphics/fb*/blank"):
+        write(fb, "0")
+
+
+def systemctl(*args):
+    restore_brightness()
+    log("systemctl " + " ".join(args))
+    subprocess.run(["systemctl", *args], check=False)
+    sys.exit(0)
+
+
+def on_term(signum, frame):
+    restore_brightness()
+    sys.exit(0)
+
+
+def main():
+    signal.signal(signal.SIGTERM, on_term)
+    screen_off()
+    write(f"{LED}/trigger", LED_TRIGGER)
+    key = open_power_key()
+
+    pressed_at = None
+    unplugged_at = None
+    while True:
+        timeout = POLL_SECONDS
+        if pressed_at is not None:
+            timeout = 0.1
+        if key is None:
+            time.sleep(timeout)
+        elif select.select([key], [], [], timeout)[0]:
+            data = os.read(key, EVENT.size * 64)
+            for i in range(0, len(data) - EVENT.size + 1, EVENT.size):
+                _, _, type_, code, value = EVENT.unpack_from(data, i)
+                if type_ != EV_KEY or code != KEY_POWER:
+                    continue
+                if value == 1:
+                    pressed_at = time.monotonic()
+                elif value == 0:
+                    pressed_at = None
+
+        now = time.monotonic()
+        if pressed_at is not None and now - pressed_at >= LONG_PRESS_SECONDS:
+            write(f"{LED}/trigger", "none")
+            systemctl("reboot")
+
+        if charger_present():
+            unplugged_at = None
+        elif unplugged_at is None:
+            unplugged_at = now
+            log("charger removed")
+        elif now - unplugged_at >= UNPLUG_SECONDS:
+            write(f"{LED}/trigger", "none")
+            systemctl("poweroff")
+
+
+if __name__ == "__main__":
+    main()

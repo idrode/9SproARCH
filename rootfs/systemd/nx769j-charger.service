@@ -1,0 +1,12 @@
+[Unit]
+Description=Off-mode charging (LED, power off on unplug, power key boots)
+Documentation=file:///usr/local/bin/nx769j-charger
+DefaultDependencies=no
+After=sysinit.target
+Requires=sysinit.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/nx769j-charger
+Restart=on-failure
+RestartSec=2

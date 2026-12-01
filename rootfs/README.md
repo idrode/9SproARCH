@@ -24,10 +24,16 @@ Cada uno explica en su cabecera qué hace. Destinos:
 | `greeter/nx769j-greeter`, `greeter/nx769j-greeter-session` | `/usr/local/bin/` | touch login screen / inicio de sesión táctil |
 | `greeter/config.toml` | `/etc/greetd/config.toml` | greetd |
 | `greeter/50-nx769j-greeter.rules` | `/etc/polkit-1/rules.d/` | the login screen may send the SIM PIN / el inicio de sesión puede enviar el PIN |
+| `greeter/nx769j-lock`, `greeter/nx769j-power-key`, `greeter/nx769j-screen` | `/usr/local/bin/` | lock screen, power key, screen + touch on/off / bloqueo, botón de encendido, pantalla y táctil |
+| `greeter/nx769j-lock.pam` | `/etc/pam.d/nx769j-lock` | lock screen password / contraseña del bloqueo |
+| `greeter/50-nx769j-power-key.conf` | `/etc/systemd/logind.conf.d/` | short press locks, long press powers off / pulsación corta bloquea, larga apaga |
+| `hypr/nx769j.lua` | `~/.config/hypr/` + `require("nx769j")` in `hyprland.lua` | power key bind, lock restore, hypridle |
+| `hypr/hypridle.conf` | `~/.config/hypr/` | 50 s dim, 60 s lock, 65 s screen off / atenuar, bloquear, apagar |
 
 **Packages / Paquetes:** `bluez bluez-utils pipewire pipewire-audio pipewire-alsa
 pipewire-pulse wireplumber alsa-utils alsa-ucm-conf modemmanager libqmi
-libqrtr-glib greetd cage gtk4 python-gobject wlr-randr`; `rmtfs` and `tqftpserv`
+libqrtr-glib greetd cage gtk4 gtk4-layer-shell python-gobject python-pam wlr-randr
+hypridle brightnessctl`; `rmtfs` and `tqftpserv`
 are built from [linux-msm](https://github.com/linux-msm) into `/usr/local/bin/`.
 
 **Login screen / Inicio de sesión:** `systemctl enable greetd`,

@@ -38,7 +38,7 @@ Otros modelos, regiones y versiones de firmware están **sin probar**.
 | Módem: llamadas y SMS | ❌ | sin empezar |
 | Sistema Arch Linux ARM | ✅ | instalado en `userdata`, arranca solo |
 | Carga con el teléfono apagado | ✅ | pantalla apagada, LED de carga, se apaga al desenchufar, pulsación larga del botón para arrancar |
-| Interfaz gráfica | 🟡 | Hyprland + teclado en pantalla; inicio de sesión táctil (PIN de la SIM + contraseña) con greetd; capa de teléfono sin empezar |
+| Interfaz gráfica | 🟡 | Hyprland + teclado en pantalla; inicio de sesión y bloqueo táctiles (PIN de la SIM + contraseña), botón de encendido y bloqueo por inactividad como en un teléfono; capa de teléfono sin empezar |
 
 El hardware se probó primero en el sistema de pruebas y ahora funciona en el Arch instalado.
 

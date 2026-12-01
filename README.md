@@ -38,7 +38,7 @@ Other models, regions and firmware versions are **untested**.
 | Modem: calls and SMS | ❌ | not started |
 | Arch Linux ARM root filesystem | ✅ | installed in `userdata`, boots on its own |
 | Off-mode charging | ✅ | screen off, charge LED, powers off when unplugged, long power key press boots |
-| Graphical shell | 🟡 | Hyprland + on-screen keyboard; touch login screen (SIM PIN + password) with greetd; phone shell not started |
+| Graphical shell | 🟡 | Hyprland + on-screen keyboard; touch login and lock screen (SIM PIN + password), phone-style power key and idle lock; phone shell not started |
 
 The hardware was first tested in the test userspace and now works on the installed Arch system.
 

@@ -1,0 +1,7 @@
+// /etc/polkit-1/rules.d/50-nx769j-greeter.rules
+// The login screen (user greeter) may send the SIM PIN to ModemManager.
+polkit.addRule(function (action, subject) {
+	if (subject.user == "greeter" &&
+	    action.id == "org.freedesktop.ModemManager1.Device.Control")
+		return polkit.Result.YES;
+});

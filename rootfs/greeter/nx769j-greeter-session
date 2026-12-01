@@ -1,0 +1,5 @@
+#!/bin/sh
+# greetd's greeter session: cage (a one-app Wayland kiosk) running the touch
+# greeter, with the panel at scale 2 as in Hyprland.
+export LANG=es_ES.UTF-8
+exec cage -s -- sh -c 'wlr-randr --output DSI-1 --scale 2 >/dev/null 2>&1; exec /usr/local/bin/nx769j-greeter'

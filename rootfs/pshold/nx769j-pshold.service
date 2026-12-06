@@ -1,0 +1,14 @@
+# Power off really powers off: the bootloader leaves the PMIC's PS_HOLD
+# reset type at warm reset, so without this the phone reboots. Runs only
+# in the power off transaction; a restart keeps warm reset.
+[Unit]
+Description=PMIC PS_HOLD reset type: shutdown, before powering off
+DefaultDependencies=no
+Before=poweroff.target halt.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/modprobe nx769j-pshold
+
+[Install]
+WantedBy=poweroff.target halt.target

@@ -1,0 +1,8 @@
+# build output of the out-of-tree module
+*.o
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+Module.symvers
+modules.order

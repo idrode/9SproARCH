@@ -1,0 +1,857 @@
+diff --git a/Makefile b/Makefile
+index 346d4b2..9a9e704 100644
+--- a/Makefile
++++ b/Makefile
+@@ -12,7 +12,7 @@ endif
+ .PHONY: all clean FORCE
+ 
+ all: $(VERSION_HEADER)
+-	$(CXX) -shared -fPIC $(EXTRA_FLAGS) -I.build main.cpp Config.cpp DropIndicator.cpp NativeDrag.cpp OverviewGesture.cpp OverviewManager.cpp OverviewPassElement.cpp OverviewRender.cpp Window.cpp scrollOverview.cpp -o scrolloverview.so -g `pkg-config --cflags pixman-1 libdrm hyprland pangocairo libinput libudev wayland-server xkbcommon '$(LUA_PKG) >= 5.4'` -std=c++2b -Wno-narrowing
++	$(CXX) -shared -fPIC $(EXTRA_FLAGS) -I.build main.cpp Config.cpp DropIndicator.cpp NativeDrag.cpp OverviewGesture.cpp OverviewManager.cpp OverviewPassElement.cpp OverviewRender.cpp Window.cpp scrollOverview.cpp PhoneTouch.cpp -o scrolloverview.so -g `pkg-config --cflags pixman-1 libdrm hyprland pangocairo libinput libudev wayland-server xkbcommon '$(LUA_PKG) >= 5.4'` -std=c++2b -Wno-narrowing
+ 
+ $(VERSION_HEADER): FORCE $(VERSION_SCRIPT)
+ 	sh $(VERSION_SCRIPT) $@ .
+diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
+new file mode 100644
+index 0000000..19b9e7f
+--- /dev/null
++++ b/PhoneTouch.cpp
+@@ -0,0 +1,574 @@
++// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
++//
++// Hyprland only gives touch to the client under the finger. This adds what
++// a phone needs on top, through the event bus only (no function hooks, so
++// it works on aarch64):
++//
++//   corner of a window, drag ............ resize it (as SUPER + right drag)
++//   two fingers held on a window,
++//   then dragged ........................ move it; dropped on another
++//                                         window it takes its place (as
++//                                         SUPER + left drag on the laptop)
++//   one finger on each of two windows,
++//   held together ....................... swap the two windows
++//   one finger long press ............... left to the app (select text,
++//                                         copy / paste menu), as on Android
++//   three fingers up on an app .......... fullscreen (stays above the keyboard)
++//   three fingers down .................. back from fullscreen, else close the app
++//   three fingers pinched together ...... the window floats (centred, smaller)
++//   three fingers spread apart .......... a floating window goes back to tiling
++//   two fingers pinched on kitty ........ text size down / up (kitty remote
++//                                         control: kitty.conf needs
++//                                         allow_remote_control socket-only and
++//                                         listen_on unix:@kitty-{kitty_pid})
++//   two fingers dragged left / right .... next / previous column of the
++//                                         workspace (scrolling layout; the
++//                                         tape slides to it); from the last /
++//                                         first column, next / previous
++//                                         workspace instead, 1:1.
++//
++// While the overview is open it handles touch itself (scrollOverview.cpp).
++// A touch is passed to the app until a gesture is recognised; then the app
++// gets a touch cancel and the rest of the touch is ours.
++
++#include "PhoneTouch.hpp"
++#include "IOverview.hpp"
++#include "globals.hpp"
++
++#include <chrono>
++#include <format>
++#include <cmath>
++#include <array>
++#include <cstdlib>
++
++#include <hyprland/src/Compositor.hpp>
++#include <hyprland/src/event/EventBus.hpp>
++#include <hyprland/src/desktop/state/FocusState.hpp>
++#include <hyprland/src/desktop/state/ViewState.hpp>
++#include <hyprland/src/desktop/state/ViewHitTester.hpp>
++#include <hyprland/src/desktop/view/window/Window.hpp>
++#include <hyprland/src/layout/LayoutManager.hpp>
++#include <hyprland/src/layout/target/Target.hpp>
++#include <hyprland/src/managers/SeatManager.hpp>
++#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
++#include <hyprland/src/managers/SessionLockManager.hpp>
++#include <hyprland/src/managers/input/InputManager.hpp>
++#include <hyprland/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp>
++#include <hyprland/src/plugins/PluginAPI.hpp>
++#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
++#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
++#include <hyprland/src/pointer/PointerManager.hpp>
++#include <hyprland/src/output/Monitor.hpp>
++#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
++#include <hyprland/protocols/wlr-layer-shell-unstable-v1.hpp>
++
++namespace {
++    Vector2D                          g_lastTouch;
++    SP<IPC::Socket1::SCommand>        g_touchCmd;
++    constexpr double CORNER_PX      = 28.0;  // logical px around a window corner = resize
++    constexpr double SLOP_PX        = 10.0;  // movement that still counts as "held still"
++    constexpr int    HOLD_MS        = 450;   // long press
++    constexpr double SWIPE_START_PX = 24.0;  // two fingers, horizontal, to start a workspace swipe
++    constexpr double THREE_START_PX = 40.0;  // three fingers, vertical, to (un)fullscreen
++    constexpr double PINCH_IN       = 0.65;  // three fingers: spread shrunk to this = float
++    constexpr double PINCH_OUT      = 1.40;  // grown to this = back to tiling
++    constexpr double PINCH_MIN_PX   = 25.0;  // fingers closer than this to their centre: no pinch
++    constexpr double FLOAT_W        = 0.85;  // floating window: share of the screen
++    constexpr double FLOAT_H        = 0.60;
++    constexpr double SWIPE_DISTANCE = 300.0; // gestures:workspace_swipe_distance (default): one workspace
++    constexpr double ZOOM_START     = 0.15;  // two fingers on kitty: distance changed by this share = pinch
++    constexpr double ZOOM_STEP      = 1.12;  // then one point of text size per 12 % of distance
++    constexpr double ZOOM_MIN_PX    = 40.0;  // fingers closer than this at the start: no pinch
++
++    enum class eMode : uint8_t {
++        IDLE,
++        PASS,      // touch goes to the app (maybe a gesture later)
++        RESIZE,    // corner drag
++        MOVE,      // two finger long press drag
++        TWO,       // two fingers down, undecided
++        THREE,     // three fingers down, undecided
++        SWIPE,     // two finger workspace swipe
++        COLUMNS,   // two finger column scroll (scrolling layout)
++        ZOOM,      // two finger pinch on kitty: text size
++        SWAPPED,   // two-finger swap done, wait for the fingers to lift
++        CONSUME,   // gesture over, eat the rest until all fingers are up
++    };
++
++    struct SFinger {
++        int32_t   id = -1;
++        Vector2D  start, last;
++        PHLWINDOW window;
++        bool      passed = true; // Hyprland saw the down: it must see the up too
++    };
++
++    struct SState {
++        eMode                  mode = eMode::IDLE;
++        std::array<SFinger, 3> f;
++        int                    down = 0;
++        SP<CEventLoopTimer>    timer;
++        double                 swipeStartX = 0;
++        bool                   columnRight = false; // COLUMNS: go to the column on the right
++        double                 zoomRef     = 0;     // ZOOM: finger distance at the last step
++        pid_t                  zoomPid     = 0;     // ZOOM: the kitty process
++    } S;
++
++    // kitty's text size, one point up or down, through its remote control
++    // socket (one per kitty process, see kitty.conf).
++    void kittyFontStep(pid_t pid, int dir) {
++        if (pid <= 0)
++            return;
++        const auto CMD = std::format("kitty @ --to unix:@kitty-{} set-font-size -- {} >/dev/null 2>&1 &", pid, dir > 0 ? "+1" : "-1");
++        if (std::system(CMD.c_str()) != 0) {}
++    }
++
++    bool isKitty(const PHLWINDOW& w) {
++        return w && w->metadata().appID() == "kitty";
++    }
++
++    // ZOOM: one text size step per ZOOM_STEP of finger distance
++    void zoomMotion() {
++        const double D = (S.f[0].last - S.f[1].last).size();
++        while (D >= S.zoomRef * ZOOM_STEP) {
++            kittyFontStep(S.zoomPid, +1);
++            S.zoomRef *= ZOOM_STEP;
++        }
++        while (D <= S.zoomRef / ZOOM_STEP) {
++            kittyFontStep(S.zoomPid, -1);
++            S.zoomRef /= ZOOM_STEP;
++        }
++    }
++
++    std::vector<CHyprSignalListener> g_listeners;
++
++    uint32_t nowMs() {
++        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++    }
++
++    PHLMONITOR touchMonitor() {
++        return Desktop::focusState()->monitor();
++    }
++
++    Vector2D toGlobal(const Vector2D& rel) {
++        const auto MON = touchMonitor();
++        return MON ? MON->m_position + rel * MON->m_size : rel;
++    }
++
++    bool overviewOpen() {
++        const auto MON = touchMonitor();
++        return MON && scrollOverviewForMonitor(MON);
++    }
++
++    bool onLayerSurface(const Vector2D& pos) {
++        const auto MON = touchMonitor();
++        if (!MON)
++            return false;
++        Vector2D surfaceCoords;
++        PHLLS    layer;
++        for (auto lvl : {ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ZWLR_LAYER_SHELL_V1_LAYER_TOP})
++            if (Desktop::viewState()->hitTest().layerSurfaceAt(pos, &MON->m_layerSurfaceLayers[lvl], &surfaceCoords, &layer))
++                return true;
++        return false;
++    }
++
++    PHLWINDOW windowAt(const Vector2D& pos) {
++        return Desktop::viewState()->hitTest().windowAt(pos, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING);
++    }
++
++    // Corner of the window's box within reach of pos, or CORNER_NONE.
++    Layout::eRectCorner cornerAt(const PHLWINDOW& w, const Vector2D& pos) {
++        if (!w)
++            return Layout::CORNER_NONE;
++        const CBox B = w->getWindowMainSurfaceBox();
++        const bool L = std::abs(pos.x - B.x) < CORNER_PX, R = std::abs(pos.x - (B.x + B.w)) < CORNER_PX;
++        const bool T = std::abs(pos.y - B.y) < CORNER_PX, Bo = std::abs(pos.y - (B.y + B.h)) < CORNER_PX;
++        if (!(L || R) || !(T || Bo))
++            return Layout::CORNER_NONE;
++        return (Layout::eRectCorner)((T ? Layout::CORNER_TOP : Layout::CORNER_BOTTOM) | (L ? Layout::CORNER_LEFT : Layout::CORNER_RIGHT));
++    }
++
++    // Is there a column of the shown workspace on that side of the focused
++    // window (scrolling layout: columns side by side)?
++    bool columnOnSide(bool right) {
++        const auto MON = touchMonitor();
++        if (!MON || !MON->m_activeWorkspace)
++            return false;
++        auto focused = Desktop::focusState()->window();
++        if (!focused || focused->m_workspace != MON->m_activeWorkspace || focused->isFloating())
++            focused = windowAt(MON->m_position + MON->m_size / 2.0);
++        if (!focused || focused->isFloating())
++            return false;
++        const CBox F = focused->getWindowMainSurfaceBox();
++        for (const auto& w : Desktop::viewState()->windows()) {
++            if (w == focused || !Desktop::View::validMapped(w) || w->isHidden() || w->isFloating() || w->m_workspace != MON->m_activeWorkspace)
++                continue;
++            const CBox B = w->getWindowMainSurfaceBox();
++            if (right ? B.x >= F.x + F.w - 2 : B.x + B.w <= F.x + 2)
++                return true;
++        }
++        return false;
++    }
++
++    void stopTimer() {
++        if (!S.timer)
++            return;
++        S.timer->cancel();
++        if (g_pEventLoopManager)
++            g_pEventLoopManager->removeTimer(S.timer);
++        S.timer.reset();
++    }
++
++    void startTimer(std::function<void()> fn) {
++        stopTimer();
++        S.timer = makeShared<CEventLoopTimer>(std::chrono::milliseconds(HOLD_MS), [fn](SP<CEventLoopTimer>, void*) { fn(); }, nullptr);
++        g_pEventLoopManager->addTimer(S.timer);
++    }
++
++    // The app had the touch so far: take it back.
++    void cancelClientTouch() {
++        g_pSeatManager->sendTouchCancel();
++    }
++
++    void beginDrag(const PHLWINDOW& w, const Vector2D& pos, eMouseBindMode mode, Layout::eRectCorner corner = Layout::CORNER_NONE) {
++        if (!w || !w->layoutTarget())
++            return;
++        Pointer::mgr()->warpTo(pos);
++        if (corner != Layout::CORNER_NONE)
++            g_layoutManager->beginDragTarget(w->layoutTarget(), mode, corner);
++        else
++            g_layoutManager->beginDragTarget(w->layoutTarget(), mode);
++    }
++
++    void dragTo(const Vector2D& pos) {
++        Pointer::mgr()->warpTo(pos);
++        g_layoutManager->moveMouse(pos);
++    }
++
++    SFinger* finger(int32_t id) {
++        for (auto& f : S.f)
++            if (f.id == id)
++                return &f;
++        return nullptr;
++    }
++
++    void reset() {
++        stopTimer();
++        S.mode = eMode::IDLE;
++        for (auto& f : S.f)
++            f = {};
++        S.down = 0;
++    }
++
++    // Midpoint of the fingers that are down (MOVE follows it).
++    Vector2D fingersCenter() {
++        Vector2D sum;
++        int      n = 0;
++        for (const auto& f : S.f)
++            if (f.id != -1) {
++                sum = sum + f.last;
++                ++n;
++            }
++        return n ? sum / (double)n : sum;
++    }
++
++    // Two fingers held still. A one finger long press is the app's: text
++    // selection and its copy / paste menu.
++    void onLongPress() {
++        S.timer.reset();
++        if (S.mode != eMode::TWO)
++            return;
++        auto &a = S.f[0], &b = S.f[1];
++        if ((a.last - a.start).size() > SLOP_PX || (b.last - b.start).size() > SLOP_PX)
++            return;
++        if (!a.window || !b.window || !a.window->layoutTarget() || !b.window->layoutTarget())
++            return;
++        cancelClientTouch();
++        if (a.window == b.window) {
++            // both on one window: pick it up and move it
++            S.mode = eMode::MOVE;
++            beginDrag(a.window, fingersCenter(), MBIND_MOVE);
++        } else {
++            // one on each of two windows: swap them
++            g_layoutManager->switchTargets(a.window->layoutTarget(), b.window->layoutTarget());
++            S.mode = eMode::SWAPPED;
++        }
++    }
++
++    void onDown(ITouch::SDownEvent e, Event::SCallbackInfo& info) {
++        g_lastTouch = toGlobal(e.pos);
++        if (info.cancelled)
++            return;
++        // locked: the lock screen gets every touch; open overview: its own touch code
++        if ((g_pSessionLockManager && g_pSessionLockManager->isSessionLocked()) || overviewOpen()) {
++            reset();
++            return;
++        }
++        const auto G = toGlobal(e.pos);
++
++        if (S.mode == eMode::IDLE) {
++            if (onLayerSurface(G))
++                return; // shell, keyboard, edge gestures
++            const auto W = windowAt(G);
++            S.f[0]      = {e.touchID, G, G, W};
++            S.down      = 1;
++            const auto C = cornerAt(W, G);
++            if (C != Layout::CORNER_NONE && !Fullscreen::controller()->isFullscreen(W)) {
++                info.cancelled = true;
++                S.f[0].passed  = false;
++                S.mode         = eMode::RESIZE;
++                beginDrag(W, G, MBIND_RESIZE, C);
++                return;
++            }
++            S.mode = eMode::PASS; // no timer: a one finger long press is the app's
++            return;
++        }
++
++        // a second finger
++        if (S.mode == eMode::PASS && S.down == 1) {
++            auto& slot = S.f[0].id == -1 ? S.f[0] : S.f[1];
++            slot       = {e.touchID, G, G, windowAt(G)};
++            S.down     = 2;
++            S.mode     = eMode::TWO;
++            startTimer(onLongPress);
++            return; // the app sees it too until we decide
++        }
++
++        // a third finger: maybe the fullscreen gesture
++        if (S.mode == eMode::TWO && S.down == 2) {
++            stopTimer();
++            for (auto& slot : S.f)
++                if (slot.id == -1) {
++                    slot = {e.touchID, G, G, windowAt(G)};
++                    break;
++                }
++            S.down = 3;
++            S.mode = eMode::THREE;
++            return;
++        }
++
++        // more fingers during a gesture: ours (not tracked, their up is eaten too)
++        if (S.mode != eMode::PASS)
++            info.cancelled = true;
++    }
++
++    void onMotion(ITouch::SMotionEvent e, Event::SCallbackInfo& info) {
++        g_lastTouch = toGlobal(e.pos);
++        if (S.mode == eMode::IDLE || info.cancelled)
++            return;
++        auto* f = finger(e.touchID);
++        if (!f) {
++            if (S.mode != eMode::PASS)
++                info.cancelled = true;
++            return;
++        }
++        const auto G     = toGlobal(e.pos);
++        const auto DELTA = G - f->last;
++        f->last          = G;
++
++        switch (S.mode) {
++            case eMode::PASS: return;
++            case eMode::RESIZE:
++                info.cancelled = true;
++                dragTo(G);
++                return;
++            case eMode::MOVE:
++                info.cancelled = true;
++                dragTo(fingersCenter());
++                return;
++            case eMode::TWO: {
++                auto &a = S.f[0], &b = S.f[1];
++                // pinch on kitty: its text size (other apps get the pinch)
++                if (a.window && a.window == b.window && isKitty(a.window)) {
++                    const double D0 = (a.start - b.start).size(), D1 = (a.last - b.last).size();
++                    if (D0 > ZOOM_MIN_PX && std::abs(D1 - D0) > D0 * ZOOM_START) {
++                        stopTimer();
++                        cancelClientTouch();
++                        info.cancelled = true;
++                        S.mode         = eMode::ZOOM;
++                        S.zoomRef      = D0;
++                        S.zoomPid      = a.window->backend().pid();
++                        zoomMotion();
++                        return;
++                    }
++                }
++                const auto DA = a.last - a.start, DB = b.last - b.start;
++                const bool HORIZONTAL = std::abs(DA.x) > SWIPE_START_PX && std::abs(DB.x) > SWIPE_START_PX && std::abs(DA.x) > 1.5 * std::abs(DA.y) &&
++                    std::abs(DB.x) > 1.5 * std::abs(DB.y) && (DA.x > 0) == (DB.x > 0);
++                if (HORIZONTAL) {
++                    stopTimer();
++                    cancelClientTouch();
++                    info.cancelled = true;
++                    S.swipeStartX  = (a.start.x + b.start.x) / 2.0;
++                    // fingers moving left bring the column on the right
++                    S.columnRight = DA.x < 0;
++                    if (columnOnSide(S.columnRight)) {
++                        S.mode = eMode::COLUMNS;
++                    } else {
++                        S.mode = eMode::SWIPE;
++                        g_pUnifiedWorkspaceSwipe->begin(touchMonitor());
++                    }
++                } else if ((DA.size() > SLOP_PX || DB.size() > SLOP_PX))
++                    stopTimer(); // pinch / scroll for the app
++                return;
++            }
++            case eMode::ZOOM:
++                info.cancelled = true;
++                zoomMotion();
++                return;
++            case eMode::SWIPE: {
++                info.cancelled = true;
++                // update() takes the whole offset since begin(), not a step.
++                // Fingers moving left (content follows) = next workspace (+);
++                // one screen width of travel = one workspace.
++                const double X     = (S.f[0].last.x + S.f[1].last.x) / 2.0;
++                const auto   MON   = touchMonitor();
++                const double WIDTH = MON ? MON->m_size.x : 1.0;
++                if (g_pUnifiedWorkspaceSwipe->isGestureInProgress())
++                    g_pUnifiedWorkspaceSwipe->update((S.swipeStartX - X) / WIDTH * SWIPE_DISTANCE);
++                return;
++            }
++            case eMode::COLUMNS: info.cancelled = true; return;
++            case eMode::THREE: {
++                // Pinch: mean distance of the fingers to their centre.
++                Vector2D c0, c1;
++                for (const auto& f : S.f) {
++                    c0 = c0 + f.start / 3.0;
++                    c1 = c1 + f.last / 3.0;
++                }
++                double s0 = 0, s1 = 0;
++                for (const auto& f : S.f) {
++                    s0 += (f.start - c0).size() / 3.0;
++                    s1 += (f.last - c1).size() / 3.0;
++                }
++                if (s0 > PINCH_MIN_PX && (s1 < s0 * PINCH_IN || s1 > s0 * PINCH_OUT)) {
++                    PHLWINDOW w = S.f[0].window ? S.f[0].window : Desktop::focusState()->window();
++                    cancelClientTouch();
++                    info.cancelled = true;
++                    S.mode         = eMode::SWAPPED; // done: wait for the fingers to lift
++                    if (!w || Fullscreen::controller()->isFullscreen(w))
++                        return;
++                    if (s1 < s0 * PINCH_IN && !w->isFloating()) {
++                        Config::Actions::floatWindow(Config::Actions::TOGGLE_ACTION_ENABLE, w);
++                        if (const auto MON = touchMonitor()) {
++                            Config::Actions::resize(Vector2D(MON->m_size.x * FLOAT_W, MON->m_size.y * FLOAT_H), false, w);
++                            Config::Actions::center(w);
++                        }
++                    } else if (s1 > s0 * PINCH_OUT && w->isFloating())
++                        Config::Actions::floatWindow(Config::Actions::TOGGLE_ACTION_DISABLE, w);
++                    return;
++                }
++                double dy[3], dx[3];
++                for (int i = 0; i < 3; ++i) {
++                    dy[i] = S.f[i].last.y - S.f[i].start.y;
++                    dx[i] = S.f[i].last.x - S.f[i].start.x;
++                }
++                bool vertical = true;
++                for (int i = 0; i < 3; ++i)
++                    vertical = vertical && std::abs(dy[i]) > THREE_START_PX && std::abs(dy[i]) > 1.5 * std::abs(dx[i]) && (dy[i] > 0) == (dy[0] > 0);
++                if (!vertical)
++                    return;
++                // the app under the fingers (the first one), else the focused one
++                PHLWINDOW w = S.f[0].window ? S.f[0].window : Desktop::focusState()->window();
++                if (!w)
++                    w = Desktop::focusState()->window();
++                cancelClientTouch();
++                info.cancelled = true;
++                S.mode         = eMode::SWAPPED; // done: wait for the fingers to lift
++                if (!w)
++                    return;
++                const bool UP = dy[0] < 0;
++                const bool FS = Fullscreen::controller()->isFullscreen(w);
++                if (UP && !FS)
++                    // Maximized for Hyprland, fullscreen for the app: unlike real
++                    // fullscreen it keeps clear of the on-screen keyboard (reserved
++                    // zone); the shell hides its bars and nx769j.lua drops gaps and
++                    // border meanwhile, so it covers the whole screen.
++                    Config::Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, Fullscreen::FSMODE_FULLSCREEN, true, w);
++                else if (!UP && FS)
++                    Config::Actions::fullscreenWindow(Fullscreen::FSMODE_NONE, Fullscreen::FSMODE_NONE, true, w);
++                else if (!UP)
++                    Config::Actions::closeWindow(w); // down on a normal window: close it, like Android
++                return;
++            }
++            default: info.cancelled = true; return;
++        }
++        (void)DELTA;
++    }
++
++    void onUp(ITouch::SUpEvent e, Event::SCallbackInfo& info) {
++        if (S.mode == eMode::IDLE || info.cancelled)
++            return;
++        auto* f = finger(e.touchID);
++        if (!f) {
++            if (S.mode != eMode::PASS)
++                info.cancelled = true;
++            return;
++        }
++
++        const auto MODE = S.mode;
++        // The app already got a touch cancel; Hyprland must still see the up
++        // of a down it saw, or it thinks a finger is held (no refocus, etc.).
++        if (MODE != eMode::PASS && MODE != eMode::TWO && !f->passed)
++            info.cancelled = true;
++
++        switch (MODE) {
++            case eMode::RESIZE:
++            case eMode::MOVE: g_layoutManager->endDragTarget(); break;
++            case eMode::SWIPE:
++                if (g_pUnifiedWorkspaceSwipe->isGestureInProgress())
++                    g_pUnifiedWorkspaceSwipe->end();
++                break;
++            case eMode::COLUMNS:
++                Config::Actions::moveFocus(S.columnRight ? Math::DIRECTION_RIGHT : Math::DIRECTION_LEFT);
++                break;
++            default: break;
++        }
++
++        *f = {};
++        S.down--;
++        if (MODE == eMode::TWO && S.down == 1) {
++            stopTimer();
++            S.mode = eMode::PASS; // back to a one-finger touch for the app
++        } else if (MODE == eMode::THREE) // three fingers that did nothing
++            S.mode = eMode::CONSUME;
++        else if (MODE == eMode::SWIPE || MODE == eMode::COLUMNS || MODE == eMode::RESIZE || MODE == eMode::MOVE || MODE == eMode::SWAPPED ||
++                 MODE == eMode::ZOOM)
++            S.mode = eMode::CONSUME;
++
++        if (S.down <= 0)
++            reset();
++    }
++
++    void onCancel(ITouch::SCancelEvent, Event::SCallbackInfo&) {
++        if (S.mode == eMode::RESIZE || S.mode == eMode::MOVE)
++            g_layoutManager->endDragTarget();
++        if (S.mode == eMode::SWIPE)
++            if (g_pUnifiedWorkspaceSwipe->isGestureInProgress())
++                g_pUnifiedWorkspaceSwipe->cancel();
++        reset();
++    }
++}
++
++void PhoneTouch::init() {
++    // hyprctl touchpos: where the last finger was (layout coordinates), for
++    // the shell's text selection menu (the finger does not move the cursor)
++    g_touchCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                     IPC::Socket1::SCommand{
++                                                         .name    = "touchpos",
++                                                         .match   = IPC::Socket1::COMMAND_MATCH_EXACT,
++                                                         .handler = [](const IPC::Socket1::SRequest&) -> IPC::Socket1::SResponse {
++                                                             return std::format("{:.0f}, {:.0f}", g_lastTouch.x, g_lastTouch.y);
++                                                         },
++                                                     });
++    g_listeners.push_back(Event::bus()->m_events.input.touch.down.listen(onDown));
++    g_listeners.push_back(Event::bus()->m_events.input.touch.motion.listen(onMotion));
++    g_listeners.push_back(Event::bus()->m_events.input.touch.up.listen(onUp));
++    g_listeners.push_back(Event::bus()->m_events.input.touch.cancel.listen(onCancel));
++}
++
++void PhoneTouch::exit() {
++    reset();
++    if (g_touchCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_touchCmd);
++    g_touchCmd.reset();
++    g_listeners.clear();
++}
+diff --git a/PhoneTouch.hpp b/PhoneTouch.hpp
+new file mode 100644
+index 0000000..9c6484f
+--- /dev/null
++++ b/PhoneTouch.hpp
+@@ -0,0 +1,7 @@
++#pragma once
++
++// Phone touch gestures on windows (see PhoneTouch.cpp).
++namespace PhoneTouch {
++    void init();
++    void exit();
++}
+diff --git a/main.cpp b/main.cpp
+index 98da026..c6c89eb 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -30,6 +30,8 @@ using namespace Hyprutils::String;
+ #include "OverviewGesture.hpp"
+ #include "OverviewOpen.hpp"
+ #include "OverviewRender.hpp"
++#include "PhoneTouch.hpp"
++#include <hyprland/src/managers/SessionLockManager.hpp>
+ 
+ // Methods
+ // Only the optional native-drag hook uses Hyprland's function hooks, which are x86_64-only.
+@@ -506,6 +508,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+ 
+     g_renderPreListener = Event::bus()->m_events.render.pre.listen([](PHLMONITOR monitor) {
+         if (const auto overview = scrollOverviewForMonitor(monitor)) {
++            // The overview is drawn over everything, the lock screen included:
++            // locked with it open, the phone showed the overview while the
++            // touches went to the (hidden) PIN pad. Close it on lock.
++            if (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked() && !overview->isClosing())
++                overview->close();
+             overview->onPreRender();
+             monitor->m_forceFullFrames = std::max(monitor->m_forceFullFrames, 1);
+         }
+@@ -534,10 +541,13 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+     ScrollOverview::Config::registerGesture(::onRegisterOverviewGesture, ::overviewGestureKeyword);
+     ScrollOverview::Config::registerConfig();
+ 
++    PhoneTouch::init();
++
+     return {"scrolloverview", "A plugin for an overview", "Vaxry, yayuuu", SCROLLOVERVIEW_VERSION};
+ }
+ 
+ APICALL EXPORT void PLUGIN_EXIT() {
++    PhoneTouch::exit();
+     Render::IHyprRenderer::currentPass(g_pHyprRenderer->context()).removeAllOfType("CScrollOverviewPassElement");
+ 
+     g_unloading = true;
+diff --git a/scrollOverview.cpp b/scrollOverview.cpp
+index f0d6b22..dd72156 100644
+--- a/scrollOverview.cpp
++++ b/scrollOverview.cpp
+@@ -29,6 +29,9 @@
+ #include <hyprland/src/managers/input/InputManager.hpp>
+ #include <hyprland/src/keybinds/Manager.hpp>
+ #include <hyprland/src/managers/SeatManager.hpp>
++#include <hyprland/src/managers/SessionLockManager.hpp>
++#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
++#include <hyprland/src/pointer/PointerManager.hpp>
+ #include <hyprland/src/layout/LayoutManager.hpp>
+ #include <hyprland/src/layout/algorithm/Algorithm.hpp>
+ #include <hyprland/src/layout/space/Space.hpp>
+@@ -1702,11 +1705,106 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
+     };
+ 
+     mouseMoveHook = Event::bus()->m_events.input.mouse.move.listen(onMouseMove);
+-    touchMoveHook = Event::bus()->m_events.input.touch.motion.listen(onTouchMove);
++    (void)onTouchMove;
+     mouseAxisHook = Event::bus()->m_events.input.mouse.axis.listen(onMouseAxis);
+ 
+     mouseButtonHook = Event::bus()->m_events.input.mouse.button.listen(onMouseButton);
+-    touchDownHook   = Event::bus()->m_events.input.touch.down.listen(onCursorSelect);
++    (void)onCursorSelect;
++
++    // ── touchscreen ────────────────────────────────────────────────────
++    const auto TOUCHTOGLOBAL = [this](const Vector2D& rel) {
++        const auto MON = pMonitor.lock();
++        return MON ? MON->m_position + rel * MON->m_size : rel;
++    };
++
++    touchDownHook = Event::bus()->m_events.input.touch.down.listen([this, TOUCHTOGLOBAL](ITouch::SDownEvent e, Event::SCallbackInfo& info) {
++        if (info.cancelled || closing || (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked()))
++            return;
++        if (touch.id != -1) { // one finger drives the overview; others are ignored
++            info.cancelled = true;
++            return;
++        }
++        const auto G = TOUCHTOGLOBAL(e.pos);
++        if (scrollOverviewAt(G).get() != this)
++            return;
++        Pointer::mgr()->warpTo(G);
++        if (isPointerOnTopLayer(pMonitor.lock()))
++            return; // panels over the overview get the touch as usual
++
++        info.cancelled = true;
++        touch.id       = e.touchID;
++        touch.mode     = STouchState::PENDING;
++        touch.start = touch.last = G;
++        touchEmitMove(G);
++
++        touchStopHold();
++        touch.hold = makeShared<CEventLoopTimer>(std::chrono::milliseconds(400),
++            [this](SP<CEventLoopTimer>, void*) {
++                if (touch.mode == STouchState::PENDING && !closing) {
++                    touch.mode = STouchState::DRAG;
++                    touchEmitButton(true);
++                }
++            }, nullptr);
++        g_pEventLoopManager->addTimer(touch.hold);
++    });
++
++    touchMoveHook = Event::bus()->m_events.input.touch.motion.listen([this, TOUCHTOGLOBAL](ITouch::SMotionEvent e, Event::SCallbackInfo& info) {
++        if (touch.id == -1 || closing)
++            return;
++        info.cancelled = true;
++        if (e.touchID != touch.id)
++            return;
++
++        const auto G = TOUCHTOGLOBAL(e.pos);
++        const auto D = G - touch.last;
++        touch.last   = G;
++        Pointer::mgr()->warpTo(G);
++
++        if (touch.mode == STouchState::PENDING) {
++            const auto TOTAL = G - touch.start;
++            if (TOTAL.size() < 12.0) {
++                touchEmitMove(G);
++                return;
++            }
++            touchStopHold();
++            touch.mode = std::abs(TOTAL.y) >= std::abs(TOTAL.x) ? STouchState::SCROLL_V : STouchState::SCROLL_H;
++            // the part of the move before the threshold scrolls too
++            touchEmitAxis(touch.mode == STouchState::SCROLL_V, touch.mode == STouchState::SCROLL_V ? -TOTAL.y : -TOTAL.x);
++            return;
++        }
++        if (touch.mode == STouchState::DRAG)
++            touchEmitMove(G);
++        else if (touch.mode == STouchState::SCROLL_V)
++            touchEmitAxis(true, -D.y);
++        else if (touch.mode == STouchState::SCROLL_H)
++            touchEmitAxis(false, -D.x);
++    });
++
++    touchUpHook = Event::bus()->m_events.input.touch.up.listen([this](ITouch::SUpEvent e, Event::SCallbackInfo& info) {
++        if (touch.id == -1)
++            return;
++        info.cancelled = true;
++        if (e.touchID != touch.id)
++            return;
++
++        touchStopHold();
++        const auto MODE = touch.mode;
++        touch.id        = -1;
++        touch.mode      = STouchState::NONE;
++        if (closing)
++            return;
++
++        switch (MODE) {
++            case STouchState::PENDING: // tap = click
++                touchEmitButton(true);
++                touchEmitButton(false);
++                break;
++            case STouchState::DRAG: touchEmitButton(false); break;
++            case STouchState::SCROLL_V: touchEmitAxis(true, 0.0); break; // finger lifted: snap
++            case STouchState::SCROLL_H: touchEmitAxis(false, 0.0); break;
++            default: break;
++        }
++    });
+ 
+     windowOpenHook      = Event::bus()->m_events.window.open.listen(onWindowOpen);
+     windowCloseHook     = Event::bus()->m_events.window.close.listen(onWindowClose);
+@@ -5602,6 +5700,8 @@ void CScrollOverview::releaseInputListeners() {
+     mouseAxisHook.reset();
+     mouseButtonHook.reset();
+     touchDownHook.reset();
++    touchUpHook.reset();
++    touchStopHold();
+     keyboardKeyHook.reset();
+     dragKeyboardKeyHook.reset();
+ }
+@@ -5702,3 +5802,43 @@ void CScrollOverview::onSwipeEnd() {
+     (*scale)    = ScrollOverview::Config::getScale(pMonitor.lock());
+     m_isSwiping = false;
+ }
++
++
++// ── touchscreen helpers ─────────────────────────────────────────────────
++static uint32_t touchNowMs() {
++    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++
++void CScrollOverview::touchEmitMove(const Vector2D& global) {
++    Event::SCallbackInfo info;
++    Event::bus()->m_events.input.mouse.move.emit(global, info);
++}
++
++void CScrollOverview::touchEmitButton(bool pressed) {
++    Event::SCallbackInfo  info;
++    IPointer::SButtonEvent ev;
++    ev.timeMs = touchNowMs();
++    ev.button = BTN_LEFT;
++    ev.state  = pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED;
++    ev.mouse  = true;
++    Event::bus()->m_events.input.mouse.button.emit(ev, info);
++}
++
++void CScrollOverview::touchEmitAxis(bool vertical, double delta) {
++    Event::SCallbackInfo info;
++    IPointer::SAxisEvent ev;
++    ev.timeMs = touchNowMs();
++    ev.source = WL_POINTER_AXIS_SOURCE_FINGER;
++    ev.axis   = vertical ? WL_POINTER_AXIS_VERTICAL_SCROLL : WL_POINTER_AXIS_HORIZONTAL_SCROLL;
++    ev.delta  = delta;
++    Event::bus()->m_events.input.mouse.axis.emit(ev, info);
++}
++
++void CScrollOverview::touchStopHold() {
++    if (!touch.hold)
++        return;
++    touch.hold->cancel();
++    if (g_pEventLoopManager)
++        g_pEventLoopManager->removeTimer(touch.hold);
++    touch.hold.reset();
++}
+diff --git a/scrollOverview.hpp b/scrollOverview.hpp
+index 9120414..f055f3d 100644
+--- a/scrollOverview.hpp
++++ b/scrollOverview.hpp
+@@ -2,6 +2,8 @@
+ 
+ #define WLR_USE_UNSTABLE
+ 
++#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
++
+ #include "globals.hpp"
+ #include <hyprland/src/desktop/DesktopTypes.hpp>
+ #include <hyprland/src/helpers/AnimatedVariable.hpp>
+@@ -312,6 +314,22 @@ class CScrollOverview : public IOverview {
+     CHyprSignalListener             mouseButtonHook;
+     CHyprSignalListener             touchMoveHook;
+     CHyprSignalListener             touchDownHook;
++    CHyprSignalListener             touchUpHook;
++
++    // Touchscreen (phone): one finger is turned into the pointer input the
++    // overview already understands. Tap = click, drag = touchpad scroll
++    // (1:1, snaps on release), hold then drag = drag the window.
++    struct STouchState {
++        enum eMode : uint8_t { NONE, PENDING, SCROLL_V, SCROLL_H, DRAG };
++        int32_t               id   = -1;
++        eMode                 mode = NONE;
++        Vector2D              start, last;
++        SP<CEventLoopTimer>   hold;
++    } touch;
++    void touchEmitMove(const Vector2D& global);
++    void touchEmitButton(bool pressed);
++    void touchEmitAxis(bool vertical, double delta);
++    void touchStopHold();
+     CHyprSignalListener             mouseAxisHook;
+     CHyprSignalListener             windowOpenHook;
+     CHyprSignalListener             windowCloseHook;

@@ -91,7 +91,6 @@ PanelWindow {
         anchors { top: parent.top; right: parent.right }
         width: parent.width * 0.38
         height: Theme.barHeight + 6
-        visible: !Theme.appFullscreen
         DragHandler {
             target: null
             xAxis.enabled: false
@@ -350,13 +349,13 @@ PanelWindow {
     // Two labels on the same path, the bar's style fading out and the
     // card's fading in, so it grows and melts into the big clock.
     readonly property real fromX: Theme.barPad
-    readonly property real fromY: (Theme.barHeight - smallClock.implicitHeight) / 2
+    readonly property real fromY: (Theme.barHeight + Theme.barTop - smallClock.implicitHeight) / 2
     // the big clock's place in the card (the card's own scale is 1 when open)
     readonly property real toX: sheet.x + card.x + clockCol.x + bigClock.x
     readonly property real toY: sheet.y + card.y + clockCol.y + bigClock.y
     readonly property real _c: Math.min(1, panel.shown)
     readonly property real clockT: _c * _c * (3 - 2 * _c)   // smoothstep
-    readonly property real bigRatio: 44 / Theme.barText
+    readonly property real bigRatio: 44 / Theme.barFontSize
     Item {
         visible: panel.shown > 0
         x: panel.fromX + (panel.toX - panel.fromX) * panel.clockT
@@ -364,6 +363,8 @@ PanelWindow {
         Label {
             id: smallClock
             text: Qt.formatDateTime(Status.now, "HH:mm")
+            font.family: Theme.barFont      // as in the bar
+            font.pixelSize: Theme.barFontSize
             transformOrigin: Item.TopLeft
             scale: 1 + (panel.bigRatio - 1) * panel.clockT
             opacity: 1 - panel.clockT

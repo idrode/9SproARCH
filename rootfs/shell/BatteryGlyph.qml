@@ -18,9 +18,7 @@ Item {
             height: parent.height - 4
             width: Math.max(1, (parent.width - 4) * Status.batteryPct / 100)
             radius: 2 * root.scale_
-            color: Status.charging ? Theme.ok
-                 : Status.batteryPct <= 15 ? Theme.accent
-                 : Theme.fg
+            color: Theme.fg         // always white, whatever the level
             Behavior on width { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
     }

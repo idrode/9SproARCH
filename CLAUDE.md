@@ -54,6 +54,25 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: status bar stays in fullscreen, Caskaydia font
+
+- `StatusBar.qml`: no longer hidden when an app is fullscreen (three
+  fingers); it keeps its exclusive zone, so the maximized app starts below
+  it. Clock, glyphs and battery % now use kitty's font (`Theme.barFont`,
+  CaskaydiaCove NF) via the new `BarText.qml` / `BarGlyph.qml`; Bluetooth,
+  wifi, mobile network and the charging bolt are Nerd Font `nf-md-*`
+  codepoints instead of Material Symbols. Bigger (`barFontSize` 15,
+  `barGlyph` 18) and lower: `barHeight` 28 -> 36 with `Theme.barTop` (8 px)
+  of room above the content. (Inline `component`s inside this
+  PanelWindow failed with "is not a type", hence the separate files.)
+- `BatteryGlyph.qml`: fill always white (no green when charging, no red
+  at low level).
+- `Island.qml`: in fullscreen the capsule stays hidden; a pull down on the
+  top centre (`pullStrip`, 30 % wide) opens the card. Closed capsule moved
+  down by `barTop` to stay centred on the bar's content.
+- `QuickPanel.qml`: its pull zone now also works in fullscreen; the flying
+  clock starts in the bar's font/size/position.
+
 ### 2026-12-07: GitHub CLI on the dock
 
 - `nx769j-gh` (`~/.local/bin`, repo `rootfs/bin/`): opens kitty in

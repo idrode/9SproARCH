@@ -29,7 +29,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay       // over the on-screen keyboard
     WlrLayershell.namespace: "nx769j-island"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    mask: Region { item: root.expanded ? scrim : capsule }
+    mask: Region { item: root.expanded ? scrim : Theme.appFullscreen ? pullStrip : capsule }
 
     // Dims the screen behind the open card; a tap here closes it.
     Rectangle {
@@ -52,12 +52,28 @@ PanelWindow {
     // ── The capsule ─────────────────────────────────────────────────────
 
     readonly property int cardWidth: width - 16
-    readonly property int compactHeight: Theme.barHeight - 6
+    readonly property int compactHeight: Theme.barHeight - Theme.barTop - 6
+
+    // App fullscreen: the capsule hides; a pull down from the top centre
+    // (between the clock and the quick settings zone) opens the card.
+    Item {
+        id: pullStrip
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+        width: parent.width * 0.3
+        height: Theme.barHeight + 6
+        DragHandler {
+            enabled: Theme.appFullscreen && !root.expanded
+            target: null
+            xAxis.enabled: false
+            dragThreshold: 4
+            onActiveTranslationChanged: if (active && activeTranslation.y > 24) root.open()
+        }
+    }
 
     Rectangle {
         id: capsule
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.expanded ? 8 : 3
+        y: root.expanded ? 8 : 3 + Theme.barTop
         width:  root.expanded ? root.cardWidth : Math.max(92, compact.implicitWidth + 24)
         height: root.expanded ? card.implicitHeight + 32 : root.compactHeight
         radius: root.expanded ? 32 : height / 2

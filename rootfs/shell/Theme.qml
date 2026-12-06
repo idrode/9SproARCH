@@ -23,13 +23,18 @@ Singleton {
     readonly property string font:     "Roboto"
     readonly property string icons:    "Material Symbols Rounded"
 
-    readonly property int barHeight:   28
-    readonly property int barText:     13
-    readonly property int barIcon:     17
+    readonly property int barHeight:   36
+    readonly property int barTop:      8    // extra room above the bar's content
+    readonly property int barText:     13   // default size of Label (whole shell)
+    readonly property int barIcon:     17   // default size of Icon (whole shell)
+    // The status bar's own text and glyphs: kitty's font (Nerd Font icons).
+    readonly property string barFont:  "CaskaydiaCove NF"
+    readonly property int barFontSize: 15
+    readonly property int barGlyph:    18
     readonly property int barPad:      14   // side margins, away from the rounded corners
 
-    // An app fullscreen (three fingers up) on the shown workspace: the bars
-    // step aside, so it gets the whole screen (minus the keyboard).
+    // An app fullscreen (three fingers up) on the shown workspace: the
+    // island and the bottom bars step aside (the status bar stays).
     readonly property bool appFullscreen: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.hasFullscreen : false
 
     // Gestures (Gestures.qml, NavBar.qml).

@@ -1,0 +1,1773 @@
+diff --git a/config.mobintl.h b/config.mobintl.h
+index fd6591a..4b5f71b 100644
+--- a/config.mobintl.h
++++ b/config.mobintl.h
+@@ -1,33 +1,32 @@
+ #ifndef config_h_INCLUDED
+ #define config_h_INCLUDED
+ 
+-#define DEFAULT_FONT "Sans 14"
+-#define DEFAULT_ROUNDING 5
++#define DEFAULT_FONT "Sans 23"
++#define DEFAULT_ROUNDING 8
+ #define SHIFT_SPACE_IS_TAB
+ static const int transparency = 255;
+ 
++/* light, iPad-like: grey board, white letter keys, darker grey function keys */
+ struct clr_scheme schemes[] = {
+ {
+-  /* colors */
+-  .bg = {.bgra = {15, 15, 15, transparency}},
+-  .fg = {.bgra = {45, 45, 45, transparency}},
+-  .high = {.bgra = {100, 100, 100, transparency}},
+-  .swipe = {.bgra = {100, 255, 100, 64}},
+-  .text = {.color = UINT32_MAX},
+-  .text_press = {.color = UINT32_MAX},
+-  .text_swipe = {.color = UINT32_MAX},
++  .bg = {.bgra = {217, 212, 209, transparency}},
++  .fg = {.bgra = {255, 255, 255, transparency}},
++  .high = {.bgra = {188, 179, 173, transparency}},
++  .swipe = {.bgra = {255, 122, 0, 64}},
++  .text = {.bgra = {0, 0, 0, 255}},
++  .text_press = {.bgra = {0, 0, 0, 255}},
++  .text_swipe = {.bgra = {0, 0, 0, 255}},
+   .font = DEFAULT_FONT,
+   .rounding = DEFAULT_ROUNDING,
+ },
+ {
+-  /* colors */
+-  .bg = {.bgra = {15, 15, 15, transparency}},
+-  .fg = {.bgra = {32, 32, 32, transparency}},
+-  .high = {.bgra = {100, 100, 100, transparency}},
+-  .swipe = {.bgra = {100, 255, 100, 64}},
+-  .text_press = {.color = UINT32_MAX},
+-  .text_swipe = {.color = UINT32_MAX},
+-  .text = {.color = UINT32_MAX},
++  .bg = {.bgra = {217, 212, 209, transparency}},
++  .fg = {.bgra = {188, 179, 173, transparency}},
++  .high = {.bgra = {255, 255, 255, transparency}},
++  .swipe = {.bgra = {255, 122, 0, 64}},
++  .text = {.bgra = {0, 0, 0, 255}},
++  .text_press = {.bgra = {0, 0, 0, 255}},
++  .text_swipe = {.bgra = {0, 0, 0, 255}},
+   .font = DEFAULT_FONT,
+   .rounding = DEFAULT_ROUNDING,
+ }
+@@ -35,15 +34,17 @@ struct clr_scheme schemes[] = {
+ 
+ /* layers is an ordered list of layouts, used to cycle through */
+ static enum layout_id layers[] = {
+-  Full, // First layout is the default layout on startup
+-  Special,
++  IPad, // First layout is the default layout on startup
++  IPadNum,
++  IPadSym,
+   NumLayouts // signals the last item, may not be omitted
+ };
+ 
+ /* layers is an ordered list of layouts, used to cycle through */
+ static enum layout_id landscape_layers[] = {
+-  Landscape, // First layout is the default layout on startup
+-  LandscapeSpecial,
++  IPad, // First layout is the default layout on startup
++  IPadNum,
++  IPadSym,
+   NumLayouts // signals the last item, may not be omitted
+ };
+ 
+diff --git a/drw.c b/drw.c
+index 89ec8d8..fab5da8 100644
+--- a/drw.c
++++ b/drw.c
+@@ -219,6 +219,35 @@ drw_do_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+     }
+ }
+ 
++/* Fill the rounded rectangle x,y,w,h only inside the clip rectangle cx,cy,cw,ch
++ * (repaint a piece of the board without squaring its corners). */
++void
++drw_fill_rounded_clipped(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                         uint32_t w, uint32_t h, int rounding, uint32_t cx,
++                         uint32_t cy, uint32_t cw, uint32_t ch)
++{
++    drwsurf_flip(ds);
++    struct drwbuf *d = ds->back_buffer;
++    drwsurf_damage(ds, cx, cy, cw, ch);
++    cairo_save(d->cairo);
++    cairo_rectangle(d->cairo, cx, cy, cw, ch);
++    cairo_clip(d->cairo);
++    cairo_set_operator(d->cairo, CAIRO_OPERATOR_CLEAR);
++    cairo_paint(d->cairo);
++    cairo_set_operator(d->cairo, CAIRO_OPERATOR_SOURCE);
++    double r = rounding, deg = M_PI / 180.0;
++    cairo_new_sub_path(d->cairo);
++    cairo_arc(d->cairo, x + w - r, y + r, r, -90 * deg, 0);
++    cairo_arc(d->cairo, x + w - r, y + h - r, r, 0, 90 * deg);
++    cairo_arc(d->cairo, x + r, y + h - r, r, 90 * deg, 180 * deg);
++    cairo_arc(d->cairo, x + r, y + r, r, 180 * deg, 270 * deg);
++    cairo_close_path(d->cairo);
++    cairo_set_source_rgba(d->cairo, color.bgra[2] / 255.0, color.bgra[1] / 255.0,
++                          color.bgra[0] / 255.0, color.bgra[3] / 255.0);
++    cairo_fill(d->cairo);
++    cairo_restore(d->cairo);
++}
++
+ void
+ drw_fill_rectangle(struct drwsurf *d, Color color, uint32_t x, uint32_t y,
+                    uint32_t w, uint32_t h, int rounding)
+@@ -276,10 +305,68 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
+         cairo_destroy(drwbuf->cairo);
+     drwbuf->cairo = cairo_create(drwbuf->cairo_surf);
+     cairo_scale(drwbuf->cairo, drwsurf->scale, drwsurf->scale);
+-    cairo_set_antialias(drwbuf->cairo, CAIRO_ANTIALIAS_NONE);
++    cairo_set_antialias(drwbuf->cairo, CAIRO_ANTIALIAS_GOOD); // smooth rounded edges
+     drwbuf->layout = pango_cairo_create_layout(drwbuf->cairo);
+     pango_layout_set_auto_dir(drwbuf->layout, false);
+     cairo_save(drwbuf->cairo);
+ 
+     return 0;
+ }
++
++/* Left aligned, one line; too long: the start is cut ("…end"). */
++void
++drw_draw_text_left(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                   uint32_t w, uint32_t h, const char *label,
++                   PangoFontDescription *font_description)
++{
++    drwsurf_flip(ds);
++    struct drwbuf *d = ds->back_buffer;
++    drwsurf_damage(ds, x, y, w, h);
++
++    cairo_save(d->cairo);
++    pango_layout_set_font_description(d->layout, font_description);
++    cairo_set_source_rgba(
++        d->cairo, color.bgra[2] / (double)255, color.bgra[1] / (double)255,
++        color.bgra[0] / (double)255, color.bgra[3] / (double)255);
++    pango_layout_set_text(d->layout, label, -1);
++    pango_layout_set_width(d->layout, w * PANGO_SCALE);
++    pango_layout_set_height(d->layout, -1);
++    pango_layout_set_ellipsize(d->layout, PANGO_ELLIPSIZE_START);
++    int width, height;
++    pango_layout_get_pixel_size(d->layout, &width, &height);
++    cairo_move_to(d->cairo, x, y + ((int)h - height) / 2);
++    pango_cairo_show_layout(d->cairo, d->layout);
++    pango_layout_set_ellipsize(d->layout, PANGO_ELLIPSIZE_NONE);
++    cairo_restore(d->cairo);
++}
++
++/* Rounded rectangle filled with a linear gradient c1 -> c2 running from
++ * (gx0, gy0) to (gx1, gy1) in surface coordinates (so several pills can
++ * share one gradient, like Hyprland's window borders). */
++void
++drw_fill_gradient(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
++                  int rounding, Color c1, Color c2, double gx0, double gy0,
++                  double gx1, double gy1)
++{
++    drwsurf_flip(ds);
++    struct drwbuf *d = ds->back_buffer;
++    drwsurf_damage(ds, x, y, w, h);
++    cairo_save(d->cairo);
++    cairo_set_operator(d->cairo, CAIRO_OPERATOR_SOURCE);
++    double r = rounding, deg = M_PI / 180.0;
++    cairo_new_sub_path(d->cairo);
++    cairo_arc(d->cairo, x + w - r, y + r, r, -90 * deg, 0);
++    cairo_arc(d->cairo, x + w - r, y + h - r, r, 0, 90 * deg);
++    cairo_arc(d->cairo, x + r, y + h - r, r, 90 * deg, 180 * deg);
++    cairo_arc(d->cairo, x + r, y + r, r, 180 * deg, 270 * deg);
++    cairo_close_path(d->cairo);
++    cairo_pattern_t *p = cairo_pattern_create_linear(gx0, gy0, gx1, gy1);
++    cairo_pattern_add_color_stop_rgba(p, 0, c1.bgra[2] / 255.0, c1.bgra[1] / 255.0,
++                                      c1.bgra[0] / 255.0, c1.bgra[3] / 255.0);
++    cairo_pattern_add_color_stop_rgba(p, 1, c2.bgra[2] / 255.0, c2.bgra[1] / 255.0,
++                                      c2.bgra[0] / 255.0, c2.bgra[3] / 255.0);
++    cairo_set_source(d->cairo, p);
++    cairo_fill(d->cairo);
++    cairo_pattern_destroy(p);
++    cairo_restore(d->cairo);
++}
+diff --git a/drw.h b/drw.h
+index 060cb00..b027ae1 100644
+--- a/drw.h
++++ b/drw.h
+@@ -45,6 +45,9 @@ void drw_do_clear(struct drwsurf *ds, uint32_t x, uint32_t y,
+                       uint32_t w, uint32_t h);
+ void drw_do_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+                       uint32_t w, uint32_t h, bool fill, int rounding);
++void drw_fill_rounded_clipped(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                             uint32_t w, uint32_t h, int rounding, uint32_t cx,
++                             uint32_t cy, uint32_t cw, uint32_t ch);
+ void drw_fill_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+                         uint32_t w, uint32_t h, int rounding);
+ void drw_over_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+@@ -54,6 +57,14 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+                    uint32_t w, uint32_t h, uint32_t b, const char *label,
+                    PangoFontDescription *font_description);
+ 
++void drw_draw_text_left(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                        uint32_t w, uint32_t h, const char *label,
++                        PangoFontDescription *font_description);
++
++void drw_fill_gradient(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t w,
++                       uint32_t h, int rounding, Color c1, Color c2, double gx0,
++                       double gy0, double gx1, double gy1);
++
+ uint32_t setup_buffer(struct drwsurf *ds, struct drwbuf *db);
+ 
+ #endif
+diff --git a/keyboard.c b/keyboard.c
+index ea3be7e..546dc77 100644
+--- a/keyboard.c
++++ b/keyboard.c
+@@ -107,6 +107,19 @@ kbd_next_layer(struct kbd *kb, struct key *k, bool invert)
+     kbd_switch_layout(kb, &kb->layouts[layer], layer_index);
+ }
+ 
++/* the strip row: .strip keys while open, the preview panel while closed */
++static bool strip_open = false;
++
++static double
++kbd_key_width(const struct key *k)
++{
++    if (k->strip && !strip_open)
++        return 0.0;
++    if (k->type == Preview && strip_open)
++        return 0.0;
++    return k->width;
++}
++
+ uint8_t
+ kbd_get_rows(struct layout *l)
+ {
+@@ -204,13 +217,56 @@ kbd_init(struct kbd *kb, struct layout *layouts, char *layer_names_list,
+     create_and_upload_keymap(kb, kb->layout->keymap_name, 0);
+ }
+ 
++/* strip animation: anim_p 0 = keys folded under ">", 1 = all out */
++static int anim_dir = 0;       // +1 opening, -1 closing, 0 idle
++static double anim_alpha = 1.0; // opacity of the floating row pill being drawn
++static double anim_p = 0.0, anim_from = 0.0;
++static int64_t anim_start = 0;
++static bool anim_drawing = false;
++static void kbd_draw_float_row(struct kbd *kb);
++
++static bool
++kbd_row_floats(const struct key *k)
++{
++    for (; k->type != Last && k->type != EndRow; k++)
++        if (k->type == Strip || k->type == Preview || k->strip)
++            return true;
++    return false;
++}
++
++static bool
++kbd_key_floats(const struct key *k)
++{
++    return k->type == Strip || k->type == Preview || k->strip;
++}
++
++/* Height of the floating top row (no board behind it), 0 if none. */
++uint32_t
++kbd_float_height(struct layout *l, uint32_t height)
++{
++    if (!kbd_row_floats(l->keys))
++        return 0;
++    uint8_t rows = kbd_get_rows(l);
++    double unit = (height - 2.0 * KBD_KEY_BORDER) / (rows - 2 + KBD_STRIP_ROW + KBD_BOTTOM_ROW);
++    return KBD_KEY_BORDER + unit * KBD_STRIP_ROW;
++}
++
+ void
+ kbd_init_layout(struct layout *l, uint32_t width, uint32_t height)
+ {
+     uint32_t x = 0, y = 0;
+     uint8_t rows = kbd_get_rows(l);
+ 
+-    l->keyheight = height / rows;
++    // outer margin = border: the edges get the same gap as between keys
++    const uint32_t m = KBD_KEY_BORDER;
++    width -= 2 * m;
++    // the floating top row (strip / preview) is thinner than the others
++    bool strip_row = kbd_row_floats(l->keys);
++    // (and the bottom row, ?123 , ❖ space . ⏎, lower than the letters)
++    double unit = (height - 2.0 * m) /
++                  (strip_row ? rows - 2 + KBD_STRIP_ROW + KBD_BOTTOM_ROW : rows);
++    l->keyheight = strip_row ? unit * KBD_STRIP_ROW : unit;
++    int row = 0;
+ 
+     struct key *k = l->keys;
+     double rowlength = kbd_get_row_length(k);
+@@ -218,15 +274,19 @@ kbd_init_layout(struct layout *l, uint32_t width, uint32_t height)
+     while (k->type != Last) {
+         if (k->type == EndRow) {
+             y += l->keyheight;
++            row++;
++            l->keyheight = (strip_row && row == rows - 1) ? unit * KBD_BOTTOM_ROW : unit;
+             x = 0;
+             rowwidth = 0.0;
+             rowlength = kbd_get_row_length(k + 1);
+-        } else if (k->width > 0) {
+-            k->x = x;
+-            k->y = y;
+-            k->w = ((double)width / rowlength) * k->width;
++        } else if (k->type != Pad && kbd_key_width(k) <= 0) {
++            k->w = 0; // hidden: never drawn nor touched
++        } else if (kbd_key_width(k) > 0) {
++            k->x = x + m;
++            k->y = y + m;
++            k->w = ((double)width / rowlength) * kbd_key_width(k);
+             x += k->w;
+-            rowwidth += k->width;
++            rowwidth += kbd_key_width(k);
+             if (x < (rowwidth / rowlength) * (double)width) {
+                 k->w++;
+                 x++;
+@@ -242,7 +302,7 @@ kbd_get_row_length(struct key *k)
+ {
+     double l = 0.0;
+     while ((k->type != Last) && (k->type != EndRow)) {
+-        l += k->width;
++        l += kbd_key_width(k);
+         k++;
+     }
+     return l;
+@@ -255,6 +315,12 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
+     struct key *k = l->keys;
+     if (kb->debug)
+         fprintf(stderr, "get key: +%d+%d\n", x, y);
++    // a touch in the outer margin belongs to the nearest key
++    const uint32_t m = KBD_KEY_BORDER;
++    if (x < m) x = m;
++    if (y < m) y = m;
++    if (kb->w > 2 * m && x >= kb->w - m) x = kb->w - m - 1;
++    if (kb->h > 2 * m && y >= kb->h - m) y = kb->h - m - 1;
+     while (k->type != Last) {
+         if ((k->type != EndRow) && (k->type != Pad) && (k->type != Pad) &&
+             (x >= k->x) && (y >= k->y) && (x < k->x + k->w) &&
+@@ -294,9 +360,402 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
+         zwp_virtual_keyboard_v1_key(vkbd, time, KEY_RIGHTALT, state);
+ }
+ 
++static void kbd_press_key_now(struct kbd *kb, struct key *k, uint32_t time);
++
++static void
++kbd_unlatch_mods(struct kbd *kb, uint32_t time)
++{
++    uint8_t m = kb->mods & (Shift | Ctrl | Alt | Super | AltGr);
++    if (!m)
++        return;
++    zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, m, WL_KEYBOARD_KEY_STATE_RELEASED);
++    kb->mods &= ~m;
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++    kbd_draw_layout(kb);
++}
++
++static const char *
++kbd_label(struct kbd *kb, struct key *k)
++{
++    if (k->type == Strip)
++        return (strip_open && anim_dir >= 0) ? "⌄" : "⌃";
++    if (k->type == Mod && k->code == Shift)
++        return (kb->mods & CapsLock) ? "⇪" : "⇧";
++    return ((kb->mods & Shift) || ((kb->mods & CapsLock) &&
++            strlen(k->label) == 1 && isalpha(k->label[0]))) ? k->shift_label : k->label;
++}
++
++static const char *
++kbd_alts(struct kbd *kb, struct key *k)
++{
++    if ((kb->mods & (Shift | CapsLock)) && k->shift_alts)
++        return k->shift_alts;
++    return k->alts;
++}
++
++/* i-th space separated item of s, copied into buf */
++static bool
++kbd_alt_item(const char *s, int i, char *buf, size_t n)
++{
++    while (s && *s) {
++        while (*s == ' ')
++            s++;
++        if (!*s)
++            break;
++        const char *e = strchr(s, ' ');
++        if (!e)
++            e = s + strlen(s);
++        if (i-- == 0) {
++            size_t l = (size_t)(e - s);
++            if (l >= n)
++                l = n - 1;
++            memcpy(buf, s, l);
++            buf[l] = 0;
++            return true;
++        }
++        s = e;
++    }
++    return false;
++}
++
++static int
++kbd_alt_count(const char *s)
++{
++    char b[16];
++    int n = 0;
++    while (kbd_alt_item(s, n, b, sizeof b))
++        n++;
++    return n;
++}
++
++static uint32_t
++utf8_first(const char *s)
++{
++    const unsigned char *u = (const unsigned char *)s;
++    if (u[0] < 0x80)
++        return u[0];
++    if ((u[0] & 0xE0) == 0xC0)
++        return ((u[0] & 0x1F) << 6) | (u[1] & 0x3F);
++    if ((u[0] & 0xF0) == 0xE0)
++        return ((u[0] & 0x0F) << 12) | ((u[1] & 0x3F) << 6) | (u[2] & 0x3F);
++    return ((u[0] & 0x07) << 18) | ((u[1] & 0x3F) << 12) | ((u[2] & 0x3F) << 6) | (u[3] & 0x3F);
++}
++
++static void
++kbd_preview_draw(struct kbd *kb)
++{
++    for (struct key *k = kb->layout->keys; k->type != Last; k++)
++        if (k->type == Preview && k->w)
++            kbd_draw_key(kb, k, None);
++}
++
++static void
++kbd_preview_clear(struct kbd *kb)
++{
++    if (!kb->preview[0])
++        return;
++    kb->preview[0] = 0;
++    kbd_preview_draw(kb);
++}
++
++static void
++kbd_preview_add(struct kbd *kb, const char *s)
++{
++    if (kb->mods & (Ctrl | Alt | Super)) // a shortcut, not text
++        return;
++    size_t l = strlen(kb->preview), n = strlen(s);
++    if (n >= sizeof kb->preview / 2)
++        return;
++    if (l + n >= sizeof kb->preview) { // keep the newer half
++        size_t cut = l / 2;
++        while ((kb->preview[cut] & 0xC0) == 0x80)
++            cut++;
++        memmove(kb->preview, kb->preview + cut, l - cut + 1);
++    }
++    strcat(kb->preview, s);
++    kbd_preview_draw(kb);
++}
++
++static void
++kbd_preview_backspace(struct kbd *kb)
++{
++    size_t l = strlen(kb->preview);
++    if (!l)
++        return;
++    while (l > 0 && (kb->preview[l - 1] & 0xC0) == 0x80)
++        l--;
++    kb->preview[l > 0 ? l - 1 : 0] = 0;
++    kbd_preview_draw(kb);
++}
++
++/* Type one unicode character through a temporary keymap (as Copy keys do). */
++static void
++kbd_type_unicode(struct kbd *kb, const char *s, uint32_t time)
++{
++    uint32_t chr = utf8_first(s);
++    kbd_preview_add(kb, s);
++    create_and_upload_keymap(kb, kb->layout->keymap_name, chr);
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods & ~(Shift | CapsLock), 0, 0, 0);
++    zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, WL_KEYBOARD_KEY_STATE_PRESSED);
++    zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, WL_KEYBOARD_KEY_STATE_RELEASED);
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++    kbd_unlatch_mods(kb, time);
++}
++
++/* The magnified key shown above the finger. */
++static void
++kbd_draw_bubble(struct kbd *kb, struct key *k, const char *label)
++{
++    static PangoFontDescription *font = NULL;
++    if (!font)
++        font = pango_font_description_from_string(KBD_BUBBLE_FONT);
++    struct clr_scheme *sc = &kb->schemes[0];
++    kbd_clear_last_popup(kb);
++    if (!label || !label[0])
++        return;
++    uint32_t y = kb->h + k->y - k->h;
++    kb->last_popup_x = k->x;
++    kb->last_popup_y = y;
++    kb->last_popup_w = k->w;
++    kb->last_popup_h = k->h + KBD_SHADOW;
++    Color shadow = KBD_SHADOW_COLOR;
++    draw_inset(kb->popup_surf, k->x, y + KBD_SHADOW, k->w, k->h, KBD_KEY_BORDER - 2,
++               shadow, sc->rounding);
++    draw_inset(kb->popup_surf, k->x, y, k->w, k->h, KBD_KEY_BORDER - 2, sc->fg, sc->rounding);
++    drw_draw_text(kb->popup_surf, sc->text, k->x, y, k->w, k->h, 0, label, font);
++}
++
++/* Long press: a row with the accented letters, the chosen one in blue. */
++static void
++kbd_draw_alts(struct kbd *kb, struct key *k)
++{
++    static PangoFontDescription *font = NULL;
++    if (!font)
++        font = pango_font_description_from_string(KBD_ALTS_FONT);
++    struct clr_scheme *sc = &kb->schemes[0];
++    const char *alts = kbd_alts(kb, k);
++    int32_t cw = (int32_t)k->w, total = kb->alt_n * cw;
++    int32_t x0 = (int32_t)k->x + cw / 2 - total / 2;
++    if (x0 + total > (int32_t)kb->w)
++        x0 = (int32_t)kb->w - total;
++    if (x0 < 0)
++        x0 = 0;
++    kb->alt_x0 = x0;
++    kb->alt_cw = cw;
++    uint32_t y = kb->h + k->y - k->h;
++
++    kbd_clear_last_popup(kb);
++    kb->last_popup_x = x0;
++    kb->last_popup_y = y;
++    kb->last_popup_w = total;
++    kb->last_popup_h = k->h + KBD_SHADOW;
++    Color shadow = KBD_SHADOW_COLOR, sel = KBD_SELECT_COLOR, white = {.bgra = {255, 255, 255, 255}};
++    draw_inset(kb->popup_surf, x0, y + KBD_SHADOW, total, k->h, 2, shadow, sc->rounding);
++    draw_inset(kb->popup_surf, x0, y, total, k->h, 2, sc->fg, sc->rounding);
++    for (int i = 0; i < kb->alt_n; i++) {
++        char b[16];
++        if (!kbd_alt_item(alts, i, b, sizeof b))
++            break;
++        uint32_t cx = x0 + i * cw;
++        if (i == kb->alt_sel)
++            draw_inset(kb->popup_surf, cx, y, cw, k->h, KBD_KEY_BORDER, sel, sc->rounding);
++        drw_draw_text(kb->popup_surf, i == kb->alt_sel ? white : sc->text, cx, y, cw, k->h,
++                      0, b, font);
++    }
++}
++
++/* The top row part way (anim_p) between the typing preview and the strip
++ * keys: the preview fades out where the keys fade in. */
++static void
++kbd_draw_float_row(struct kbd *kb)
++{
++    struct key *toggle = NULL, *k;
++    for (k = kb->layout->keys; k->type != Last; k++)
++        if (k->type == Strip)
++            toggle = k;
++    if (!toggle || !strip_open)
++        return;
++    drw_fill_rounded_clipped(kb->surf, kb->schemes[0].bg, 0, 0, kb->w, kb->h,
++                             KBD_BOARD_ROUNDING, 0, 0, kb->w, toggle->y + toggle->h);
++    double e = anim_p * anim_p * (3.0 - 2.0 * anim_p); // smoothstep
++    anim_drawing = true;
++    // the preview, where it sits while the row is closed
++    struct key *pv = NULL;
++    uint32_t end = toggle->x + toggle->w;
++    for (k = toggle + 1; k->type != Last && k->type != EndRow; k++) {
++        if (k->type == Preview)
++            pv = k;
++        if (k->strip && k->w && k->x + k->w > end)
++            end = k->x + k->w;
++    }
++    if (pv && e < 1.0) {
++        struct key ghost = *pv;
++        ghost.x = toggle->x + toggle->w;
++        ghost.y = toggle->y;
++        ghost.w = end - ghost.x;
++        ghost.h = toggle->h;
++        anim_alpha = 1.0 - e;
++        kbd_draw_key(kb, &ghost, None);
++    }
++    anim_alpha = e;
++    if (e > 0.0)
++        for (k = toggle + 1; k->type != Last && k->type != EndRow; k++)
++            if (k->strip && k->w)
++                kbd_draw_key(kb, k, None);
++    anim_alpha = 1.0;
++    anim_drawing = false;
++    kbd_draw_key(kb, toggle, None);
++}
++
++int
++kbd_anim_timeout(struct kbd *kb)
++{
++    return anim_dir ? KBD_ANIM_FRAME_MS : -1;
++}
++
++void
++kbd_anim_step(struct kbd *kb)
++{
++    if (!anim_dir)
++        return;
++    double t = (monotime() - anim_start) / (double)KBD_ANIM_MS;
++    anim_p = anim_from + anim_dir * t;
++    if (anim_p >= 1.0 || anim_p <= 0.0) {
++        anim_p = anim_p >= 1.0 ? 1.0 : 0.0;
++        int dir = anim_dir;
++        anim_dir = 0;
++        if (dir < 0) { // folded: back to the preview panel
++            strip_open = kb->strip_open = false;
++            for (int i = 0; i < NumLayouts; i++)
++                kbd_init_layout(&kb->layouts[i], kb->w, kb->h);
++            kbd_draw_layout(kb);
++            return;
++        }
++    }
++    kbd_draw_float_row(kb);
++}
++
++bool
++kbd_touch_motion(struct kbd *kb, uint32_t time, int32_t x, int32_t y)
++{
++    struct key *p = kb->pending;
++    if (!p)
++        return false;
++    if (kb->alt_n) { // sliding along the accent row
++        int i = x < kb->alt_x0 ? 0 : (x - kb->alt_x0) / kb->alt_cw;
++        if (i >= kb->alt_n)
++            i = kb->alt_n - 1;
++        if (i != kb->alt_sel) {
++            kb->alt_sel = i;
++            kbd_draw_alts(kb, p);
++        }
++        return true;
++    }
++    if (!p->flick)
++        return false;
++    if (kb->pending_fired) // held: the flick char is chosen already
++        return true;
++    // stay on this key wherever the finger goes; down far enough = flick
++    bool down = y - kb->press_y > (int32_t)p->h / 3;
++    if (down != kb->flick_active) {
++        kb->flick_active = down;
++        if (kb->show_popup)
++            kbd_draw_bubble(kb, p, down ? p->flick : kbd_label(kb, p));
++    }
++    return true;
++}
++
++int
++kbd_pending_timeout(struct kbd *kb)
++{
++    if (!kb->pending || kb->pending_fired || kb->flick_active)
++        return -1;
++    int64_t left = KBD_LONG_PRESS_MS - (monotime() - kb->pending_start);
++    return left > 0 ? (int)left : 0;
++}
++
++void
++kbd_long_press(struct kbd *kb)
++{
++    struct key *k = kb->pending;
++    if (!k || kb->pending_fired)
++        return;
++    kb->pending_fired = true;
++    uint32_t time = kb->pending_time + (uint32_t)(monotime() - kb->pending_start);
++
++    if (k->type == Mod && k->code == Shift) { // held: caps lock
++        kb->mods |= CapsLock;
++        kb->mods &= ~Shift;
++        zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++        kbd_draw_layout(kb);
++        return;
++    }
++    const char *alts = kbd_alts(kb, k);
++    if (alts && alts[0]) {
++        kb->alt_n = kbd_alt_count(alts);
++        kb->alt_sel = 0;
++        kbd_draw_alts(kb, k);
++        return;
++    }
++    if (k->flick) {
++        kb->flick_active = true;
++        if (kb->show_popup)
++            kbd_draw_bubble(kb, k, k->flick);
++        return;
++    }
++
++    if (k->long_layout) {
++        kbd_clear_last_popup(kb);
++        kb->oneshot_return = kb->layout;
++        kb->oneshot_return_index = kb->layer_index;
++        kbd_switch_layout(kb, k->long_layout, kbd_get_layer_index(kb, k->long_layout));
++        return;
++    }
++    if (k->long_code) {
++        uint8_t m = (kb->mods & ~(Shift | CapsLock)) | k->long_mod;
++        zwp_virtual_keyboard_v1_modifiers(kb->vkbd, m, 0, 0, 0);
++        zwp_virtual_keyboard_v1_key(kb->vkbd, time, k->long_code, WL_KEYBOARD_KEY_STATE_PRESSED);
++        zwp_virtual_keyboard_v1_key(kb->vkbd, time, k->long_code, WL_KEYBOARD_KEY_STATE_RELEASED);
++        zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++        kbd_draw_key(kb, k, Press); // popup now shows the hint
++        kbd_unlatch_mods(kb, time);
++    }
++}
++
+ void
+ kbd_unpress_key(struct kbd *kb, uint32_t time)
+ {
++    if (kb->pending) {
++        struct key *p = kb->pending;
++        bool fired = kb->pending_fired;
++        bool flick = kb->flick_active;
++        int alt_n = kb->alt_n;
++        kb->pending = NULL;
++        kb->pending_fired = false;
++        kb->flick_active = false;
++        kb->alt_n = 0;
++        if (flick) {
++            kbd_type_unicode(kb, p->flick, time);
++            kbd_draw_key(kb, p, Unpress);
++            kbd_clear_last_popup(kb);
++        } else if (alt_n) {
++            char b[16];
++            if (kbd_alt_item(kbd_alts(kb, p), kb->alt_sel, b, sizeof b))
++                kbd_type_unicode(kb, b, time);
++            kbd_draw_key(kb, p, Unpress);
++            kbd_clear_last_popup(kb);
++        } else if (fired) {
++            if (p->type == Mod)
++                kbd_draw_layout(kb);
++            else if (!p->long_layout)
++                kbd_draw_key(kb, p, Unpress);
++            kbd_clear_last_popup(kb);
++        } else {
++            // short press: do what the key normally does, then release it
++            kbd_press_key_now(kb, p, time);
++        }
++    }
++
+     bool unlatch_shift, unlatch_ctrl, unlatch_alt, unlatch_super, unlatch_altgr, unlatch_tab;
+     unlatch_shift = unlatch_ctrl = unlatch_alt = unlatch_super = unlatch_altgr = unlatch_tab = false;
+     if (kb->last_press) {
+@@ -356,6 +815,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+         if (kb->compose >= 2) {
+             kb->compose = 0;
+             kbd_switch_layout(kb, kb->last_abc_layout, kb->last_abc_index);
++        } else if (kb->layout->oneshot && kb->oneshot_return) {
++            if (kb->last_press->code_mod) {
++                zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, kb->last_press->code_mod,
++                                                 WL_KEYBOARD_KEY_STATE_RELEASED);
++                zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++            }
++            kbd_switch_layout(kb, kb->oneshot_return, kb->oneshot_return_index);
++            kb->oneshot_return = NULL;
+         } else if (unlatch_shift||unlatch_ctrl||unlatch_alt||unlatch_super||unlatch_altgr||unlatch_tab) {
+             kbd_draw_layout(kb);
+         } else {
+@@ -379,6 +846,12 @@ kbd_release_key(struct kbd *kb, uint32_t time)
+     }
+ 
+     kbd_clear_last_popup(kb);
++    if (kb->hide_pending) {
++        kb->hide_pending = false;
++        kbd_draw_layout(kb);
++        if (kb->on_hide)
++            kb->on_hide();
++    }
+ }
+ 
+ void
+@@ -388,7 +861,8 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+     intersect_key = kbd_get_key(kb, x, y);
+ 
+     // Ignore keyboard motion until a new key is reached.
+-    if (kb->last_press == intersect_key) {
++    if (kb->last_press == intersect_key ||
++        (kb->pending && (kb->pending == intersect_key || kb->pending_fired))) {
+         return;
+     }
+ 
+@@ -416,6 +890,30 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+ 
+ void
+ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
++{
++    if (k->type == Hide) {
++        kb->hide_pending = true;
++        kbd_draw_key(kb, k, Press);
++        return;
++    }
++    if ((k->long_code || k->long_layout || k->flick || k->alts ||
++         (k->type == Mod && k->code == Shift)) && !kb->compose &&
++        (k->type == Code || k->type == Mod || k->type == Copy)) {
++        // wait: a short tap types the key, holding it does the long action
++        kb->pending = k;
++        kb->pending_fired = false;
++        kb->flick_active = false;
++        kb->alt_n = 0;
++        kb->pending_time = time;
++        kb->pending_start = monotime();
++        kbd_draw_key(kb, k, Press);
++        return;
++    }
++    kbd_press_key_now(kb, k, time);
++}
++
++static void
++kbd_press_key_now(struct kbd *kb, struct key *k, uint32_t time)
+ {
+     if ((kb->compose == 1) && (k->type != Compose) && (k->type != Mod)) {
+         if ((k->type == NextLayer) || (k->type == BackLayer) ||
+@@ -438,7 +936,31 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+     }
+ 
+     switch (k->type) {
++    case Strip:
++        // closed, or closing: (re)open; open, or opening: close
++        anim_dir = (!strip_open || anim_dir < 0) ? 1 : -1;
++        if (!strip_open) { // lay the keys out, then let them slide out
++            strip_open = kb->strip_open = true;
++            anim_p = 0.0;
++            for (int i = 0; i < NumLayouts; i++)
++                kbd_init_layout(&kb->layouts[i], kb->w, kb->h);
++            kbd_draw_layout(kb);
++        }
++        anim_from = anim_p;
++        anim_start = monotime();
++        kbd_draw_float_row(kb);
++        break;
+     case Code:
++        if (!((kb->mods | k->code_mod) & (Ctrl | Alt | Super))) {
++            if (k->code == KEY_BACKSPACE)
++                kbd_preview_backspace(kb);
++            else if (k->code == KEY_SPACE && !(kb->mods & Shift))
++                kbd_preview_add(kb, " ");
++            else if (k->scheme == 0 && k->label[0] && strlen(k->label) <= 4)
++                kbd_preview_add(kb, kbd_label(kb, k));
++            else // enter, tab, arrows...: the line or the cursor changed
++                kbd_preview_clear(kb);
++        }
+         if (k->code_mod) {
+             zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, k->code_mod, WL_KEYBOARD_KEY_STATE_PRESSED);
+             if (k->reset_mod) {
+@@ -474,6 +996,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+         }
+         break;
+     case Mod:
++        if (k->code == Shift && (kb->mods & CapsLock)) { // tap ends caps lock
++            kb->mods &= ~(CapsLock | Shift);
++            zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++            kbd_draw_layout(kb);
++            break;
++        }
+         kb->mods ^= k->code;
+         if (kb->mods & k->code) {
+             if (kb->debug)
+@@ -496,6 +1024,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+         zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
+         break;
+     case Layout:
++        if (k->layout->oneshot) {
++            kb->oneshot_return = kb->layout;
++            kb->oneshot_return_index = kb->layer_index;
++        }
+         // switch to the layout determined by the key
+         kbd_switch_layout(kb, k->layout, kbd_get_layer_index(kb, k->layout));
+         // reset previous layout to default/first so we don't get any weird
+@@ -540,6 +1072,7 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+         }
+         break;
+     case Copy:
++        kbd_preview_add(kb, kbd_label(kb, k));
+         // copy code as unicode chr by setting a temporary keymap
+         kb->last_swipe = kb->last_press = k;
+         kb->last_press_offset = time - monotime();
+@@ -643,60 +1176,119 @@ kbd_clear_last_popup(struct kbd *kb)
+ void
+ kbd_draw_key(struct kbd *kb, struct key *k, enum key_draw_type type)
+ {
+-    const char *label = ((kb->mods & Shift)||((kb->mods & CapsLock) && 
+-        strlen(k->label) == 1 && isalpha(k->label[0]))) ? k->shift_label : k->label;
++    const char *label = kbd_label(kb, k);
+     if (kb->debug)
+         fprintf(stderr, "Draw key +%d+%d %dx%d -> %s\n", k->x, k->y, k->w, k->h,
+                 label);
+     struct clr_scheme *scheme = &kb->schemes[k->scheme];
+-
+-    switch (type) {
+-    case None:
+-    case Unpress:
+-        draw_inset(kb->surf, k->x, k->y, k->w, k->h, KBD_KEY_BORDER,
+-                   scheme->fg, scheme->rounding);
+-        drw_draw_text(kb->surf, scheme->text, k->x, k->y, k->w, k->h,
+-                  KBD_KEY_BORDER, label, scheme->font_description);
+-        break;
+-    case Press:
+-        draw_inset(kb->surf, k->x, k->y, k->w, k->h, KBD_KEY_BORDER,
+-                   kb->show_highlight ? scheme->high : scheme->fg,
+-                   scheme->rounding);
+-        drw_draw_text(kb->surf,
+-                  kb->show_highlight ? scheme->text_press : scheme->text,
+-                  k->x, k->y, k->w, k->h, KBD_KEY_BORDER, label,
+-                  scheme->font_description);
+-        break;
+-    case Swipe:
+-        draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, KBD_KEY_BORDER,
+-                        scheme->swipe, scheme->rounding);
+-        drw_draw_text(kb->surf, scheme->text_swipe, k->x, k->y, k->w, k->h,
+-                  KBD_KEY_BORDER, label, scheme->font_description);
+-        break;
+-    default:
+-        drw_draw_text(kb->surf, scheme->text, k->x, k->y, k->w, k->h,
+-                  KBD_KEY_BORDER, label, scheme->font_description);
++    const char *popup_label = label;
++    if (kb->pending == k && kb->pending_fired && k->hint)
++        popup_label = k->hint;
++    if (kb->pending == k && kb->flick_active && k->flick)
++        popup_label = k->flick;
++
++    if (k->type == Mod && k->code == Shift && (kb->mods & CapsLock))
++        type = Press;
++    Color face = scheme->fg, text = scheme->text;
++    if (type == Press && kb->show_highlight) {
++        face = scheme->high;
++        text = scheme->text_press;
++    }
++    uint32_t B = KBD_KEY_BORDER;
++
++    if (kbd_key_floats(k)) {
++        // top row: pills floating over whatever is behind the keyboard
++        static PangoFontDescription *pf = NULL, *sf = NULL;
++        if (!pf)
++            pf = pango_font_description_from_string(KBD_PREVIEW_FONT);
++        if (!sf)
++            sf = pango_font_description_from_string(KBD_STRIP_FONT);
++        Color panel = KBD_PREVIEW_COLOR, pt = KBD_PREVIEW_TEXT;
++        if (type == Press)
++            panel = scheme->high;
++        int r = (k->h - 2 * B) / 2;
++        if (k->strip && !anim_drawing && anim_p < 1.0) // folded: drawn by the animation
++            return;
++        if (!anim_drawing)
++            drw_fill_rounded_clipped(kb->surf, kb->schemes[0].bg, 0, 0, kb->w, kb->h,
++                                     KBD_BOARD_ROUNDING, k->x, k->y, k->w, k->h);
++        // soft 2 px shadow under the pill; faded by anim_alpha while the
++        // row cross-fades between the typing preview and the keys
++        double a = anim_drawing ? anim_alpha : 1.0;
++        Color shadow = KBD_SHADOW_COLOR;
++        shadow.bgra[3] = 90 * a;
++        draw_over_inset(kb->surf, k->x, k->y + 2, k->w, k->h, B, shadow, r);
++        shadow.bgra[3] = 140 * a;
++        draw_over_inset(kb->surf, k->x, k->y + 1, k->w, k->h, B, shadow, r);
++        panel.bgra[3] *= a;
++        pt.bgra[3] *= a;
++        if (a < 1.0)
++            draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, B, panel, r);
++        else
++            draw_inset(kb->surf, k->x, k->y, k->w, k->h, B, panel, r);
++        if (k->type == Preview) // what is being typed (hidden while the keys are up)
++            drw_draw_text_left(kb->surf, pt, k->x + B + r, k->y, k->w - 2 * (B + r), k->h,
++                               kb->preview, pf);
++        else
++            drw_draw_text(kb->surf, pt, k->x, k->y, k->w, k->h, B, label, sf);
++        return;
+     }
+ 
+-
+-    if (kb->show_popup && (type == Press || type == Unpress)) {
+-        kbd_clear_last_popup(kb);
+-
+-        kb->last_popup_x = k->x;
+-        kb->last_popup_y = kb->h + k->y - k->h;
+-        kb->last_popup_w = k->w;
+-        kb->last_popup_h = k->h;
+-
+-        drw_fill_rectangle(kb->popup_surf, scheme->bg, k->x,
+-                           kb->last_popup_y, k->w, k->h, scheme->rounding);
+-        draw_inset(kb->popup_surf, k->x, kb->last_popup_y, k->w, k->h,
+-                   KBD_KEY_BORDER,
+-                   kb->show_highlight ? scheme->high : scheme->fg,
+-                   scheme->rounding);
+-        drw_draw_text(kb->popup_surf,
+-                      kb->show_highlight ? scheme->text_press : scheme->text,
+-                      k->x, kb->last_popup_y, k->w, k->h, KBD_KEY_BORDER, label,
++    // repaint only inside the gaps: the cell corners belong to the
++    // board's rounded edge (q, p, ⇧, ⌫... sit right on it)
++    drw_fill_rectangle(kb->surf, scheme->bg, k->x + B, k->y + B, k->w - 2 * B,
++                       k->h - 2 * B, KBD_MARK_ROUNDING);
++    bool boxed = (k->type == Mod && k->code == Super) ||
++                 (k->type == Code && (k->code == KEY_SPACE || k->code == KEY_ENTER));
++    if (boxed) {
++        // only super, space and enter keep a key: rounded, on a soft shadow
++        Color shadow = KBD_SHADOW_COLOR;
++        int r = (k->h - 2 * B) / 2;
++        if (r > (int)(k->w - 2 * B) / 2)
++            r = (k->w - 2 * B) / 2;
++        // soft shadow: a faint 2 px layer under the 1 px one
++        Color faint = shadow;
++        faint.bgra[3] = 90;
++        draw_over_inset(kb->surf, k->x, k->y + KBD_SHADOW + 1, k->w, k->h, B, faint, r);
++        draw_inset(kb->surf, k->x, k->y + KBD_SHADOW, k->w, k->h, B, shadow, r);
++        draw_inset(kb->surf, k->x, k->y, k->w, k->h, B, face, r);
++    } else if (type == Press && (k->scheme != 0 || !kb->show_popup)) {
++        // no key drawn: a soft round mark while pressed or latched (⇧, Ctrl...)
++        Color mark = KBD_MARK_COLOR;
++        draw_inset(kb->surf, k->x, k->y, k->w, k->h, B, mark, KBD_MARK_ROUNDING);
++    }
++    if (type == Swipe)
++        draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, B, scheme->swipe, scheme->rounding);
++    text = scheme->text;
++
++    static PangoFontDescription *hint_font = NULL;
++    if (!hint_font)
++        hint_font = pango_font_description_from_string(KBD_HINT_FONT);
++    if (k->flick && k->flick[0]) {
++        // flick char small and grey on top, the letter below it
++        Color fc = KBD_FLICK_COLOR;
++        uint32_t top = k->h * 0.36;
++        drw_draw_text(kb->surf, fc, k->x, k->y + KBD_KEY_BORDER, k->w, top, 0,
++                      k->flick, hint_font);
++        drw_draw_text(kb->surf, text, k->x, k->y + k->h * 0.30, k->w,
++                      k->h * 0.70 - KBD_KEY_BORDER, 0, label, scheme->font_description);
++    } else {
++        drw_draw_text(kb->surf, text, k->x, k->y, k->w, k->h, KBD_KEY_BORDER, label,
+                       scheme->font_description);
++        if (k->hint && k->hint[0]) {
++            Color hc = KBD_FLICK_COLOR;
++            uint32_t hw = k->w / 3, hh = k->h / 3;
++            drw_draw_text(kb->surf, hc, k->x + k->w - hw - KBD_KEY_BORDER,
++                          k->y + KBD_KEY_BORDER, hw, hh, 0, k->hint, hint_font);
++        }
++    }
++
++    // bubble above the finger, only for characters (scheme 0)
++    if (kb->show_popup && k->scheme == 0) {
++        if (type == Press)
++            kbd_draw_bubble(kb, k, popup_label);
++        else if (type == Unpress)
++            kbd_clear_last_popup(kb);
+     }
+ }
+ 
+@@ -708,15 +1300,14 @@ kbd_draw_layout(struct kbd *kb)
+     if (kb->debug)
+         fprintf(stderr, "Draw layout\n");
+ 
+-    if (kb->corner_radius > 0) {
+-        drw_do_clear(d, 0, 0, kb->w, kb->h);
+-        drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h, kb->corner_radius);
+-    } else {
+-        drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h, 0);
+-    }
++    // the board covers the top row too (it no longer floats)
++    drw_do_clear(d, 0, 0, kb->w, kb->h);
++    drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h,
++                       kbd_float_height(kb->layout, kb->h) ? KBD_BOARD_ROUNDING
++                                                           : kb->corner_radius);
+ 
+     while (next_key->type != Last) {
+-        if ((next_key->type == Pad) || (next_key->type == EndRow)) {
++        if ((next_key->type == Pad) || (next_key->type == EndRow) || !next_key->w) {
+             next_key++;
+             continue;
+         }
+diff --git a/keyboard.h b/keyboard.h
+index f1cf4c0..48d5043 100644
+--- a/keyboard.h
++++ b/keyboard.h
+@@ -24,6 +24,9 @@ enum key_type {
+ 	NextLayer, // Layout switch to the next layout in the layers sequence
+ 	Compose,   // Compose modifier key, switches to a specific associated layout
+ 	           // upon next keypress
++	Hide,      // hides the keyboard (on release)
++	Strip,     // opens/closes the row of .strip keys (Esc, Ctrl, arrows...)
++	Preview,   // panel showing what is being typed (not a key)
+ 	EndRow,    // Incidates the end of a key row
+ 	Last,      // Indicated the end of a layout
+ };
+@@ -80,6 +83,22 @@ struct key {
+ 	uint8_t scheme;          // index of the scheme to use
+ 	bool reset_mod;          /* reset modifiers when clicked */
+ 
++	/* Long press (phone-style): hint drawn in the corner, then either a
++	 * keycode (long_code, + long_mod) or a layout to open (long_layout). */
++	const char *hint;
++	const uint32_t long_code;
++	const uint32_t long_mod;
++	struct layout *long_layout;
++
++	/* iPad-style: drag down to type `flick` (unicode flick_chr, drawn
++	 * small above the label); long press opens a row of `alts` (and
++	 * `shift_alts` with shift), space separated UTF-8, picked by sliding. */
++	const char *flick;
++	const uint32_t flick_chr;
++	const char *alts;
++	const char *shift_alts;
++	const bool strip;        // only shown while the strip is open
++
+ 	// actual coordinates on the surface (pixels), will be computed automatically
+ 	// for all keys
+ 	uint32_t x, y, w, h;
+@@ -91,6 +110,7 @@ struct layout {
+ 	const char *name;
+ 	bool abc; //is this an alphabetical/abjad layout or not? (i.e. something that is a primary input layout)
+ 	uint32_t keyheight; // absolute height (pixels)
++	bool oneshot; // go back to the previous layout after one key
+ };
+ 
+ struct kbd {
+@@ -120,6 +140,14 @@ struct kbd {
+ 	size_t last_abc_index; //the layer index of the last alphabetical layout
+ 	int64_t last_press_offset; // Delta between processor and compositor time during `last_press`
+ 
++	struct key *pending;       // key held down, waiting to see if it is a long press
++	bool pending_fired;        // the long press already happened
++	bool no_defer;
++	uint32_t pending_time;     // compositor time of the press
++	int64_t pending_start;     // monotime() of the press
++	struct layout *oneshot_return;
++	size_t oneshot_return_index;
++
+ 	struct layout *layouts;
+ 	struct Output *output; //only used to keep track of landscape flipping, never dereferenced
+ 	enum layout_id *layers;
+@@ -130,6 +158,15 @@ struct kbd {
+ 	struct zwp_virtual_keyboard_v1 *vkbd;
+ 
+ 	uint32_t last_popup_x, last_popup_y, last_popup_w, last_popup_h;
++
++	int32_t press_x, press_y;  // where the pending key was touched
++	bool flick_active;         // dragged down: release types the flick char
++	int alt_n, alt_sel;        // accent row shown: count and chosen one
++	int32_t alt_x0, alt_cw;    // accent row: left edge and cell width
++	bool hide_pending;
++	bool strip_open;
++	char preview[256];         // text typed since the last enter / cursor move
++	void (*on_hide)(void);
+ };
+ 
+ void draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+@@ -158,6 +195,13 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
+ void kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index);
+ void create_and_upload_keymap(struct kbd *kb, const char *name, uint32_t comp_unichr);
+ int64_t monotime();
++int kbd_pending_timeout(struct kbd *kb);
++void kbd_long_press(struct kbd *kb);
++uint32_t kbd_float_height(struct layout *l, uint32_t height);
++int kbd_anim_timeout(struct kbd *kb);
++void kbd_anim_step(struct kbd *kb);
++bool kbd_touch_motion(struct kbd *kb, uint32_t time, int32_t x, int32_t y);
++#define KBD_LONG_PRESS_MS 380
+ 
+ #ifndef LAYOUT
+ #error "make sure to define LAYOUT"
+diff --git a/layout.mobintl.h b/layout.mobintl.h
+index d42c19f..6f9662f 100644
+--- a/layout.mobintl.h
++++ b/layout.mobintl.h
+@@ -6,11 +6,34 @@
+ #define KBD_PIXEL_LANDSCAPE_HEIGHT 120
+ 
+ /* spacing around each key */
+-#define KBD_KEY_BORDER 2
++#define KBD_KEY_BORDER 5
++#define KBD_HINT_FONT "Sans 12"
++#define KBD_BUBBLE_FONT "Sans 26"
++#define KBD_ALTS_FONT "Sans 20"
++#define KBD_PREVIEW_FONT "Sans 15"
++#define KBD_STRIP_FONT "Sans 13"
++#define KBD_STRIP_ROW 0.6        /* top row height, in rows */
++#define KBD_BOTTOM_ROW 0.8       /* bottom row height, in rows */
++#define KBD_ANIM_MS 220          /* strip slide in/out */
++#define KBD_ANIM_FRAME_MS 12
++#define KBD_BOARD_ROUNDING 28
++#define KBD_MARK_COLOR {.bgra = {188, 179, 173, 255}}
++#define KBD_MARK_ROUNDING 14
++#define KBD_PREVIEW_COLOR {.bgra = {236, 233, 231, 255}}
++#define KBD_PREVIEW_TEXT {.bgra = {60, 60, 60, 255}}
++/* iPad look: shadow under the keys, grey flick chars, blue chosen accent */
++#define KBD_SHADOW 1
++#define KBD_SHADOW_COLOR {.bgra = {141, 138, 137, 255}}
++#define KBD_FLICK_COLOR {.bgra = {147, 142, 142, 255}}
++#define KBD_SELECT_COLOR {.bgra = {255, 122, 0, 255}}
+ 
+ /* layout declarations */
+ enum layout_id {
+ 	Full = 0,
++	Android,
++	Symbols,
++	Acute,
++	Shortcuts,
+ 	FullWide,
+ 	Special,
+ 	SpecialPad,
+@@ -64,11 +87,14 @@ enum layout_id {
+ 	ComposeCyrChe,
+ 	ComposeCyrG,
+ 	ComposeCyrK,
++	IPad,
++	IPadNum,
++	IPadSym,
+ 	Index,
+ 	NumLayouts,
+ };
+ 
+-static struct key keys_full[], keys_full_wide[], keys_special[], keys_specialpad[], keys_simple[],
++static struct key keys_full[], keys_android[], keys_symbols[], keys_acute[], keys_shortcuts[], keys_full_wide[], keys_special[], keys_specialpad[], keys_simple[],
+   keys_cyrillic[], keys_arabic[], keys_persian[], keys_georgian[], keys_greek[], keys_hebrew[],
+   keys_emoji[], keys_nav[], keys_landscape[], keys_landscape_special[], keys_compose_a[],
+   keys_compose_e[], keys_compose_y[], keys_compose_u[], keys_compose_i[],
+@@ -81,12 +107,20 @@ static struct key keys_full[], keys_full_wide[], keys_special[], keys_specialpad
+   keys_compose_cyr_i[], keys_compose_cyr_j[], keys_compose_cyr_e[],
+   keys_compose_cyr_u[], keys_compose_cyr_l[], keys_compose_cyr_n[],
+   keys_compose_cyr_tse[], keys_compose_cyr_che[], keys_compose_cyr_g[],
+-  keys_compose_cyr_k[], keys_dialer[], keys_index[];
++  keys_compose_cyr_k[], keys_dialer[], keys_index[], keys_ipad[], keys_ipad_num[],
++  keys_ipad_sym[];
+ 
+ static struct layout layouts[NumLayouts] = {
+   [Full] = {keys_full, "latin", "full", true}, // second parameter is the keymap name
+                                          // third parameter is the layout name
+ 										 // last parameter indicates if it's an alphabetical/primary layout
++  [Android] = {keys_android, "latin", "android", true},
++  [IPad] = {keys_ipad, "latin", "ipad", true},
++  [IPadNum] = {keys_ipad_num, "latin", "ipadnum", false},
++  [IPadSym] = {keys_ipad_sym, "latin", "ipadsym", false},
++  [Symbols] = {keys_symbols, "latin", "symbols", false},
++  [Acute] = {keys_acute, "latin", "acute", false, .oneshot = true},
++  [Shortcuts] = {keys_shortcuts, "latin", "shortcuts", false, .oneshot = true},
+   [FullWide] = {keys_full_wide, "latin", "fullwide", true},
+   [Special] = {keys_special, "latin", "special", false},
+   [SpecialPad] = {keys_specialpad, "latin", "specialpad", false},
+@@ -244,6 +278,343 @@ static struct key keys_full[] = {
+   {"", "", 0.0, Last},
+ };
+ 
++/* Phone layouts (Gboard-like): strip with Esc/Tab/Ctrl/Alt/arrows/´,
++ * QWERTY with numbers on long press of the top row, ❖ = Super (long press: shortcuts) */
++#define PHONE_STRIP \
++  {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1}, \
++  {"Tab", "Tab", 1.0, Code, KEY_TAB, .scheme = 1}, \
++  {"Ctrl", "Ctrl", 1.1, Mod, Ctrl, .scheme = 1}, \
++  {"Alt", "Alt", 1.0, Mod, Alt, .scheme = 1}, \
++  {"←", "←", 1.0, Code, KEY_LEFT, .scheme = 1}, \
++  {"↓", "↓", 1.0, Code, KEY_DOWN, .scheme = 1}, \
++  {"↑", "↑", 1.0, Code, KEY_UP, .scheme = 1}, \
++  {"→", "→", 1.0, Code, KEY_RIGHT, .scheme = 1}, \
++  {"´", "´", 0.9, Layout, 0, &layouts[Acute], .scheme = 1}, \
++  {"", "", 0.0, EndRow},
++
++#define PHONE_STRIP_ACUTE \
++  {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1}, \
++  {"Tab", "Tab", 1.0, Code, KEY_TAB, .scheme = 1}, \
++  {"Ctrl", "Ctrl", 1.1, Mod, Ctrl, .scheme = 1}, \
++  {"Alt", "Alt", 1.0, Mod, Alt, .scheme = 1}, \
++  {"←", "←", 1.0, Code, KEY_LEFT, .scheme = 1}, \
++  {"↓", "↓", 1.0, Code, KEY_DOWN, .scheme = 1}, \
++  {"↑", "↑", 1.0, Code, KEY_UP, .scheme = 1}, \
++  {"→", "→", 1.0, Code, KEY_RIGHT, .scheme = 1}, \
++  {"´", "´", 0.9, BackLayer, .scheme = 1}, \
++  {"", "", 0.0, EndRow},
++
++static struct key keys_android[] = {
++PHONE_STRIP
++  {"q", "Q", 1.0, Code, KEY_Q, .hint = "1", .long_code = KEY_1},
++  {"w", "W", 1.0, Code, KEY_W, .hint = "2", .long_code = KEY_2},
++  {"e", "E", 1.0, Code, KEY_E, .hint = "3", .long_code = KEY_3},
++  {"r", "R", 1.0, Code, KEY_R, .hint = "4", .long_code = KEY_4},
++  {"t", "T", 1.0, Code, KEY_T, .hint = "5", .long_code = KEY_5},
++  {"y", "Y", 1.0, Code, KEY_Y, .hint = "6", .long_code = KEY_6},
++  {"u", "U", 1.0, Code, KEY_U, .hint = "7", .long_code = KEY_7},
++  {"i", "I", 1.0, Code, KEY_I, .hint = "8", .long_code = KEY_8},
++  {"o", "O", 1.0, Code, KEY_O, .hint = "9", .long_code = KEY_9},
++  {"p", "P", 1.0, Code, KEY_P, .hint = "0", .long_code = KEY_0},
++  {"", "", 0.0, EndRow},
++
++  {"a", "A", 1.0, Code, KEY_A},
++  {"s", "S", 1.0, Code, KEY_S},
++  {"d", "D", 1.0, Code, KEY_D},
++  {"f", "F", 1.0, Code, KEY_F},
++  {"g", "G", 1.0, Code, KEY_G},
++  {"h", "H", 1.0, Code, KEY_H},
++  {"j", "J", 1.0, Code, KEY_J},
++  {"k", "K", 1.0, Code, KEY_K},
++  {"l", "L", 1.0, Code, KEY_L},
++  {"ñ", "Ñ", 1.0, Copy, 0x00F1, 0, 0x00D1},
++  {"", "", 0.0, EndRow},
++
++  {"⇧", "⇫", 1.5, Mod, Shift, .scheme = 1},
++  {"z", "Z", 1.0, Code, KEY_Z},
++  {"x", "X", 1.0, Code, KEY_X},
++  {"c", "C", 1.0, Code, KEY_C},
++  {"v", "V", 1.0, Code, KEY_V},
++  {"b", "B", 1.0, Code, KEY_B},
++  {"n", "N", 1.0, Code, KEY_N},
++  {"m", "M", 1.0, Code, KEY_M},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"", "", 0.0, EndRow},
++
++  {"?123", "?123", 1.5, NextLayer, .scheme = 1},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .hint = "…", .long_layout = &layouts[Shortcuts]},
++  {",", "'", 1.0, Code, KEY_COMMA},
++  {"", "Tab", 4.0, Code, KEY_SPACE},
++  {".", "?", 1.0, Code, KEY_DOT},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"", "", 0.0, Last},
++};
++
++/* ´ pressed: next vowel gets the accent */
++static struct key keys_acute[] = {
++PHONE_STRIP_ACUTE
++  {"q", "Q", 1.0, Code, KEY_Q, .hint = "1", .long_code = KEY_1},
++  {"w", "W", 1.0, Code, KEY_W, .hint = "2", .long_code = KEY_2},
++  {"é", "É", 1.0, Copy, 0x00E9, 0, 0x00C9, .hint = "3", .long_code = KEY_3},
++  {"r", "R", 1.0, Code, KEY_R, .hint = "4", .long_code = KEY_4},
++  {"t", "T", 1.0, Code, KEY_T, .hint = "5", .long_code = KEY_5},
++  {"y", "Y", 1.0, Code, KEY_Y, .hint = "6", .long_code = KEY_6},
++  {"ú", "Ú", 1.0, Copy, 0x00FA, 0, 0x00DA, .hint = "7", .long_code = KEY_7},
++  {"í", "Í", 1.0, Copy, 0x00ED, 0, 0x00CD, .hint = "8", .long_code = KEY_8},
++  {"ó", "Ó", 1.0, Copy, 0x00F3, 0, 0x00D3, .hint = "9", .long_code = KEY_9},
++  {"p", "P", 1.0, Code, KEY_P, .hint = "0", .long_code = KEY_0},
++  {"", "", 0.0, EndRow},
++
++  {"á", "Á", 1.0, Copy, 0x00E1, 0, 0x00C1},
++  {"s", "S", 1.0, Code, KEY_S},
++  {"d", "D", 1.0, Code, KEY_D},
++  {"f", "F", 1.0, Code, KEY_F},
++  {"g", "G", 1.0, Code, KEY_G},
++  {"h", "H", 1.0, Code, KEY_H},
++  {"j", "J", 1.0, Code, KEY_J},
++  {"k", "K", 1.0, Code, KEY_K},
++  {"l", "L", 1.0, Code, KEY_L},
++  {"ñ", "Ñ", 1.0, Copy, 0x00F1, 0, 0x00D1},
++  {"", "", 0.0, EndRow},
++
++  {"⇧", "⇫", 1.5, Mod, Shift, .scheme = 1},
++  {"z", "Z", 1.0, Code, KEY_Z},
++  {"x", "X", 1.0, Code, KEY_X},
++  {"c", "C", 1.0, Code, KEY_C},
++  {"v", "V", 1.0, Code, KEY_V},
++  {"b", "B", 1.0, Code, KEY_B},
++  {"n", "N", 1.0, Code, KEY_N},
++  {"m", "M", 1.0, Code, KEY_M},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"", "", 0.0, EndRow},
++
++  {"?123", "?123", 1.5, NextLayer, .scheme = 1},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .hint = "…", .long_layout = &layouts[Shortcuts]},
++  {",", "'", 1.0, Code, KEY_COMMA},
++  {"", "Tab", 4.0, Code, KEY_SPACE},
++  {".", "?", 1.0, Code, KEY_DOT},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"", "", 0.0, Last},
++};
++
++static struct key keys_symbols[] = {
++PHONE_STRIP
++  {"1", "1", 1.0, Code, KEY_1},
++  {"2", "2", 1.0, Code, KEY_2},
++  {"3", "3", 1.0, Code, KEY_3},
++  {"4", "4", 1.0, Code, KEY_4},
++  {"5", "5", 1.0, Code, KEY_5},
++  {"6", "6", 1.0, Code, KEY_6},
++  {"7", "7", 1.0, Code, KEY_7},
++  {"8", "8", 1.0, Code, KEY_8},
++  {"9", "9", 1.0, Code, KEY_9},
++  {"0", "0", 1.0, Code, KEY_0},
++  {"", "", 0.0, EndRow},
++
++  {"@", "@", 1.0, Copy, 0x0040, 0, 0x0040},
++  {"#", "#", 1.0, Copy, 0x0023, 0, 0x0023},
++  {"€", "€", 1.0, Copy, 0x20AC, 0, 0x20AC},
++  {"_", "_", 1.0, Copy, 0x005F, 0, 0x005F},
++  {"&", "&", 1.0, Copy, 0x0026, 0, 0x0026},
++  {"-", "-", 1.0, Copy, 0x002D, 0, 0x002D},
++  {"+", "+", 1.0, Copy, 0x002B, 0, 0x002B},
++  {"(", "(", 1.0, Copy, 0x0028, 0, 0x0028},
++  {")", ")", 1.0, Copy, 0x0029, 0, 0x0029},
++  {"/", "/", 1.0, Copy, 0x002F, 0, 0x002F},
++  {"", "", 0.0, EndRow},
++
++  {"=\\<", "=\\<", 1.5, NextLayer, .scheme = 1},
++  {"*", "*", 1.0, Copy, 0x002A, 0, 0x002A},
++  {"\"", "\"", 1.0, Copy, 0x0022, 0, 0x0022},
++  {"'", "'", 1.0, Copy, 0x0027, 0, 0x0027},
++  {":", ":", 1.0, Copy, 0x003A, 0, 0x003A},
++  {";", ";", 1.0, Copy, 0x003B, 0, 0x003B},
++  {"!", "!", 1.0, Copy, 0x0021, 0, 0x0021},
++  {"?", "?", 1.0, Copy, 0x003F, 0, 0x003F},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"", "", 0.0, EndRow},
++
++  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1},
++  {",", ",", 1.0, Code, KEY_COMMA},
++  {"", "", 5.0, Code, KEY_SPACE},
++  {".", ".", 1.0, Code, KEY_DOT},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"", "", 0.0, Last},
++};
++
++/* iPad-like Spanish keyboard: drag a key down for the grey character on
++ * it, hold a vowel for its accents, hold ⇧ for caps lock. Top row: "⌃"
++ * raises Esc/Tab/Ctrl/Alt/arrows over the panel showing what is being
++ * typed ("⌄" lowers them and the panel comes back). */
++#define IPAD_STRIP \
++  {"⌃", "⌃", 1.0, Strip, .scheme = 1}, \
++  {"", "", 9.0, Preview}, \
++  {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1, .strip = true}, \
++  {"Tab", "Tab", 1.0, Code, KEY_TAB, .scheme = 1, .strip = true}, \
++  {"Ctrl", "Ctrl", 1.1, Mod, Ctrl, .scheme = 1, .strip = true}, \
++  {"Alt", "Alt", 1.0, Mod, Alt, .scheme = 1, .strip = true}, \
++  {"←", "←", 1.0, Code, KEY_LEFT, .scheme = 1, .strip = true}, \
++  {"↓", "↓", 1.0, Code, KEY_DOWN, .scheme = 1, .strip = true}, \
++  {"↑", "↑", 1.0, Code, KEY_UP, .scheme = 1, .strip = true}, \
++  {"→", "→", 1.0, Code, KEY_RIGHT, .scheme = 1, .strip = true}, \
++  {"", "", 0.0, EndRow},
++
++static struct key keys_ipad[] = {
++IPAD_STRIP
++  {"q", "Q", 1.0, Code, KEY_Q, .flick = "1", .flick_chr = 0x0031},
++  {"w", "W", 1.0, Code, KEY_W, .flick = "2", .flick_chr = 0x0032},
++  {"e", "E", 1.0, Code, KEY_E, .flick = "3", .flick_chr = 0x0033, .alts = "é è ë ê €", .shift_alts = "É È Ë Ê €"},
++  {"r", "R", 1.0, Code, KEY_R, .flick = "4", .flick_chr = 0x0034},
++  {"t", "T", 1.0, Code, KEY_T, .flick = "5", .flick_chr = 0x0035},
++  {"y", "Y", 1.0, Code, KEY_Y, .flick = "6", .flick_chr = 0x0036},
++  {"u", "U", 1.0, Code, KEY_U, .flick = "7", .flick_chr = 0x0037, .alts = "ú ù ü û", .shift_alts = "Ú Ù Ü Û"},
++  {"i", "I", 1.0, Code, KEY_I, .flick = "8", .flick_chr = 0x0038, .alts = "í ì ï î", .shift_alts = "Í Ì Ï Î"},
++  {"o", "O", 1.0, Code, KEY_O, .flick = "9", .flick_chr = 0x0039, .alts = "ó ò ö ô º", .shift_alts = "Ó Ò Ö Ô º"},
++  {"p", "P", 1.0, Code, KEY_P, .flick = "0", .flick_chr = 0x0030},
++  {"", "", 0.0, EndRow},
++  {"a", "A", 1.0, Code, KEY_A, .flick = "@", .flick_chr = 0x0040, .alts = "á à ä â ª", .shift_alts = "Á À Ä Â ª"},
++  {"s", "S", 1.0, Code, KEY_S, .flick = "#", .flick_chr = 0x0023},
++  {"d", "D", 1.0, Code, KEY_D, .flick = "€", .flick_chr = 0x20AC},
++  {"f", "F", 1.0, Code, KEY_F, .flick = "&", .flick_chr = 0x0026},
++  {"g", "G", 1.0, Code, KEY_G, .flick = "*", .flick_chr = 0x002A},
++  {"h", "H", 1.0, Code, KEY_H, .flick = "(", .flick_chr = 0x0028},
++  {"j", "J", 1.0, Code, KEY_J, .flick = ")", .flick_chr = 0x0029},
++  {"k", "K", 1.0, Code, KEY_K, .flick = "'", .flick_chr = 0x0027},
++  {"l", "L", 1.0, Code, KEY_L, .flick = "\"", .flick_chr = 0x0022},
++  {"ñ", "Ñ", 1.0, Copy, 0x00F1, 0, 0x00D1, .flick = "~", .flick_chr = 0x007E},
++  {"", "", 0.0, EndRow},
++  {"⇧", "⇧", 1.5, Mod, Shift, .scheme = 1},
++  {"z", "Z", 1.0, Code, KEY_Z, .flick = "%", .flick_chr = 0x0025},
++  {"x", "X", 1.0, Code, KEY_X, .flick = "-", .flick_chr = 0x002D},
++  {"c", "C", 1.0, Code, KEY_C, .flick = "+", .flick_chr = 0x002B, .alts = "ç", .shift_alts = "Ç"},
++  {"v", "V", 1.0, Code, KEY_V, .flick = "=", .flick_chr = 0x003D},
++  {"b", "B", 1.0, Code, KEY_B, .flick = "/", .flick_chr = 0x002F},
++  {"n", "N", 1.0, Code, KEY_N, .flick = ";", .flick_chr = 0x003B, .alts = "ñ", .shift_alts = "Ñ"},
++  {"m", "M", 1.0, Code, KEY_M, .flick = ":", .flick_chr = 0x003A},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"", "", 0.0, EndRow},
++  {"?123", "?123", 1.5, Layout, .layout = &layouts[IPadNum], .scheme = 1},
++  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .hint = "…", .long_layout = &layouts[Shortcuts]},
++  {"", "Tab", 4.0, Code, KEY_SPACE},
++  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"", "", 0.0, Last},
++};
++
++static struct key keys_ipad_num[] = {
++IPAD_STRIP
++  {"1", "1", 1.0, Copy, 0x0031, 0, 0x0031},
++  {"2", "2", 1.0, Copy, 0x0032, 0, 0x0032},
++  {"3", "3", 1.0, Copy, 0x0033, 0, 0x0033},
++  {"4", "4", 1.0, Copy, 0x0034, 0, 0x0034},
++  {"5", "5", 1.0, Copy, 0x0035, 0, 0x0035},
++  {"6", "6", 1.0, Copy, 0x0036, 0, 0x0036},
++  {"7", "7", 1.0, Copy, 0x0037, 0, 0x0037},
++  {"8", "8", 1.0, Copy, 0x0038, 0, 0x0038},
++  {"9", "9", 1.0, Copy, 0x0039, 0, 0x0039},
++  {"0", "0", 1.0, Copy, 0x0030, 0, 0x0030},
++  {"", "", 0.0, EndRow},
++  {"-", "-", 1.0, Copy, 0x002D, 0, 0x002D},
++  {"/", "/", 1.0, Copy, 0x002F, 0, 0x002F},
++  {":", ":", 1.0, Copy, 0x003A, 0, 0x003A},
++  {";", ";", 1.0, Copy, 0x003B, 0, 0x003B},
++  {"(", "(", 1.0, Copy, 0x0028, 0, 0x0028},
++  {")", ")", 1.0, Copy, 0x0029, 0, 0x0029},
++  {"€", "€", 1.0, Copy, 0x20AC, 0, 0x20AC},
++  {"&", "&", 1.0, Copy, 0x0026, 0, 0x0026},
++  {"@", "@", 1.0, Copy, 0x0040, 0, 0x0040},
++  {"\"", "\"", 1.0, Copy, 0x0022, 0, 0x0022},
++  {"", "", 0.0, EndRow},
++  {"#+=", "#+=", 1.5, Layout, .layout = &layouts[IPadSym], .scheme = 1},
++  {"¿", "¿", 1.0, Copy, 0x00BF, 0, 0x00BF},
++  {"?", "?", 1.0, Copy, 0x003F, 0, 0x003F},
++  {"¡", "¡", 1.0, Copy, 0x00A1, 0, 0x00A1},
++  {"!", "!", 1.0, Copy, 0x0021, 0, 0x0021},
++  {"'", "'", 1.0, Copy, 0x0027, 0, 0x0027},
++  {"%", "%", 1.0, Copy, 0x0025, 0, 0x0025},
++  {"_", "_", 1.0, Copy, 0x005F, 0, 0x005F},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"", "", 0.0, EndRow},
++  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1},
++  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .hint = "…", .long_layout = &layouts[Shortcuts]},
++  {"", "Tab", 4.0, Code, KEY_SPACE},
++  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"", "", 0.0, Last},
++};
++
++static struct key keys_ipad_sym[] = {
++IPAD_STRIP
++  {"[", "[", 1.0, Copy, 0x005B, 0, 0x005B},
++  {"]", "]", 1.0, Copy, 0x005D, 0, 0x005D},
++  {"{", "{", 1.0, Copy, 0x007B, 0, 0x007B},
++  {"}", "}", 1.0, Copy, 0x007D, 0, 0x007D},
++  {"#", "#", 1.0, Copy, 0x0023, 0, 0x0023},
++  {"%", "%", 1.0, Copy, 0x0025, 0, 0x0025},
++  {"^", "^", 1.0, Copy, 0x005E, 0, 0x005E},
++  {"*", "*", 1.0, Copy, 0x002A, 0, 0x002A},
++  {"+", "+", 1.0, Copy, 0x002B, 0, 0x002B},
++  {"=", "=", 1.0, Copy, 0x003D, 0, 0x003D},
++  {"", "", 0.0, EndRow},
++  {"_", "_", 1.0, Copy, 0x005F, 0, 0x005F},
++  {"\\", "\\", 1.0, Copy, 0x005C, 0, 0x005C},
++  {"|", "|", 1.0, Copy, 0x007C, 0, 0x007C},
++  {"~", "~", 1.0, Copy, 0x007E, 0, 0x007E},
++  {"<", "<", 1.0, Copy, 0x003C, 0, 0x003C},
++  {">", ">", 1.0, Copy, 0x003E, 0, 0x003E},
++  {"$", "$", 1.0, Copy, 0x0024, 0, 0x0024},
++  {"£", "£", 1.0, Copy, 0x00A3, 0, 0x00A3},
++  {"¥", "¥", 1.0, Copy, 0x00A5, 0, 0x00A5},
++  {"·", "·", 1.0, Copy, 0x00B7, 0, 0x00B7},
++  {"", "", 0.0, EndRow},
++  {"123", "123", 1.5, Layout, .layout = &layouts[IPadNum], .scheme = 1},
++  {"`", "`", 1.0, Copy, 0x0060, 0, 0x0060},
++  {"°", "°", 1.0, Copy, 0x00B0, 0, 0x00B0},
++  {"§", "§", 1.0, Copy, 0x00A7, 0, 0x00A7},
++  {"«", "«", 1.0, Copy, 0x00AB, 0, 0x00AB},
++  {"»", "»", 1.0, Copy, 0x00BB, 0, 0x00BB},
++  {"´", "´", 1.0, Copy, 0x00B4, 0, 0x00B4},
++  {"¨", "¨", 1.0, Copy, 0x00A8, 0, 0x00A8},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"", "", 0.0, EndRow},
++  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1},
++  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .hint = "…", .long_layout = &layouts[Shortcuts]},
++  {"", "Tab", 4.0, Code, KEY_SPACE},
++  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"", "", 0.0, Last},
++};
++
++/* Long press on ❖ (Super): Hyprland shortcuts, one tap then back to letters */
++static struct key keys_shortcuts[] = {
++  {"Terminal", "Terminal", 1.0, Code, KEY_Q, 0, Super, .scheme = 1},
++  {"Apps", "Apps", 1.0, Code, KEY_R, 0, Super, .scheme = 1},
++  {"Archivos", "Archivos", 1.0, Code, KEY_E, 0, Super, .scheme = 1},
++  {"Cerrar", "Cerrar", 1.0, Code, KEY_C, 0, Super, .scheme = 1},
++  {"", "", 0.0, EndRow},
++  {"Flotar", "Flotar", 1.0, Code, KEY_V, 0, Super, .scheme = 1},
++  {"Dividir", "Dividir", 1.0, Code, KEY_J, 0, Super, .scheme = 1},
++  {"Especial", "Especial", 1.0, Code, KEY_S, 0, Super, .scheme = 1},
++  {"Pseudo", "Pseudo", 1.0, Code, KEY_P, 0, Super, .scheme = 1},
++  {"", "", 0.0, EndRow},
++  {"Escr. 1", "Escr. 1", 1.0, Code, KEY_1, 0, Super, .scheme = 1},
++  {"Escr. 2", "Escr. 2", 1.0, Code, KEY_2, 0, Super, .scheme = 1},
++  {"Escr. 3", "Escr. 3", 1.0, Code, KEY_3, 0, Super, .scheme = 1},
++  {"Escr. 4", "Escr. 4", 1.0, Code, KEY_4, 0, Super, .scheme = 1},
++  {"Escr. 5", "Escr. 5", 1.0, Code, KEY_5, 0, Super, .scheme = 1},
++  {"", "", 0.0, EndRow},
++  {"Foco ←", "Foco ←", 1.0, Code, KEY_LEFT, 0, Super, .scheme = 1},
++  {"Foco ↓", "Foco ↓", 1.0, Code, KEY_DOWN, 0, Super, .scheme = 1},
++  {"Foco ↑", "Foco ↑", 1.0, Code, KEY_UP, 0, Super, .scheme = 1},
++  {"Foco →", "Foco →", 1.0, Code, KEY_RIGHT, 0, Super, .scheme = 1},
++  {"", "", 0.0, EndRow},
++  {"Abc", "Abc", 1.0, BackLayer},
++  {"", "", 0.0, Last},
++};
++
+ static struct key keys_full_wide[] = {
+   {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
+   {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
+diff --git a/main.c b/main.c
+index 221fecc..7213aa3 100644
+--- a/main.c
++++ b/main.c
+@@ -74,6 +74,14 @@ static uint32_t height, normal_height, landscape_height;
+ static int rounding = DEFAULT_ROUNDING;
+ static bool hidden = false;
+ static bool im_auto = false;
++// --auto: show when a text field asks for input, applied on "done" as the
++// protocol says (Hyprland sends bursts of activate/deactivate on focus
++// changes); hide after IM_HIDE_DELAY_MS, and only if it was auto-shown.
++#define IM_HIDE_DELAY_MS 300
++static bool im_pending = false; // activate/deactivate since the last done
++static bool im_shown = false;   // currently visible because of a text field
++static int64_t im_hide_at = 0;  // monotime() deadline of a pending hide
++static void write_state(void);
+ static uint32_t custom_width = 0;
+ static double width_ratio = 1.0;
+ static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
+@@ -269,6 +277,8 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+     kbd_unpress_key(&keyboard, time);
+ 
+     next_key = kbd_get_key(&keyboard, touch_x, touch_y);
++    keyboard.press_x = touch_x;
++    keyboard.press_y = touch_y;
+     if (next_key) {
+         kbd_press_key(&keyboard, next_key, time);
+     } else if (keyboard.compose) {
+@@ -299,6 +309,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
+ 
+     uint32_t touch_x, touch_y;
+ 
++    // flick / accent row: the finger may leave the key (even the keyboard)
++    if (kbd_touch_motion(&keyboard, time, wl_fixed_to_int(x), wl_fixed_to_int(y)))
++        return;
++
+     touch_x = wl_fixed_to_int(x);
+     touch_y = wl_fixed_to_int(y);
+ 
+@@ -529,13 +543,13 @@ static const struct wp_fractional_scale_v1_listener
+ void
+ im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
+ {
+-    show();
++    im_pending = true;
+ }
+ 
+ void
+ im_deactivate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
+ {
+-    hide();
++    im_pending = false;
+ }
+ 
+ void
+@@ -557,6 +571,15 @@ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2
+ void
+ im_done(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
+ {
++    if (im_pending) {
++        im_hide_at = 0;
++        if (hidden) {
++            show();
++            im_shown = true;
++        }
++    } else if (im_shown && !hidden && !im_hide_at) {
++        im_hide_at = monotime() + IM_HIDE_DELAY_MS;
++    }
+ }
+ 
+ void
+@@ -606,8 +629,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+     // Not what we expected, or redimension, refresh and restart
+     if (keyboard.w != w || keyboard.h != h) {
+         zwlr_layer_surface_v1_ack_configure(surface, serial);
++        bool auto_shown = im_shown; // a resize is not a hide
+         hide();
+         show();
++        im_shown = auto_shown;
+         return;
+     };
+ 
+@@ -793,6 +818,26 @@ hide()
+     draw_surf.attached = false;
+ 
+     hidden = true;
++    im_shown = false;
++    im_hide_at = 0;
++    write_state();
++}
++
++/* $XDG_RUNTIME_DIR/wvkbd-visible: "1" shown, "0" hidden, for the shell. */
++static void
++write_state(void)
++{
++    const char *dir = getenv("XDG_RUNTIME_DIR");
++    if (!dir)
++        return;
++    char path[512];
++    snprintf(path, sizeof path, "%s/wvkbd-visible", dir);
++    // in place (not rename): the shell watches this very file
++    FILE *f = fopen(path, "w");
++    if (!f)
++        return;
++    fputs(hidden ? "0\n" : "1\n", f);
++    fclose(f);
+ }
+ 
+ void
+@@ -837,12 +882,16 @@ show()
+     zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
+     zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
+     if (keyboard.exclusive) {
++        // the top row (⌃ and its keys) is part of the board: windows
++        // end above the whole keyboard
+         zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, height);
+     }
+     zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface, false);
+     zwlr_layer_surface_v1_add_listener(layer_surface, &layer_surface_listener,
+                                        NULL);
+     wl_surface_commit(draw_surf.surf);
++    hidden = false;
++    write_state();
+ }
+ 
+ void
+@@ -930,6 +979,7 @@ main(int argc, char **argv)
+     keyboard.corner_radius = 0;
+     keyboard.show_popup = true;
+     keyboard.show_highlight = true;
++    keyboard.on_hide = hide;
+ 
+     uint8_t alpha = 0;
+     bool alpha_defined = false;
+@@ -1275,6 +1325,8 @@ main(int argc, char **argv)
+ 
+     if (!hidden)
+         show();
++    else
++        write_state();
+ 
+     struct pollfd fds[2];
+     int WAYLAND_FD = 0;
+@@ -1304,7 +1356,28 @@ main(int argc, char **argv)
+ 
+     while (run_display) {
+         wl_display_flush(display);
+-        poll(fds, 2, -1);
++        int timeout = kbd_pending_timeout(&keyboard);
++        int anim = kbd_anim_timeout(&keyboard);
++        if (anim >= 0 && (timeout < 0 || anim < timeout))
++            timeout = anim;
++        if (im_hide_at) {
++            int64_t left = im_hide_at - monotime();
++            int t = left > 0 ? (int)left : 0;
++            if (timeout < 0 || t < timeout)
++                timeout = t;
++        }
++        int ready = poll(fds, 2, timeout);
++        if (im_hide_at && monotime() >= im_hide_at) {
++            im_hide_at = 0;
++            if (im_shown)
++                hide();
++        }
++        if (ready == 0 && timeout >= 0) {
++            kbd_anim_step(&keyboard);
++            if (kbd_pending_timeout(&keyboard) == 0)
++                kbd_long_press(&keyboard);
++            continue;
++        }
+ 
+         if (fds[WAYLAND_FD].revents & POLLIN)
+             wl_display_dispatch(display);
+@@ -1322,10 +1395,15 @@ main(int argc, char **argv)
+                 fprintf(stderr, "Signal read error: %d", errno);
+             else if (si.ssi_signo == SIGUSR1)
+                 hide();
+-            else if (si.ssi_signo == SIGUSR2)
++            else if (si.ssi_signo == SIGUSR2) {
+                 show();
+-            else if (si.ssi_signo == SIGRTMIN)
++                im_shown = false; // shown by hand: stays until hidden by hand
++                im_hide_at = 0;
++            } else if (si.ssi_signo == SIGRTMIN) {
+                 toggle_visibility();
++                im_shown = false;
++                im_hide_at = 0;
++            }
+             else if (si.ssi_signo == SIGPIPE)
+                 pipewarn();
+         }

@@ -1,0 +1,36 @@
+#!/bin/sh
+# nx769j-autosleep — put the phone back to sleep when it wakes up alone.
+#
+# hypridle suspends once, when the session becomes idle. If something
+# other than the user wakes the SoC (a charger/battery event from the
+# ADSP, the modem, the RTC), there is no new input, so hypridle never
+# fires again and the phone stays awake all night with the screen off
+# (seen 4-5 Dec: asleep 2 s, then awake 9 h at ~5 %/h).
+#
+# Every 10 s: if the screen is off, no cable is plugged in and nothing
+# holds a "block" sleep inhibitor (an SSH session using systemd-inhibit,
+# a call...), count; after GRACE seconds in that state, suspend again.
+# Turning the screen on (power key) resets the count. Started by
+# Hyprland (nx769j.lua), next to hypridle.
+GRACE=${GRACE:-30}
+USB=/sys/class/power_supply/qcom-battmgr-usb/online
+
+screen_on() { hyprctl -j monitors | grep -q '"dpmsStatus": *true'; }
+plugged() { [ "$(cat "$USB" 2>/dev/null)" = 1 ]; }
+inhibited() {
+	systemd-inhibit --list --what=sleep --mode=block --no-legend 2>/dev/null | grep -q .
+}
+
+off=0
+while sleep 10; do
+	if screen_on || plugged || inhibited; then
+		off=0
+		continue
+	fi
+	off=$((off + 10))
+	if [ "$off" -ge "$GRACE" ]; then
+		off=0
+		logger -t nx769j-autosleep "screen off ${GRACE}s after wakeup: suspending again"
+		systemctl suspend
+	fi
+done

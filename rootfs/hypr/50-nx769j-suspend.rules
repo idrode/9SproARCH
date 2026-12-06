@@ -1,0 +1,10 @@
+// /etc/polkit-1/rules.d/50-nx769j-suspend.rules
+// hypridle suspends the phone (systemctl suspend) after 90 s idle. logind
+// asks for a password when other sessions exist (root on ssh or the USB
+// serial console), which hypridle cannot answer: let wheel users suspend.
+polkit.addRule(function (action, subject) {
+	if (subject.isInGroup("wheel") &&
+	    (action.id == "org.freedesktop.login1.suspend" ||
+	     action.id == "org.freedesktop.login1.suspend-multiple-sessions"))
+		return polkit.Result.YES;
+});

@@ -58,8 +58,8 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 
 - `nx769j-gh` (`~/.local/bin`, repo `rootfs/bin/`): opens kitty in
   `~/src/9SproARCH`, runs `gh auth login` if there is no account, then an
-  interactive zsh. Desktop entry `nx769j-github` + own icon (a generic
-  branch glyph, not the GitHub logo) in `~/.local/share`, added last to the
+  interactive zsh. Desktop entry `nx769j-github` + icon (GitHub mark from
+  primer/octicons `mark-github-24`, MIT, on a dark tile) in `~/.local/share`, added last to the
   `apps` list in `Dock.qml`. `github-cli` comes from pacman (needs sudo).
 - No git identity on the phone clone: commits are made with
   `git -c user.name=idrode -c user.email=312248870+idrode@users.noreply.github.com`.

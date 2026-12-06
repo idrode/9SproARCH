@@ -19,6 +19,9 @@ Singleton {
     readonly property color islandEdge:"#2a2a2e"
     readonly property color tile:      "#202024"
     readonly property color tileOn:    "#0a84ff"   // iOS blue: quick settings on / filled
+    // Quick settings (QuickPanel.qml): on = white with dark text.
+    readonly property color btnOn:     "#ffffff"
+    readonly property color btnOnText: "#121212"
 
     readonly property string font:     "Roboto"
     readonly property string icons:    "Material Symbols Rounded"

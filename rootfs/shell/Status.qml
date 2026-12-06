@@ -85,6 +85,44 @@ Singleton {
         sink.audio.volume = Math.max(0, Math.min(1, v))
     }
 
+    // ── Microphone (PipeWire default source) ───────────────────────────
+    readonly property var source: Pipewire.defaultAudioSource
+    PwObjectTracker { objects: [root.source] }
+    readonly property bool micMuted: source && source.audio ? source.audio.muted : true
+    function setMicMuted(m) { if (source && source.audio) source.audio.muted = m }
+
+    // ── USB link to the laptop (gadget NCM, usb0) ──────────────────────
+    // Up when a cable to a host is in: SSH over it (nx769j-usb-gadget).
+    property bool usbLinked: false
+    FileView {
+        id: usbState
+        path: "/sys/class/net/usb0/operstate"
+        onLoaded: root.usbLinked = text().trim() === "up"
+        onLoadFailed: root.usbLinked = false
+    }
+    function refreshUsb() { usbState.reload() }
+    // copies "ssh user@address" for the laptop (address of usb0)
+    function copyUsbSsh() {
+        Quickshell.execDetached(["sh", "-c",
+            "a=$(ip -o addr show dev usb0 scope global | awk '{split($4,x,\"/\"); print x[1]; exit}');"
+            + " [ -z \"$a\" ] && a=$(ip -o -6 addr show dev usb0 scope link | awk '{split($4,x,\"/\"); print x[1] \"%usb0\"; exit}');"
+            + " [ -n \"$a\" ] && printf 'ssh %s@%s' \"$USER\" \"$a\" | wl-copy"])
+    }
+
+    // ── Tailscale (only if installed) ──────────────────────────────────
+    property bool tailscaleInstalled: false
+    property bool tailscaleUp: false
+    Process {
+        id: tsQuery
+        command: ["sh", "-c", "command -v tailscale >/dev/null || exit 2; tailscale status >/dev/null 2>&1"]
+        onExited: code => { root.tailscaleInstalled = code !== 2; root.tailscaleUp = code === 0 }
+    }
+    function refreshTailscale() { tsQuery.running = true }
+    function setTailscale(on) {
+        root.tailscaleUp = on
+        Quickshell.execDetached(["tailscale", on ? "up" : "down"])
+    }
+
     // ── Brightness (brightnessctl, through logind) ──────────────────────
     property real brightness: 0.5
     Process {

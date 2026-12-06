@@ -1,15 +1,23 @@
-// Quick settings: pull down on the right part of the status bar (right of
-// the island) and a card comes down, centred, with your finger, as far as you pull
-// (let go past a third: it opens; less: it goes back up), with the clock,
-// the toggles (Wi‑Fi,
-// Bluetooth, rotation, mobile network, keyboard), brightness, volume and
-// the power buttons. Push it up the same way (it follows the finger), tap
-// outside or swipe back to close.
+// Quick settings, in two stages, pulled down from the right part of the
+// status bar (right of the island).
+//
+//   stage 1 (progress 1): just below the bar (which stays), two rows of
+//     buttons:  USB · Wi‑Fi · Datos · Tailscale
+//               Linterna · Bluetooth · Traductor · Rotación
+//   stage 2 (progress 2): keep pulling and the card grows; the bar fades
+//     and its clock flies into a big clock with the date below; then the
+//     brightness and volume sliders (side to side), the eight buttons,
+//               Alarma · Grabar · Micro · QR
+//               Bloquear · Reiniciar · Apagar
+//
+// Follows the finger all the way; let go and it settles on the nearest
+// stage in the direction you were pulling. Elastic: it springs into
+// stage 1, and past stage 2 it stretches (rubber band) and springs back.
+// Push it up the same way, tap outside or swipe back to close.
 //
 // Behind it the screen blurs as it comes down: a still capture of the
 // screen (taken when the pull starts, before anything of the panel is
-// drawn) blurred by the progress. The bar's clock flies into the card's big
-// clock, growing, and cross-fades into it.
+// drawn) blurred by the progress.
 //
 // One full-screen transparent layer: closed, its input mask is only the
 // pull zone on the bar, so everything else goes to the windows below.
@@ -22,24 +30,39 @@ import QtQuick.Layouts
 PanelWindow {
     id: panel
 
-    // 0 = hidden above the screen, 1 = open; follows the finger while
-    // dragging. Past 1 (pulled on further, or the bounce): the card stays
-    // and its buttons stretch (stretchPx), then spring back.
+    // 0 hidden, 1 first stage, 2 full; past 2 the card stretches.
     property real progress: 0
-    readonly property real stretchPx: Math.max(0, progress - 1) * 200
+    readonly property real stretchPx: Math.max(0, progress - 2) * 200
     property bool dragging: false
-    property real _dragFrom: 0
     readonly property bool expanded: progress > 0
-    onShownChanged: Status.quickPanel = shown   // the bar and island fade out
-    readonly property real travel: sheet.height + 28
-    property real _travel: 1    // fixed for the whole drag: the card grows as it stretches
-    // opening (and letting go of a stretched card) bounces; closing does not
-    // a spring: comes (or goes back) to 1, passing it a little and settling
-    SpringAnimation { id: openAnim; target: panel; property: "progress"; to: 1
+
+    // ── Stages, as drawn (gated by the screen capture, see shown) ───────
+    property int _target: 0
+    // springing into stage 1 from above the screen: the overshoot only
+    // pushes the card a little further down, it does not start stage 2
+    readonly property bool bouncing1: springAnim.running && _target === 1
+    readonly property real p1: Math.min(1, shown)                                   // stage 1 0..1
+    readonly property real e: bouncing1 ? 0 : Math.max(0, Math.min(1, shown - 1))   // stage 2 0..1
+    readonly property real bounceDy: bouncing1 ? (shown - 1) * 70 : 0
+    onEChanged: Status.quickPanel = e      // the bar and island fade out in stage 2 only
+
+    SpringAnimation { id: springAnim; target: panel; property: "progress"
                       spring: 3.2; damping: 0.32; mass: 1; epsilon: 0.002 }
-    NumberAnimation { id: closeAnim; target: panel; property: "progress"; to: 0
+    NumberAnimation { id: easeAnim; target: panel; property: "progress"
                       duration: Theme.animNormal; easing.type: Easing.OutCubic }
-    function refresh() { Status.refreshWifi(); Status.refreshBrightness(); Status.refreshRotation() }
+    function goTo(t) {
+        springAnim.stop(); easeAnim.stop()
+        _target = t
+        if (t === 0) confirmKey = ""
+        // opening (into stage 1 from above, or into stage 2) bounces
+        if (t === 2 || (t === 1 && progress < 1)) { springAnim.to = t; springAnim.restart() }
+        else { easeAnim.to = t; easeAnim.restart() }
+    }
+
+    function refresh() {
+        Status.refreshWifi(); Status.refreshBrightness(); Status.refreshRotation()
+        Status.refreshUsb(); Status.refreshTailscale()
+    }
     function opening() {
         if (progress !== 0) return
         refresh()
@@ -51,30 +74,51 @@ PanelWindow {
     // no capture after 200 ms (screencopy failed?): show it anyway, unblurred
     property bool snapGaveUp: false
     Timer { id: snapWait; interval: 200; onTriggered: panel.snapGaveUp = true }
-    function open()  { opening(); closeAnim.stop(); openAnim.restart() }
-    function close() { openAnim.stop(); closeAnim.restart(); confirmOff = false }
+    function open()   { opening(); goTo(1) }
+    function openFull() { opening(); goTo(2) }
+    function close()  { goTo(0) }
     function toggle() { expanded ? close() : open() }
-    function dragStart() {
-        openAnim.stop(); closeAnim.stop(); opening()
-        _dragFrom = Math.min(progress, 1); _travel = travel - stretchPx; dragging = true
-    }
+
     // nothing of the panel is drawn until the capture of the screen is in
     // (a frame or two), so the capture never contains the panel itself
     readonly property bool snapReady: snapLoader.item ? snapLoader.item.hasContent : false
     readonly property real shown: snapReady || snapGaveUp ? progress : 0
     onProgressChanged: if (progress === 0 && !dragging) snapLoader.active = false
-    // past the end the finger meets more and more resistance (rubber band)
-    function dragMove(dy) {
-        const raw = _dragFrom + dy / _travel
-        if (raw <= 1) { progress = Math.max(0, raw); return }
-        const over = raw - 1
-        progress = 1 + 0.22 * (1 - 1 / (1 + 3 * over))
+
+    // ── Dragging: finger px <-> progress ────────────────────────────────
+    // stage 1 takes _d1 px (the row of buttons coming from above), stage 2
+    // _d2 px (what grows above and below them); both fixed for the drag.
+    property real _d1: 1
+    property real _d2: 1
+    property real _fromPx: 0
+    function toPx(p) { return p <= 1 ? p * _d1 : _d1 + (Math.min(p, 2) - 1) * _d2 }
+    function fromPx(px) {
+        if (px <= 0) return 0
+        if (px <= _d1) return px / _d1
+        if (px <= _d1 + _d2) return 1 + (px - _d1) / _d2
+        const over = (px - _d1 - _d2) / _d2          // rubber band past the end
+        return 2 + 0.22 * (1 - 1 / (1 + 3 * over))
     }
-    // let go: open past a third when pulling down, close past a third when pushing up
+    function dragStart() {
+        springAnim.stop(); easeAnim.stop(); opening()
+        _d1 = grid8.implicitHeight + Theme.barHeight + 24
+        _d2 = Math.max(120, topCol.implicitHeight + bottomCol.implicitHeight)
+        _fromPx = toPx(progress)
+        dragging = true
+    }
+    property real _lastDy: 0
+    function dragMove(dy) { _lastDy = dy; progress = fromPx(_fromPx + dy) }
+    // let go: past a quarter of a stage in the direction pulled, go on to
+    // the next one; less, back to where it was
     function dragEnd() {
         if (!dragging) return       // once per drag (let go and cancel both end it)
         dragging = false
-        if (_dragFrom < 0.5 ? progress > 0.33 : progress > 0.67) open(); else close()   // open() springs back from a stretch
+        const f = progress
+        let t
+        if (f >= 2) t = 2
+        else if (_lastDy > 0) t = f - Math.floor(f) > 0.25 ? Math.ceil(f) : Math.floor(f)
+        else t = Math.ceil(f) - f > 0.25 ? Math.floor(f) : Math.ceil(f)
+        goTo(Math.max(0, Math.min(2, t)))
     }
 
     anchors { top: true; bottom: true; left: true; right: true }
@@ -91,14 +135,7 @@ PanelWindow {
         anchors { top: parent.top; right: parent.right }
         width: parent.width * 0.38
         height: Theme.barHeight + 6
-        DragHandler {
-            target: null
-            xAxis.enabled: false
-            dragThreshold: 4
-            onActiveChanged: active ? panel.dragStart() : panel.dragEnd()
-            onCanceled: if (panel.dragging) panel.dragEnd()
-            onActiveTranslationChanged: if (active) panel.dragMove(activeTranslation.y)
-        }
+        QuickDrag { panel: panel }
     }
 
     // The screen behind, still, blurred more as the panel comes down.
@@ -112,21 +149,34 @@ PanelWindow {
             visible: false          // only through the blur below
         }
     }
-    MultiEffect {
-        anchors.fill: parent
-        source: snapLoader.item
-        visible: panel.snapReady && panel.shown > 0
-        autoPaddingEnabled: false
-        blurEnabled: true
-        blurMax: 48
-        blur: Math.min(1, panel.shown)
+    // In stage 1 the bar stays sharp: blur and dim start below it, and
+    // cover it too as stage 2 fades the bar out.
+    Item {
+        id: behind
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: parent.height - Theme.barHeight * (1 - panel.e)
+        clip: true
+        MultiEffect {
+            x: 0; y: behind.height - panel.height     // the screen, in place
+            width: panel.width; height: panel.height
+            source: snapLoader.item
+            visible: panel.snapReady && panel.shown > 0
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blurMax: 48
+            blur: Math.min(1, 0.55 * panel.p1 + 0.45 * panel.e)
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            opacity: 0.25 * panel.p1 + 0.2 * panel.e
+        }
     }
 
     Rectangle {
         id: scrim
         anchors.fill: parent
-        color: "#000000"
-        opacity: 0.35 * panel.shown
+        color: "transparent"    // input only: the dimming is drawn above
         TapHandler {
             enabled: panel.expanded
             onTapped: eventPoint => {
@@ -134,212 +184,237 @@ PanelWindow {
                 if (!sheet.contains(p)) panel.close()
             }
         }
+        QuickDrag { panel: panel; enabled: panel.expanded }   // pull on anywhere, not only on the card
     }
 
-    readonly property int cardWidth: Math.min(width - 16, 420)   // not wall to wall
+    readonly property int cardWidth: Math.min(width - 16, 560)
+    readonly property real tileStretch: panel.stretchPx / 4
 
-    // The card: slides down from above the screen.
-    Rectangle {
+    // The card: slides down from above the screen to just below the bar
+    // (stage 1), then grows and moves up over the faded bar (stage 2).
+    Item {
         id: sheet
-        // centred at the top (it is still pulled from the bar's right part)
         anchors.horizontalCenter: parent.horizontalCenter
         width: panel.cardWidth
-        height: card.implicitHeight + 32
-        y: 8 - (1 - Math.min(1, panel.shown)) * panel.travel   // open: 8 px from the top, whatever its height
-        radius: 32
-        color: "transparent"    // only the pills, over the dimmed screen
+        height: card.implicitHeight + 16
+        readonly property real yOpen: Theme.barHeight + 2 + (14 - Theme.barHeight - 2) * panel.e
+        y: yOpen - (1 - panel.p1) * (height + yOpen + 8) + panel.bounceDy
         visible: panel.shown > 0
         // fades in over the first 40 % of the way down (and out over the
         // last 40 % going up), so it does not just slide in out of nowhere
-        opacity: Math.min(1, panel.shown / 0.4)
-        scale: 0.94 + 0.06 * Math.min(1, panel.shown / 0.4)
+        opacity: Math.min(1, panel.p1 / 0.4)
+        scale: 0.94 + 0.06 * Math.min(1, panel.p1 / 0.4)
         transformOrigin: Item.Top
 
-        // open: drag it up (or back down) with the finger
-        DragHandler {
-            target: null
-            xAxis.enabled: false
-            onActiveChanged: active ? panel.dragStart() : panel.dragEnd()
-            onCanceled: if (panel.dragging) panel.dragEnd()
-            onActiveTranslationChanged: if (active) panel.dragMove(activeTranslation.y)
-        }
+        QuickDrag { panel: panel }
 
         ColumnLayout {
             id: card
-            x: 16; y: 16
-            width: panel.cardWidth - 32
-            spacing: 14
+            x: 4; y: 8
+            width: panel.cardWidth - 8
+            spacing: 0
 
-            // Clock, date and battery.
-            RowLayout {
+            // ── Stage 2, above the buttons: clock, date, sliders ────────
+            Item {
+                id: sectTop
                 Layout.fillWidth: true
+                Layout.preferredHeight: topCol.implicitHeight * panel.e
+                clip: true
+                opacity: panel.e
                 ColumnLayout {
-                    id: clockCol
-                    spacing: -2
-                    Label {
-                        // its place only: the flying clock (below) is drawn here
-                        id: bigClock
-                        text: Qt.formatDateTime(Status.now, "HH:mm")
-                        font.pixelSize: 44
-                        font.weight: Font.Light
-                        opacity: 0
-                    }
-                    Label {
-                        text: {
-                            const s = Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd, d 'de' MMMM")
-                            return s.charAt(0).toUpperCase() + s.slice(1)
+                    id: topCol
+                    width: parent.width
+                    y: parent.height - implicitHeight     // revealed from its bottom up
+                    spacing: 10
+
+                    ColumnLayout {
+                        id: clockCol
+                        Layout.leftMargin: 6
+                        spacing: -2
+                        Text {
+                            // its place only: the flying clock (below) is drawn here
+                            id: bigClock
+                            text: Qt.formatDateTime(Status.now, "HH:mm")
+                            font.family: Theme.barFont
+                            font.pixelSize: 52
+                            font.weight: Font.Light
+                            color: Theme.fg
+                            opacity: 0
                         }
-                        font.pixelSize: 13
-                        color: Theme.fgDim
+                        Text {
+                            text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
+                            font.family: Theme.barFont
+                            font.pixelSize: 15
+                            color: Theme.fgDim
+                        }
                     }
-                }
-                Item { Layout.fillWidth: true }
-                ColumnLayout {
-                    spacing: 4
-                    BatteryGlyph { scale_: 1.6; Layout.alignment: Qt.AlignRight }
-                    Label {
-                        Layout.alignment: Qt.AlignRight
-                        text: Status.batteryPct + "%" + (Status.charging ? " · cargando" : "")
-                        font.pixelSize: 12
-                        color: Theme.fgDim
-                    }
-                }
-            }
-
-            // Quick settings, two columns:
-            //   Wi‑Fi     Bluetooth
-            //   VPN       mobile network
-            //   rotation  QR code
-            // (VPN and QR: reserved, not there yet)
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                columnSpacing: 8
-                rowSpacing: 8
-                uniformCellWidths: true
-
-                Tile {
-                    Layout.fillWidth: true
-                    stretch: panel.stretchPx / 3
-                    icon: Status.wifiIcon()
-                    title: "Wi‑Fi"
-                    subtitle: !Status.wifiPowered ? "Apagada"
-                            : Status.wifi ? Status.wifi.ssid.replace(/\\x20/g, " ").trim()
-                            : "Sin conexión"
-                    active: Status.wifiPowered
-                    onToggled: Status.setWifi(!Status.wifiPowered)
-                }
-                Tile {
-                    Layout.fillWidth: true
-                    stretch: panel.stretchPx / 3
-                    icon: Status.btDevice ? "bluetooth_connected" : (Status.btOn ? "bluetooth" : "bluetooth_disabled")
-                    title: "Bluetooth"
-                    subtitle: Status.btDevice ? Status.btDevice.name : (Status.btOn ? "Activado" : "Desactivado")
-                    active: Status.btOn
-                    onToggled: Status.setBluetooth(!Status.btOn)
-                }
-                Tile {
-                    Layout.fillWidth: true
-                    stretch: panel.stretchPx / 3
-                    icon: "vpn_lock"
-                    title: "VPN"
-                    subtitle: "Próximamente"
-                    toggleable: false
-                }
-                Tile {
-                    Layout.fillWidth: true
-                    stretch: panel.stretchPx / 3
-                    icon: Status.cellIcon()
-                    title: Status.cell ? (Status.cell.operator || "Móvil") : "Móvil"
-                    subtitle: !Status.cell ? "Sin módem"
-                            : [Status.cell.tech, Status.cell.roaming ? "itinerancia" : "",
-                               Status.cell.state === "connected" ? "datos" : ""]
-                              .filter(s => s).join(" · ")
-                    active: Status.cell && Status.cell.state === "connected"
-                    toggleable: false
-                }
-                Tile {
-                    Layout.fillWidth: true
-                    stretch: panel.stretchPx / 3
-                    icon: Status.rotationLocked ? "screen_lock_portrait" : "screen_rotation"
-                    title: "Rotación"
-                    subtitle: Status.rotationLocked ? "Bloqueada" : "Automática"
-                    active: !Status.rotationLocked
-                    onToggled: Status.setRotationLocked(!Status.rotationLocked)
-                }
-                Tile {
-                    Layout.fillWidth: true
-                    stretch: panel.stretchPx / 3
-                    icon: "qr_code_scanner"
-                    title: "Código QR"
-                    subtitle: "Próximamente"
-                    toggleable: false
-                }
-            }
-
-            // Below: brightness and volume (tall sliders) on the left, the
-            // power buttons stacked on the right. Restart and power off ask
-            // for a second tap, so a stray touch cannot do them.
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                uniformCellSizes: true
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 8
-                    VSlider {
+                    PillSlider {
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        Layout.topMargin: 4
+                        stretch: panel.tileStretch / 2
                         icon: "light_mode"
                         value: Status.brightness
                         onMoved: v => Status.setBrightness(v)
                     }
-                    VSlider {
+                    PillSlider {
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        stretch: panel.tileStretch / 2
                         icon: Status.muted || Status.volume === 0 ? "volume_off" : "volume_up"
                         value: Status.volume
                         onMoved: v => Status.setVolume(v)
                     }
+                    Item { implicitHeight: 2 }   // + spacing: gap above the buttons
                 }
+            }
 
-                ColumnLayout {
+            // ── Stage 1: the eight buttons ──────────────────────────────
+            GridLayout {
+                id: grid8
+                Layout.fillWidth: true
+                columns: 4
+                columnSpacing: 10
+                rowSpacing: 10
+                uniformCellWidths: true
+
+                QuickTile {
                     Layout.fillWidth: true
-                    spacing: 8
-                    Repeater {
-                        model: [
-                            { key: "lock",   icon: "lock",               label: "Bloquear" },
-                            { key: "reboot", icon: "restart_alt",        label: "Reiniciar" },
-                            { key: "off",    icon: "power_settings_new", label: "Apagar" },
-                        ]
-                        delegate: Rectangle {
-                            required property var modelData
-                            readonly property bool armed: panel.confirmKey === modelData.key
+                    stretch: panel.tileStretch
+                    icon: "usb"
+                    label: "USB"
+                    active: Status.usbLinked
+                    onTapped: if (Status.usbLinked) Status.copyUsbSsh()   // "ssh user@addr" for the laptop
+                }
+                QuickTile {
+                    Layout.fillWidth: true
+                    stretch: panel.tileStretch
+                    icon: Status.wifiIcon()
+                    label: Status.wifiPowered && Status.wifi
+                           ? Status.wifi.ssid.replace(/\\x20/g, " ").trim() : "Wi‑Fi"
+                    active: Status.wifiPowered
+                    onTapped: Status.setWifi(!Status.wifiPowered)
+                }
+                QuickTile {
+                    Layout.fillWidth: true
+                    stretch: panel.tileStretch
+                    icon: Status.cellIcon()
+                    label: Status.cell && Status.cell.tech ? "Datos " + Status.cell.tech : "Datos"
+                    active: Status.cell !== null && Status.cell.state === "connected"
+                    // on/off needs a switch in nx769j-mobile-data (root): shows state only
+                }
+                QuickTile {
+                    Layout.fillWidth: true
+                    stretch: panel.tileStretch
+                    dots: true
+                    label: "Tailscale"
+                    available: Status.tailscaleInstalled
+                    active: Status.tailscaleUp
+                    onTapped: Status.setTailscale(!Status.tailscaleUp)
+                }
+                QuickTile {
+                    Layout.fillWidth: true
+                    stretch: panel.tileStretch
+                    icon: "flashlight_on"
+                    label: "Linterna"
+                    available: false        // no torch LED exposed by the kernel yet
+                }
+                QuickTile {
+                    Layout.fillWidth: true
+                    stretch: panel.tileStretch
+                    icon: Status.btDevice ? "bluetooth_connected" : (Status.btOn ? "bluetooth" : "bluetooth_disabled")
+                    label: Status.btDevice ? Status.btDevice.name : "Bluetooth"
+                    active: Status.btOn
+                    onTapped: Status.setBluetooth(!Status.btOn)
+                }
+                QuickTile {
+                    Layout.fillWidth: true
+                    stretch: panel.tileStretch
+                    icon: "translate"
+                    label: "Traductor"
+                    available: false        // no translator app yet
+                }
+                QuickTile {
+                    Layout.fillWidth: true
+                    stretch: panel.tileStretch
+                    icon: Status.rotationLocked ? "screen_lock_portrait" : "screen_rotation"
+                    label: "Rotación"
+                    active: !Status.rotationLocked
+                    onTapped: Status.setRotationLocked(!Status.rotationLocked)
+                }
+            }
+
+            // ── Stage 2, below the buttons: more, and the power buttons ─
+            Item {
+                id: sectBottom
+                Layout.fillWidth: true
+                Layout.preferredHeight: bottomCol.implicitHeight * panel.e
+                clip: true
+                opacity: panel.e
+                ColumnLayout {
+                    id: bottomCol
+                    width: parent.width
+                    spacing: 10
+                    Item { implicitHeight: 0 }   // + spacing: gap below the buttons
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 4
+                        columnSpacing: 10
+                        rowSpacing: 10
+                        uniformCellWidths: true
+                        QuickTile {
                             Layout.fillWidth: true
-                            implicitHeight: 48 + panel.stretchPx / 3
-                            radius: 24
-                            color: armed ? Theme.accent : Theme.tile
-                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                            scale: ptap.pressed ? 0.94 : 1
-                            Behavior on scale { NumberAnimation { duration: Theme.animFast } }
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 6
-                                Icon { text: modelData.icon; font.pixelSize: 18; anchors.verticalCenter: parent.verticalCenter }
-                                Label {
-                                    text: armed ? "¿Seguro?" : modelData.label
-                                    font.pixelSize: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                            }
-                            TapHandler {
-                                id: ptap
+                            stretch: panel.tileStretch
+                            icon: "alarm"; label: "Alarma"
+                            available: false
+                        }
+                        QuickTile {
+                            Layout.fillWidth: true
+                            stretch: panel.tileStretch
+                            icon: "screen_record"; label: "Grabar"
+                            available: false    // no screen recorder installed yet
+                        }
+                        QuickTile {
+                            Layout.fillWidth: true
+                            stretch: panel.tileStretch
+                            icon: Status.micMuted ? "mic_off" : "mic"
+                            label: "Micro"
+                            available: Status.source !== null
+                            active: !Status.micMuted
+                            onTapped: Status.setMicMuted(!Status.micMuted)
+                        }
+                        QuickTile {
+                            Layout.fillWidth: true
+                            stretch: panel.tileStretch
+                            icon: "qr_code_scanner"; label: "QR"
+                            available: false
+                        }
+                    }
+
+                    // Restart and power off ask for a second tap, so a
+                    // stray touch cannot do them.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        uniformCellSizes: true
+                        Repeater {
+                            model: [
+                                { key: "lock",   icon: "lock",               label: "Bloquear" },
+                                { key: "reboot", icon: "restart_alt",        label: "Reiniciar" },
+                                { key: "off",    icon: "power_settings_new", label: "Apagar" },
+                            ]
+                            delegate: QuickTile {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 62 + panel.tileStretch
+                                alwaysWhite: true
+                                danger: panel.confirmKey === modelData.key
+                                icon: modelData.icon
+                                label: danger ? "¿Seguro?" : modelData.label
                                 onTapped: panel.power(modelData.key)
                             }
                         }
                     }
+                    Item { implicitHeight: 0 }
                 }
             }
         }
@@ -350,53 +425,58 @@ PanelWindow {
     // card's fading in, so it grows and melts into the big clock.
     readonly property real fromX: Theme.barPad
     readonly property real fromY: (Theme.barHeight + Theme.barTop - smallClock.implicitHeight) / 2
-    // the big clock's place in the card (the card's own scale is 1 when open)
-    readonly property real toX: sheet.x + card.x + clockCol.x + bigClock.x
-    readonly property real toY: sheet.y + card.y + clockCol.y + bigClock.y
-    readonly property real _c: Math.min(1, panel.shown)
-    readonly property real clockT: _c * _c * (3 - 2 * _c)   // smoothstep
-    readonly property real bigRatio: 44 / Theme.barFontSize
+    readonly property real toX: sheet.x + card.x + sectTop.x + topCol.x + clockCol.x + bigClock.x
+    readonly property real toY: sheet.y + card.y + sectTop.y + topCol.y + clockCol.y + bigClock.y
+    readonly property real clockT: e * e * (3 - 2 * e)   // smoothstep
+    readonly property real bigRatio: 52 / Theme.barFontSize
     Item {
-        visible: panel.shown > 0
+        visible: panel.e > 0
         x: panel.fromX + (panel.toX - panel.fromX) * panel.clockT
         y: panel.fromY + (panel.toY - panel.fromY) * panel.clockT
-        Label {
+        Text {
             id: smallClock
             text: Qt.formatDateTime(Status.now, "HH:mm")
             font.family: Theme.barFont      // as in the bar
             font.pixelSize: Theme.barFontSize
+            font.weight: Font.DemiBold
+            color: Theme.fg
             transformOrigin: Item.TopLeft
             scale: 1 + (panel.bigRatio - 1) * panel.clockT
             opacity: 1 - panel.clockT
         }
-        Label {
+        Text {
             text: Qt.formatDateTime(Status.now, "HH:mm")
-            font.pixelSize: 44
+            font.family: Theme.barFont
+            font.pixelSize: 52
             font.weight: Font.Light
+            color: Theme.fg
             transformOrigin: Item.TopLeft
             scale: 1 / panel.bigRatio + (1 - 1 / panel.bigRatio) * panel.clockT
             opacity: panel.clockT
         }
     }
 
-
     // a pull that ended without its "let go" (the touch grab lost): never
-    // stay half open, invisible, covering the screen and the gestures
+    // stay between stages, invisible or covering the screen and gestures
     Timer {
         interval: 700; repeat: true
-        running: !panel.dragging && panel.progress > 0 && panel.progress < 0.98
-                 && !openAnim.running && !closeAnim.running
-        onTriggered: panel.close()
+        running: !panel.dragging && !springAnim.running && !easeAnim.running
+                 && panel.progress > 0 && Math.abs(panel.progress - Math.round(panel.progress)) > 0.02
+        onTriggered: panel.goTo(Math.max(0, Math.min(2, Math.round(panel.progress))))
+    }
+    // the USB cable can come and go while it is open
+    Timer {
+        interval: 2000; repeat: true
+        running: panel.expanded
+        onTriggered: Status.refreshUsb()
     }
 
     // ── Power buttons ───────────────────────────────────────────────────
     property string confirmKey: ""
-    property bool confirmOff: false
-    onConfirmOffChanged: if (!confirmOff) confirmKey = ""
     Timer { id: disarm; interval: 3000; onTriggered: panel.confirmKey = "" }
     function power(key) {
         if (key === "lock") { close(); Status.lock(); return }
-        if (confirmKey !== key) { confirmKey = key; confirmOff = true; disarm.restart(); return }
+        if (confirmKey !== key) { confirmKey = key; disarm.restart(); return }
         close()
         if (key === "reboot") Status.reboot()
         else Status.poweroff()

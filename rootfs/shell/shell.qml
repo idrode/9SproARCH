@@ -38,6 +38,7 @@ ShellRoot {
                 target: "panel"
                 function toggle() { panel.toggle() }
                 function open()   { panel.open() }
+                function full()   { panel.openFull() }
                 function close()  { panel.close() }
             }
 

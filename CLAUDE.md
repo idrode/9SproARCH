@@ -54,6 +54,37 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: quick settings in two stages
+
+- `QuickPanel.qml` rewritten. `progress` now goes 0 (hidden) -> 1 (stage
+  1) -> 2 (full), past 2 rubber band (`stretchPx`). Stage 1: the card
+  stops just below the status bar, which stays sharp (blur and dim start
+  under it), with 8 buttons in a 4x2 grid: USB, Wi‑Fi, Datos, Tailscale /
+  Linterna, Bluetooth, Traductor, Rotación. Pulling on grows stage 2 (`e`
+  0..1): the bar fades (`Status.quickPanel = e`), its clock flies into a
+  big Caskaydia clock with the date below, then brightness and volume
+  (`PillSlider`, side to side), the 8 buttons, Alarma, Grabar, Micro, QR,
+  and Bloquear / Reiniciar / Apagar (second tap to confirm). Finger px <->
+  progress via `toPx`/`fromPx` (`_d1` stage 1 height, `_d2` sections'
+  height, fixed per drag); let go: next stage past a quarter in the pulled
+  direction. Spring (`SpringAnimation`) into stage 1 from above (overshoot
+  only moves the card down, `bouncing1`) and into stage 2; eased otherwise.
+  Drag works on the bar zone, on the card and on the dimmed screen
+  (`QuickDrag.qml`, separate file: inline `component`s in these
+  PanelWindows fail with "is not a type"). IPC: `qs ipc call panel full`.
+- `QuickTile.qml` (new): square button, icon + label inside; on = white
+  (`Theme.btnOn`) with `#121212` text (`Theme.btnOnText`), off = dark,
+  `available: false` = dimmed placeholder. Power buttons always white,
+  red when armed. `PillSlider.qml`: white fill, dark icon.
+- `Status.qml`: mic mute (PipeWire default source), `usbLinked` (usb0
+  operstate; tapping USB copies `ssh user@<usb0 address>` with wl-copy),
+  Tailscale (`tailscale status` / `up` / `down`, dimmed while not installed).
+- No backend yet (dimmed): Tailscale (not installed), Linterna (no torch
+  LED in /sys/class/leds), Traductor, Alarma, Grabar (no wf-recorder), QR.
+  Datos only shows state: switching it needs a flag in the root
+  `nx769j-mobile-data` loop.
+- `Tile.qml` and `VSlider.qml` are no longer used.
+
 ### 2026-12-07: status bar stays in fullscreen, Caskaydia font
 
 - `StatusBar.qml`: no longer hidden when an app is fullscreen (three

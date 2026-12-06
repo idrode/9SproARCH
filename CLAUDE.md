@@ -1,0 +1,92 @@
+# CLAUDE.md
+
+Notes for Claude Code. This repo is worked on from two places:
+
+- **the phone itself** (RedMagic 9S Pro, NX769J, Arch Linux ARM, Hyprland +
+  Quickshell), where Claude Code runs inside kitty and changes the live
+  system;
+- **the laptop**, which has a clone of this repo.
+
+The repo is the shared memory between both. Every change made on the phone
+is copied here and logged below, so read the **Change log** before working
+and add to it after.
+
+The user writes in Spanish: answer in Spanish. Docs in the repo are
+bilingual (EN / ES), commit messages in English.
+
+## Where things live on the phone
+
+Live files on the phone and their copy in the repo. After changing a live
+file, copy it here (the repo is the source of truth for the laptop).
+
+| Live on the phone | In the repo |
+|---|---|
+| `~/.config/quickshell/*.qml` (phone shell, reloads itself on save; log: `qs log`) | `rootfs/shell/` |
+| `~/.config/hypr/nx769j.lua` (required from `hyprland.lua`) | `rootfs/hypr/nx769j.lua` |
+| `~/.config/kitty/kitty.conf` | `rootfs/kitty/kitty.conf` |
+| `~/src/hyprland-scroll-overview` (Hyprland plugin, aarch64 fork of ScrollOverview; our changes are uncommitted there, `PhoneTouch.cpp` = touch gestures) | `rootfs/hypr/scrolloverview-phone.patch`, regenerated with `git -C ~/src/hyprland-scroll-overview diff HEAD -- . ':!*.bak*' > rootfs/hypr/scrolloverview-phone.patch` |
+| `~/src/nx769j-vpointer` (virtual mouse, `make`) | `rootfs/vpointer/` |
+| `/usr/local/bin/nx769j-*` | `rootfs/bin/`, `rootfs/greeter/`, ... (see `rootfs/README.md`) |
+| `~/src/wvkbd` (on-screen keyboard) | `rootfs/wvkbd/` |
+
+Every new file gets a row in `rootfs/README.md` (destination and purpose,
+EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
+if it changes the status table, to `README.md` and `README.es.md`.
+
+### Working on the phone
+
+- No passwordless sudo: anything for `/usr/local` or `/etc` must be run by
+  the user (suggest `! sudo ...`).
+- Plugin: `make` in `~/src/hyprland-scroll-overview` (~50 s), then
+  `hyprctl plugin unload <path>/scrolloverview.so && hyprctl plugin load <path>/scrolloverview.so && hyprctl reload`
+  (reload re-applies the plugin options). A crash in the plugin takes down
+  Hyprland and the kitty running Claude Code: back up first
+  (`PhoneTouch.cpp.bak-<date>`), write the docs before risky reloads.
+- Hyprland headers: `/usr/include/hyprland/src`. No Hyprland sources on the
+  phone; for the implementation fetch the file at the running commit
+  (`hyprctl version -j` → `commit`) from GitHub.
+- Before editing a config, keep a `.bak-<date>` next to it.
+- Claude Code in kitty keeps redrawing while working: kitty clears a
+  selection when the text under it changes, so test touch selection with
+  `hyprctl kseltest` or ask the user to test when idle.
+
+## Change log
+
+Newest first. What changed, where, and why: what the laptop needs to know.
+
+### 2026-12-06: Termux-style text selection
+
+Goal: copy / paste on the touchscreen as comfortable as in Termux, in kitty
+and the other apps.
+
+- **kitty** (plugin `PhoneTouch.cpp`): a one-finger long press (450 ms, still)
+  on kitty sends kitty a double click held down with *super*, so the word
+  under the finger is selected and moving on extends it word by word. On
+  lift the plugin posts socket2 `phonetouch>>ksel,ax,ay,bx,by` (ends of the
+  selection). A touch near a handle sends a *super + right button* drag
+  (`mouse_selection extend`). `kitty.conf` maps `super+left press /
+  doublepress / click` and `super+right press` in `grabbed,ungrabbed`, so
+  it works inside apps that grab the mouse (nvim, Claude Code).
+- **Other socket2 events** from the plugin, for every app: `phonetouch>>down,x,y`
+  (touch outside the shell layers), `phonetouch>>hold,x,y` (one-finger long
+  press), `hgrab` (handle grabbed), `kclear` (kitty selection dropped).
+  hyprctl commands: `touchpos`, `kselclear` (drops the kitty selection via
+  `kitty @ action clear_selection` and the handles), `kseltest X Y [X2 Y2]`
+  (tests the kitty selection without a finger, prints focus info).
+- **Virtual mouse** `nx769j-vpointer` (`rootfs/vpointer/`, built in
+  `~/src/nx769j-vpointer`, started from `nx769j.lua`): the phone has no
+  pointer device, and Hyprland's `setPointerFocus` refuses without one
+  (`anyHidHasCap(POINTER)`), so the synthetic clicks never reached kitty.
+  Should be installed to `/usr/local/bin` eventually (needs sudo).
+- **Quickshell**: `SelectionMenu.qml` no longer hides after 5 s (only on a
+  touch elsewhere, an action, a window change or a cleared selection);
+  long press with nothing selected → "Pegar" bubble (plus "Seleccionar
+  todo" outside terminals) if the clipboard has something; in kitty that is
+  decided on lift (`ksel`), since kitty sets the primary selection then.
+  Copiar / Pegar in kitty call `hyprctl kselclear`. Not shown at all in
+  Firefox / Chromium (they have their own touch menu; two menus were
+  confusing). New `SelectionHandles.qml`: two click-through drops at the
+  ends (the plugin catches the touch before the layer).
+- Known limits: the handles sit at the finger positions, not at the exact
+  cell edges (kitty gives no selection geometry); while the app in kitty
+  redraws the selected text, kitty clears the selection.

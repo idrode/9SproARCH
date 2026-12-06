@@ -1,0 +1,94 @@
+#!/usr/bin/python3
+"""Screen rotation for the RedMagic 9S Pro Hyprland session.
+
+Follows the accelerometer through iio-sensor-proxy (monitor-sensor) and
+writes the wl_output transform to $XDG_RUNTIME_DIR/nx769j-rotation, which
+nx769j.lua reads for the monitor and the touchscreen; then reloads the
+Hyprland config.
+
+  normal (upright) ......... 0
+  left side up (camera right) 1
+  upside down .............. 2
+  right side up (camera left) 3
+
+Locked session: always portrait (nx769j-lock turns it back before showing
+the lock screen and sends SIGUSR1 when it is gone, to catch up).
+Rotation lock: while ~/.local/state/nx769j-rotation-locked exists, stays
+portrait (SIGUSR1 after toggling it).
+"""
+
+import os
+import select
+import signal
+import subprocess
+import sys
+
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+STATE = os.path.join(RUNTIME, "nx769j-rotation")
+LOCK_FILE = os.path.join(
+    os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+    "nx769j-rotation-locked",
+)
+TRANSFORMS = {"normal": 0, "left-up": 1, "bottom-up": 2, "right-up": 3}
+
+
+def current():
+    try:
+        with open(STATE) as f:
+            return int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def session_locked():
+    return subprocess.run(["pgrep", "-f", "nx769j-greeter --lock"],
+                          stdout=subprocess.DEVNULL).returncode == 0
+
+
+def apply(orientation):
+    if session_locked() or os.path.exists(LOCK_FILE):
+        want = 0
+    else:
+        want = TRANSFORMS.get(orientation)
+        if want is None:  # undefined (flat): keep what we have
+            return
+    if want == current():
+        return
+    with open(STATE + ".tmp", "w") as f:
+        f.write(f"{want}\n")
+    os.replace(STATE + ".tmp", STATE)
+    subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL)
+    print(f"rotation {want} ({orientation})", flush=True)
+
+
+def main():
+    rfd, wfd = os.pipe()
+    os.set_blocking(wfd, False)
+    signal.set_wakeup_fd(wfd)
+    signal.signal(signal.SIGUSR1, lambda *_: None)
+
+    mon = subprocess.Popen(["monitor-sensor", "--accel"], stdout=subprocess.PIPE,
+                           text=True, bufsize=1)
+    orientation = "normal"
+    while True:
+        ready, _, _ = select.select([mon.stdout, rfd], [], [])
+        if rfd in ready:
+            os.read(rfd, 64)
+            apply(orientation)
+        if mon.stdout in ready:
+            line = mon.stdout.readline()
+            if not line:
+                sys.exit("monitor-sensor exited")
+            # "=== Has accelerometer (orientation: normal, tilt: ...)"
+            # "    Accelerometer orientation changed: left-up"
+            if "orientation changed:" in line:
+                orientation = line.rsplit(":", 1)[1].strip()
+            elif "orientation:" in line:
+                orientation = line.split("orientation:", 1)[1].split(",")[0].strip()
+            else:
+                continue
+            apply(orientation)
+
+
+if __name__ == "__main__":
+    main()

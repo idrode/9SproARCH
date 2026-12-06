@@ -1,0 +1,19 @@
+# /etc/systemd/system/nx769j-sensors.service
+# Starts the ADSP sensors PD (sensor hub: accelerometer, gyro, light,
+# proximity, compass) and serves its files: hexagonrpcd with
+# hexagonrpcd-registry-write.patch, which lets the PD rewrite its registry
+# (only in /mnt/vendor/persist/sensors/registry/, redirected to
+# /var/lib/nx769j-sensors).
+[Unit]
+Description=ADSP sensors PD (hexagonrpcd, RedMagic 9S Pro)
+ConditionPathExists=/dev/fastrpc-adsp
+After=systemd-udev-settle.service
+
+[Service]
+Environment=HEXAGONRPCD_REGISTRY_DIR=/var/lib/nx769j-sensors
+ExecStart=/usr/local/bin/hexagonrpcd -f /dev/fastrpc-adsp -d adsp -s -R /usr/share/qcom/sm8650/Nubia/nx769j
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

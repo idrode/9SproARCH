@@ -54,6 +54,24 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: keyboard shows on a tapped text field only
+
+- **wvkbd** (`~/src/wvkbd/main.c`, patch regenerated with
+  `git -C ~/src/wvkbd diff > rootfs/wvkbd/0001-phone-keyboard.patch`):
+  `--auto` is back. Auto-show needs a tap: the plugin's SIGRTMIN+1
+  (`PhoneTouch.cpp`, sent ~150 ms after a short tap on a window) within
+  1 s of the activate, in either order. Debounce: show once the field stays
+  active 120 ms, hide once it stays inactive 800 ms (was 300). Before,
+  Firefox flipped activate/deactivate when the keyboard resized it, each
+  flip destroyed/created the layer, and the fading old layers kept their
+  space: three keyboards stacked, windows pushed up.
+- **`~/.config/hypr/hyprland.lua`** (not in the repo): starts
+  `wvkbd-mobintl -H 400 -L 260 --hidden --auto` and adds
+  `hl.layer_rule({ name = "wvkbd-no-anim", match = { namespace = "^wvkbd$" }, no_anim = true })`.
+- **`Gestures.qml`**: the bottom-right corner swipe that toggled the
+  keyboard is removed (user request); that corner now acts like the rest of
+  the bottom edge. Hiding by hand: the back swipe from a side edge.
+
 ### 2026-12-06: Termux-style text selection
 
 Goal: copy / paste on the touchscreen as comfortable as in Termux, in kitty

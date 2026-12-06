@@ -7,7 +7,6 @@
 //                                      the laptop's plugin; touch inside it:
 //                                      drag scrolls, tap opens, hold+drag moves)
 //   bottom-left corner, swipe up ..... new workspace (first empty one)
-//   bottom-right corner, swipe up .... show / hide the keyboard
 //   left or right edge, swipe in ..... back: closes the island / recents /
 //                                      keyboard, else sends XF86Back
 import Quickshell
@@ -77,14 +76,14 @@ PanelWindow {
     // ── Bottom edge ─────────────────────────────────────────────────────
     readonly property int homeDistance: 40      // px up to count as a swipe
     readonly property int overviewDistance: 160 // longer: overview; shorter: dock
-    readonly property real cornerShare: 0.18    // left part = new workspace, right part = keyboard
+    readonly property real cornerShare: 0.18    // left part = new workspace
 
     Item {
         id: bottomZone
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: root.suspended ? 0 : Theme.navHeight
 
-        property int corner: 0      // -1 left (new workspace), 1 right (keyboard), 0 middle
+        property int corner: 0      // -1 left (new workspace), 0 elsewhere
         property real travel: 0     // px moved up (kept after release)
 
         DragHandler {
@@ -95,15 +94,12 @@ PanelWindow {
             onActiveChanged: {
                 if (active) {
                     const x = centroid.pressPosition.x
-                    bottomZone.corner = x < bottomZone.width * root.cornerShare ? -1
-                                      : x > bottomZone.width * (1 - root.cornerShare) ? 1 : 0
+                    bottomZone.corner = x < bottomZone.width * root.cornerShare ? -1 : 0
                     bottomZone.travel = 0
                     return
                 }
                 const dy = bottomZone.travel
-                if (bottomZone.corner === 1) {
-                    if (dy > root.homeDistance / 2) Status.setKeyboard(!Status.keyboardShown)
-                } else if (dy > root.homeDistance) {
+                if (dy > root.homeDistance) {
                     if (bottomZone.corner === -1) root.home()
                     else if (dy > root.overviewDistance) root.overview()
                     else root.showDock()

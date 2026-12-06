@@ -24,16 +24,29 @@ Cada uno explica en su cabecera qué hace. Destinos:
 | `greeter/nx769j-greeter`, `greeter/nx769j-greeter-session` | `/usr/local/bin/` | touch login screen / inicio de sesión táctil |
 | `greeter/config.toml` | `/etc/greetd/config.toml` | greetd |
 | `greeter/50-nx769j-greeter.rules` | `/etc/polkit-1/rules.d/` | the login screen may send the SIM PIN / el inicio de sesión puede enviar el PIN |
-| `greeter/nx769j-lock`, `greeter/nx769j-power-key`, `greeter/nx769j-screen` | `/usr/local/bin/` | lock screen, power key, screen + touch on/off / bloqueo, botón de encendido, pantalla y táctil |
+| `greeter/nx769j-lock`, `greeter/nx769j-power-key`, `greeter/nx769j-screen` | `/usr/local/bin/` | lock screen (GTK software rendering: the GL renderer crashed in Mesa), power key, screen + touch on/off / bloqueo, botón de encendido, pantalla y táctil |
+| `greeter/nx769j-pin` | `/usr/local/bin/` | short PIN for the lock screen (`nx769j-pin`, `--remove`); login and sudo keep the password / PIN corto del bloqueo; inicio de sesión y sudo siguen con la contraseña |
 | `greeter/nx769j-lock.pam` | `/etc/pam.d/nx769j-lock` | lock screen password / contraseña del bloqueo |
 | `greeter/50-nx769j-power-key.conf` | `/etc/systemd/logind.conf.d/` | short press locks, long press powers off / pulsación corta bloquea, larga apaga |
-| `hypr/nx769j.lua` | `~/.config/hypr/` + `require("nx769j")` in `hyprland.lua` | power key bind, lock restore, hypridle |
-| `hypr/hypridle.conf` | `~/.config/hypr/` | 50 s dim, 60 s lock, 65 s screen off / atenuar, bloquear, apagar |
+| `hypr/nx769j.lua` | `~/.config/hypr/` + `require("nx769j")` in `hyprland.lua` | power key bind, lock restore, hypridle, nx769j-autosleep |
+| `hypr/scrolloverview-phone.patch` | applied to the ScrollOverview aarch64 fork, built in `~/src/hyprland-scroll-overview` (loaded from `nx769j.lua`) | overview with touch + window touch gestures (resize from corners, two fingers held to move (one-finger long press stays with the app for text selection), two fingers to swap or change column/workspace, three fingers up for fullscreen, down to leave it or close the app, pinched together to float the window, spread to tile it again) / overview táctil + gestos sobre ventanas |
+| `hypr/hypridle.conf` | `~/.config/hypr/` | 50 s dim, 60 s lock, 65 s screen off, 90 s suspend / atenuar, bloquear, apagar, suspender |
+| `bin/nx769j-autosleep` | `/usr/local/bin/` (started from `nx769j.lua`) | back to sleep 30 s after waking up alone (charger/modem/RTC event) with the screen still off, no cable and no sleep inhibitor: hypridle only suspends once per idle period / vuelve a suspender si se despierta solo con la pantalla apagada |
+| `pshold/` | `nx769j-pshold.ko` built against the phone's kernel (`make -C build-dir M=$PWD modules`) into `/lib/modules/$(uname -r)/extra/` + `depmod`; `nx769j-pshold.service` in `/etc/systemd/system/`, enabled | power off really powers off: the bootloader leaves the PMIC PS_HOLD reset type at warm reset, so the phone rebooted; loaded only when powering off / apagar apaga de verdad (antes se reiniciaba) |
+| `hypr/50-nx769j-suspend.rules` | `/etc/polkit-1/rules.d/` | wheel may suspend (hypridle, 90 s) even with other sessions open / suspender sin contraseña |
+| `udev/93-nx769j-backlight.rules` | `/etc/udev/rules.d/` | video group may set the brightness (hypridle restores it) / brillo para el grupo video |
+| `shell/*.qml` | `~/.config/quickshell/` (started from `nx769j.lua`) | phone shell: transparent status bar, quick settings pulled down from the bar's right part (follows the finger), island with the system usage, bottom bar, edge gestures, home-screen dock (only on an empty workspace; short swipe up shows it over the apps), app drawer pulled down from the bar's left part (blurred screen, search; terminal tools open in kitty), text selection menu (needs `wl-clipboard` and the plugin's `hyprctl touchpos`) / barra, ajustes rápidos, isla con el consumo, gestos, dock, lanzador de apps, menú copiar/pegar |
+| `sensors/` | `nx769j-sensors.service`, `nx769j-wait-sns` and `iio-sensor-proxy-nx769j.conf` (drop-in) in systemd, `81-nx769j-sensors.rules` in udev; hexagonrpcd + libssc + iio-sensor-proxy (`-Dssc-support=enabled`) built in /usr/local | sensors on the ADSP (accelerometer, light, proximity, compass): hexagonrpcd starts the sensors PD with the phone's own DSP firmware and registry (not in this repo; `hexagonrpcd-registry-write.patch` lets it save the registry) / sensores del ADSP |
+| `shell/nx769j-sysmon` | `/usr/local/bin/` | CPU, memory, temperatures and battery draw for the island, one JSON line a second / consumo del sistema para la isla |
+| `greeter/nx769j-rotate` | `/usr/local/bin/` (started from `nx769j.lua`) | screen rotation from the accelerometer (lock screen stays portrait; lock tile in quick settings) / rotación de pantalla |
+| `wvkbd/` | `build.sh` in a wvkbd 0.21 tree, `wvkbd-mobintl -H 400 -L 260` | iPad-like Spanish keyboard: light, drag a key down for its grey character, hold a vowel for accents, hold ⇧ for caps lock, floating top row (typing preview; `>` slides out Esc/Tab/Ctrl/Alt/arrows) / teclado tipo iPad |
+| (`sudoers.d/10-wheel`) | `/etc/sudoers.d/10-wheel`: `%wheel ALL=(ALL:ALL) ALL` | sudo for the user, asking the password / sudo con contraseña |
 
 **Packages / Paquetes:** `bluez bluez-utils pipewire pipewire-audio pipewire-alsa
 pipewire-pulse wireplumber alsa-utils alsa-ucm-conf modemmanager libqmi
 libqrtr-glib greetd cage gtk4 gtk4-layer-shell python-gobject python-pam wlr-randr
-hypridle brightnessctl`; `rmtfs` and `tqftpserv`
+hypridle brightnessctl quickshell`; apps: `firefox telegram-desktop chatty
+gnome-calls kitty`; `rmtfs` and `tqftpserv`
 are built from [linux-msm](https://github.com/linux-msm) into `/usr/local/bin/`.
 
 **Login screen / Inicio de sesión:** `systemctl enable greetd`,

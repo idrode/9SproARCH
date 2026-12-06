@@ -36,6 +36,7 @@ PanelWindow {
         "org.telegram.desktop",
         "firefox",
         "kitty",
+        "nx769j-github",         // GitHub CLI en kitty
     ]
 
     WlrLayershell.namespace: floating ? "nx769j-dock-floating" : "nx769j-dock"

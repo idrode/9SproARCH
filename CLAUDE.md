@@ -54,6 +54,16 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: GitHub CLI on the dock
+
+- `nx769j-gh` (`~/.local/bin`, repo `rootfs/bin/`): opens kitty in
+  `~/src/9SproARCH`, runs `gh auth login` if there is no account, then an
+  interactive zsh. Desktop entry `nx769j-github` + own icon (a generic
+  branch glyph, not the GitHub logo) in `~/.local/share`, added last to the
+  `apps` list in `Dock.qml`. `github-cli` comes from pacman (needs sudo).
+- No git identity on the phone clone: commits are made with
+  `git -c user.name=idrode -c user.email=312248870+idrode@users.noreply.github.com`.
+
 ### 2026-12-07: keyboard shows on a tapped text field only
 
 - **wvkbd** (`~/src/wvkbd/main.c`, patch regenerated with

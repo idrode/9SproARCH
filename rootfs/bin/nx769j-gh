@@ -1,0 +1,14 @@
+#!/bin/sh
+# GitHub CLI in its own kitty window (dock icon). Logs in first if gh has
+# no account yet, then leaves an interactive shell in the phone repo.
+exec kitty --title "GitHub" --directory "$HOME/src/9SproARCH" sh -c '
+if ! command -v gh >/dev/null 2>&1; then
+    echo "GitHub CLI no está instalado:  sudo pacman -S github-cli"
+elif ! gh auth status >/dev/null 2>&1; then
+    gh auth login
+else
+    gh auth status 2>&1 | sed -n 2p
+fi
+echo
+echo "gh listo. Ejemplos: gh repo view · gh pr list · gh issue list"
+exec zsh -i'

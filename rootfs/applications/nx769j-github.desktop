@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GitHub
+GenericName=GitHub CLI
+Comment=GitHub CLI (gh) en una ventana de kitty
+Exec=/home/ander/.local/bin/nx769j-gh
+Icon=nx769j-github
+Terminal=false
+Categories=Development;
+Keywords=gh;git;github;

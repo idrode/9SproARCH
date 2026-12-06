@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- generic "git branch" app icon (not the GitHub logo) -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#24292f"/>
+  <g fill="none" stroke="#f0f6fc" stroke-width="8" stroke-linecap="round">
+    <line x1="44" y1="36" x2="44" y2="92"/>
+    <path d="M84 48 C84 72 44 64 44 84"/>
+  </g>
+  <g fill="#24292f" stroke="#f0f6fc" stroke-width="7">
+    <circle cx="44" cy="34" r="10"/>
+    <circle cx="44" cy="94" r="10"/>
+    <circle cx="84" cy="40" r="10"/>
+  </g>
+</svg>

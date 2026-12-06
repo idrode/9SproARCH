@@ -1,0 +1,65 @@
+// Phone shell for the RedMagic 9S Pro (Quickshell on Hyprland).
+// Deployed to ~/.config/quickshell/ and started by Hyprland (nx769j.lua).
+import Quickshell
+import Quickshell.Io
+import QtQuick
+
+ShellRoot {
+    Variants {
+        model: Quickshell.screens
+        Scope {
+            id: perScreen
+            required property var modelData
+            StatusBar { screen: perScreen.modelData }
+            Island { id: island; screen: perScreen.modelData }
+            QuickPanel { id: panel; screen: perScreen.modelData }
+            AppDrawer { id: drawer; screen: perScreen.modelData }
+            SelectionMenu { screen: perScreen.modelData }
+            NavBar { screen: perScreen.modelData }
+            Dock { screen: perScreen.modelData }
+            Dock { id: floatingDock; screen: perScreen.modelData; floating: true }
+            Recents { id: recents; screen: perScreen.modelData }
+            // Last: on top of the other overlays (only its edge strips take input).
+            Gestures { id: gestures; screen: perScreen.modelData; island: island; panel: panel; drawer: drawer; recents: recents; dock: floatingDock }
+
+            // qs ipc call gestures home|back|recents|overview|dock
+            IpcHandler {
+                target: "gestures"
+                function overview() { gestures.overview() }
+                function home()    { gestures.home() }
+                function back()    { gestures.back() }
+                function recents() { gestures.showRecents() }
+                function dock()    { gestures.showDock() }
+            }
+
+            // qs ipc call panel toggle|open|close  (quick settings)
+            IpcHandler {
+                target: "panel"
+                function toggle() { panel.toggle() }
+                function open()   { panel.open() }
+                function close()  { panel.close() }
+            }
+
+            // qs ipc call drawer toggle|open|close  (app drawer)
+            IpcHandler {
+                target: "drawer"
+                function toggle() { drawer.toggle() }
+                function open()   { drawer.open() }
+                function close()  { drawer.close() }
+                // qs ipc call drawer state  (debug: what is open)
+                function state(): string {
+                    return "drawer " + drawer.progress + " panel " + panel.progress + " island " + island.expanded
+                         + " recents " + recents.shown + " suspended " + gestures.suspended
+                }
+            }
+
+            // qs ipc call island toggle|open|close  (tests, future gestures)
+            IpcHandler {
+                target: "island"
+                function toggle() { island.toggle() }
+                function open()   { island.open() }
+                function close()  { island.close() }
+            }
+        }
+    }
+}

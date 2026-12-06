@@ -1,0 +1,184 @@
+pragma Singleton
+
+import Quickshell
+import Quickshell.Io
+import Quickshell.Bluetooth
+import Quickshell.Services.UPower
+import Quickshell.Services.Pipewire
+import QtQuick
+
+// Phone state shared by the status bar and the island: clock, wifi, mobile
+// network, battery, Bluetooth, volume and brightness, plus the actions that
+// change them.
+Singleton {
+    id: root
+
+    // How far the quick settings are pulled down (0..1, QuickPanel.qml):
+    // the status bar and the island fade out as it comes, not to overlap.
+    property real quickPanel: 0
+    property real appDrawer: 0      // AppDrawer.qml coming down
+    readonly property real barOpacity: 1 - Math.min(1, Math.max(quickPanel, appDrawer) / 0.4)
+
+    // ── Clock ───────────────────────────────────────────────────────────
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+    readonly property date now: clock.date
+
+    // ── Wifi and mobile network (nx769j-radio-status) ───────────────────
+    property var wifi: null      // { ssid, dbm } or null
+    property var cell: null      // { state, tech, quality, operator, roaming } or null
+    Process {
+        id: radio
+        running: true
+        command: ["nx769j-radio-status"]
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const d = JSON.parse(line)
+                    root.wifi = d.wifi
+                    root.cell = d.cell
+                } catch (e) {}
+            }
+        }
+        onExited: radioRestart.start()
+    }
+    Timer { id: radioRestart; interval: 3000; onTriggered: radio.running = true }
+
+    // iwd's own view of the radio, so the tile shows "off" and not just
+    // "not connected".
+    property bool wifiPowered: true
+    Process {
+        id: wifiQuery
+        command: ["sh", "-c", "iwctl device wlan0 show | grep -q 'Powered *on'"]
+        onExited: code => root.wifiPowered = (code === 0)
+    }
+    function refreshWifi() { wifiQuery.running = true }
+    function setWifi(on) {
+        root.wifiPowered = on
+        Quickshell.execDetached(["iwctl", "device", "wlan0", "set-property", "Powered", on ? "on" : "off"])
+    }
+
+    // ── Battery ─────────────────────────────────────────────────────────
+    readonly property var battery: UPower.displayDevice
+    // Quickshell gives 0..1; be tolerant of 0..100.
+    readonly property int batteryPct: {
+        const p = battery ? battery.percentage : 0
+        return Math.round(p <= 1 ? p * 100 : p)
+    }
+    readonly property bool charging: battery !== null
+        && (battery.state === UPowerDeviceState.Charging
+            || battery.state === UPowerDeviceState.FullyCharged)
+
+    // ── Bluetooth ───────────────────────────────────────────────────────
+    readonly property var btAdapter: Bluetooth.defaultAdapter
+    readonly property bool btOn: btAdapter ? btAdapter.enabled : false
+    readonly property var btDevice: Bluetooth.devices.values.find(d => d.connected) ?? null
+    function setBluetooth(on) { if (btAdapter) btAdapter.enabled = on }
+
+    // ── Volume (PipeWire) ───────────────────────────────────────────────
+    readonly property var sink: Pipewire.defaultAudioSink
+    PwObjectTracker { objects: [root.sink] }
+    readonly property real volume: sink && sink.audio ? sink.audio.volume : 0
+    readonly property bool muted: sink && sink.audio ? sink.audio.muted : false
+    function setVolume(v) {
+        if (!sink || !sink.audio) return
+        sink.audio.muted = false
+        sink.audio.volume = Math.max(0, Math.min(1, v))
+    }
+
+    // ── Brightness (brightnessctl, through logind) ──────────────────────
+    property real brightness: 0.5
+    Process {
+        id: brightQuery
+        command: ["brightnessctl", "-m", "-c", "backlight", "get"]
+        // prints the raw value; the max comes from a second field below
+        stdout: StdioCollector { onStreamFinished: root._rawBright = parseInt(text) }
+    }
+    Process {
+        id: brightMax
+        running: true
+        command: ["brightnessctl", "-m", "-c", "backlight", "max"]
+        stdout: StdioCollector { onStreamFinished: { root._maxBright = parseInt(text); brightQuery.running = true } }
+    }
+    property int _rawBright: 0
+    property int _maxBright: 1
+    on_RawBrightChanged: brightness = _rawBright / Math.max(1, _maxBright)
+    function refreshBrightness() { brightQuery.running = true }
+    // Slider moves send many values: apply the latest one at most every 40 ms.
+    property real _pendingBright: -1
+    Timer {
+        id: brightApply
+        interval: 40
+        onTriggered: {
+            if (root._pendingBright < 0) return
+            const pct = Math.max(1, Math.round(root._pendingBright * 100))
+            Quickshell.execDetached(["brightnessctl", "-q", "-c", "backlight", "set", pct + "%"])
+            root._pendingBright = -1
+        }
+    }
+    function setBrightness(v) {
+        brightness = v
+        _pendingBright = v
+        if (!brightApply.running) brightApply.start()
+    }
+
+    // ── On-screen keyboard (wvkbd: SIGUSR1 hide, SIGUSR2 show) ──────────
+    // wvkbd --auto also shows itself when a text field is tapped, so the
+    // real state comes from the file it writes ("1" shown, "0" hidden).
+    property bool keyboardShown: false
+    function setKeyboard(on) {
+        Quickshell.execDetached(["pkill", on ? "-USR2" : "-USR1", "-x", "wvkbd-mobintl"])
+    }
+    FileView {
+        id: kbdState
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/wvkbd-visible"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: keyboardShown = text().trim() === "1"
+    }
+
+    // ── Screen rotation (nx769j-rotate) ─────────────────────────────────
+    // Locked: the screen stays portrait. The flag is a file, so it
+    // survives reboots; nx769j-rotate rereads it on SIGUSR1.
+    readonly property string _rotLockFile: '"${XDG_STATE_HOME:-$HOME/.local/state}/nx769j-rotation-locked"'
+    property bool rotationLocked: false
+    Process {
+        id: rotQuery
+        running: true
+        command: ["sh", "-c", "test -e " + root._rotLockFile]
+        onExited: code => root.rotationLocked = (code === 0)
+    }
+    function refreshRotation() { rotQuery.running = true }
+    function setRotationLocked(on) {
+        root.rotationLocked = on
+        Quickshell.execDetached(["sh", "-c",
+            (on ? "mkdir -p \"${XDG_STATE_HOME:-$HOME/.local/state}\" && touch " : "rm -f ")
+            + root._rotLockFile + "; pkill -USR1 -x nx769j-rotate"])
+    }
+
+    // ── Session ─────────────────────────────────────────────────────────
+    function lock()     { Quickshell.execDetached(["nx769j-lock"]) }
+    function reboot()   { Quickshell.execDetached(["systemctl", "reboot"]) }
+    function poweroff() { Quickshell.execDetached(["systemctl", "poweroff"]) }
+
+    // ── Icon names (Material Symbols) ───────────────────────────────────
+    function wifiIcon() {
+        if (!wifiPowered) return "signal_wifi_off"
+        if (!wifi) return "signal_wifi_0_bar"
+        const dbm = wifi.dbm
+        if (dbm >= -55) return "signal_wifi_4_bar"
+        if (dbm >= -67) return "network_wifi_3_bar"
+        if (dbm >= -75) return "network_wifi_2_bar"
+        return "network_wifi_1_bar"
+    }
+    function cellIcon() {
+        const c = cell
+        if (!c || c.state === "disabled" || c.state === "failed")
+            return "signal_cellular_off"
+        const q = c.quality
+        if (q >= 70) return "signal_cellular_4_bar"
+        if (q >= 45) return "signal_cellular_3_bar"
+        if (q >= 25) return "signal_cellular_2_bar"
+        if (q > 0)   return "signal_cellular_1_bar"
+        return "signal_cellular_0_bar"
+    }
+}

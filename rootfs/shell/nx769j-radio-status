@@ -1,0 +1,87 @@
+#!/usr/bin/python3
+"""Wifi and mobile network state for the status bar (RedMagic 9S Pro).
+
+Prints one JSON line every few seconds, read by the Quickshell bar:
+  {"wifi": {"ssid": "...", "dbm": -55} | null,
+   "cell": {"state": "connected", "tech": "5G", "quality": 60,
+            "operator": "Operator", "roaming": false} | null}
+
+wifi comes from `iw dev wlan0 link` (iwd has no simple read-only query);
+cell from `mmcli -m any -J` (ModemManager, readable without root).
+A long-running process, so Python starts once and not every poll.
+"""
+
+import json
+import re
+import subprocess
+import sys
+import time
+
+INTERVAL = 5
+
+
+def run(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=4).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def wifi():
+    out = run("iw", "dev", "wlan0", "link")
+    if not out.startswith("Connected"):
+        return None
+    ssid = re.search(r"^\s*SSID: (.*)$", out, re.M)
+    dbm = re.search(r"^\s*signal: (-?\d+) dBm", out, re.M)
+    return {"ssid": ssid.group(1).strip() if ssid else "",
+            "dbm": int(dbm.group(1)) if dbm else -100}
+
+
+def tech_label(techs):
+    # The highest generation the modem is using right now.
+    if "5gnr" in techs:
+        return "5G"
+    if "lte" in techs:
+        return "4G"
+    if any(t in techs for t in ("hspa-plus", "hspa", "hsdpa", "hsupa", "umts")):
+        return "3G"
+    if any(t in techs for t in ("edge", "gprs", "gsm")):
+        return "2G"
+    return ""
+
+
+def cell():
+    out = run("mmcli", "-m", "any", "-J")
+    try:
+        m = json.loads(out)["modem"]
+    except (ValueError, KeyError):
+        return None
+    g = m.get("generic", {})
+    gpp = m.get("3gpp", {})
+    try:
+        quality = int(g.get("signal-quality", {}).get("value", "0"))
+    except ValueError:
+        quality = 0
+    return {"state": g.get("state", ""),
+            "tech": tech_label(g.get("access-technologies", [])),
+            "quality": quality,
+            "operator": gpp.get("operator-name", ""),
+            "roaming": gpp.get("registration-state") == "roaming"}
+
+
+def main():
+    last = None
+    while True:
+        line = json.dumps({"wifi": wifi(), "cell": cell()})
+        if line != last:
+            print(line, flush=True)
+            last = line
+        time.sleep(INTERVAL)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, BrokenPipeError):
+        sys.exit(0)

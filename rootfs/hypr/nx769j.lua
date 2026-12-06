@@ -3,7 +3,43 @@
 -- Power key: short press locks and turns the screen off, or turns it back
 -- on (nx769j-power-key); it must work while locked. Idle: hypridle.
 
+-- Screen rotation: nx769j-rotate (iio-sensor-proxy) writes the wl_output
+-- transform (0 portrait, 1/3 landscape, 2 upside down) to this file and
+-- reloads the config; the touchscreen follows it.
+local function nx769j_rotation()
+    local f = io.open((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/nx769j-rotation")
+    if not f then
+        return 0
+    end
+    local t = tonumber(f:read("l")) or 0
+    f:close()
+    return (t >= 0 and t <= 3) and t or 0
+end
+local ROTATION = nx769j_rotation()
+
+-- The panel does 60, 90 and 120 Hz; "preferred" picks 60.
+hl.monitor({
+    output    = "DSI-1",
+    mode      = "1116x2480@120",
+    position  = "0x0",
+    scale     = 2,
+    transform = ROTATION,
+})
+hl.config({ input = { touchdevice = { transform = ROTATION } } })
+
 hl.config({
+    general = {
+        -- Same as the laptop: windows in scrolling columns.
+        layout = "scrolling",
+    },
+    scrolling = {
+        -- A new column fills the screen (portrait); resize it from a corner.
+        column_width = 1.0,
+        -- A lone column is not made "fullscreen": it already fills the
+        -- screen, and as fullscreen it was drawn under the other workspace
+        -- during the two-finger workspace swipe.
+        fullscreen_on_one_column = false,
+    },
     misc = {
         -- If the lock screen dies, the session stays locked; this lets a
         -- new nx769j-lock take over instead of a dead red screen.
@@ -11,8 +47,50 @@ hl.config({
     },
 })
 
+-- KDE (Kirigami) apps in their phone UI: Angelfish, and any other.
+hl.env("QT_QUICK_CONTROLS_MOBILE", "1")
+
 hl.bind("XF86PowerOff", hl.dsp.exec_cmd("nx769j-power-key"), { locked = true })
 
 hl.on("hyprland.start", function ()
     hl.exec_cmd("hypridle")
+    -- Back to sleep when woken without the user (screen still off).
+    hl.exec_cmd("nx769j-autosleep")
+    hl.exec_cmd("qs")
+    hl.exec_cmd("nx769j-rotate")
 end)
+
+-- ScrollOverview (the laptop's overview: the fork without function hooks,
+-- built on the phone in ~/src/hyprland-scroll-overview with
+-- scrolloverview-phone.patch: touch inside the overview, plus the touch
+-- gestures on windows: corner resize, two-finger hold to move (one-finger
+-- long press is left to the apps: text selection), two-finger swap and
+-- two-finger workspace swipe). Opened by the
+-- bottom gesture of the Quickshell layer (Gestures.qml). The plugin loads
+-- after the config is read and the config is read again: on the first pass
+-- hl.plugin.scrolloverview does not exist yet, hence the if.
+hl.plugin.load(os.getenv("HOME") .. "/src/hyprland-scroll-overview/scrolloverview.so")
+if hl.plugin.scrolloverview then
+    hl.config({
+        plugin = {
+            scrolloverview = {
+                scale = 0.5,
+                workspace_gap = 60,
+                layout = "vertical",
+                blur = false,
+                drop_indicator_alpha = 0,
+            },
+        },
+    })
+end
+
+-- An app fullscreen with three fingers is "maximized" for Hyprland (so it keeps
+-- clear of the keyboard): no gaps, border or rounding on that workspace, so it
+-- covers the whole screen. The shell hides its bars meanwhile.
+hl.workspace_rule({ workspace = "f[1]", gaps_out = 0, gaps_in = 0 })
+hl.window_rule({
+    name        = "nx769j-fullscreen-app",
+    match       = { float = false, workspace = "f[1]" },
+    border_size = 0,
+    rounding    = 0,
+})

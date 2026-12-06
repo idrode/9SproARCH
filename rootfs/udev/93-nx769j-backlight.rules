@@ -1,0 +1,4 @@
+# /etc/udev/rules.d/93-nx769j-backlight.rules
+# The video group (ander) may set the panel brightness: hypridle dims it
+# with brightnessctl and must be able to restore it.
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"

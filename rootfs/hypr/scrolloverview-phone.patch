@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..19b9e7f
+index 0000000..985c14b
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,819 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -30,8 +30,24 @@ index 0000000..19b9e7f
 +//                                         SUPER + left drag on the laptop)
 +//   one finger on each of two windows,
 +//   held together ....................... swap the two windows
-+//   one finger long press ............... left to the app (select text,
-+//                                         copy / paste menu), as on Android
++//   one finger long press ............... left to the app (its own text
++//                                         selection), and told to the shell
++//                                         (socket2 event phonetouch>>hold: the
++//                                         "Pegar" bubble when nothing got
++//                                         selected). On kitty, as in Termux:
++//                                         the word under the finger is selected
++//                                         (a held double click, so moving on
++//                                         extends it word by word); the shell
++//                                         then draws two handles at its ends,
++//                                         and dragging one extends the
++//                                         selection (a right button drag).
++//                                         kitty.conf maps super+left/right so
++//                                         this also works in apps that grab
++//                                         the mouse (nvim, Claude Code).
++//                                         Needs a pointer device (the phone
++//                                         has none): nx769j-vpointer.
++//                                         Test without a finger:
++//                                         hyprctl kseltest X Y [X2 Y2]
 +//   three fingers up on an app .......... fullscreen (stays above the keyboard)
 +//   three fingers down .................. back from fullscreen, else close the app
 +//   three fingers pinched together ...... the window floats (centred, smaller)
@@ -59,6 +75,8 @@ index 0000000..19b9e7f
 +#include <cmath>
 +#include <array>
 +#include <cstdlib>
++#include <cstdio>
++#include <linux/input-event-codes.h>
 +
 +#include <hyprland/src/Compositor.hpp>
 +#include <hyprland/src/event/EventBus.hpp>
@@ -69,6 +87,9 @@ index 0000000..19b9e7f
 +#include <hyprland/src/layout/LayoutManager.hpp>
 +#include <hyprland/src/layout/target/Target.hpp>
 +#include <hyprland/src/managers/SeatManager.hpp>
++#include <hyprland/src/devices/IKeyboard.hpp>
++#include <hyprland/src/ipc/s2/S2.hpp>
++#include <hyprland/src/protocols/core/Compositor.hpp>
 +#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
 +#include <hyprland/src/managers/SessionLockManager.hpp>
 +#include <hyprland/src/managers/input/InputManager.hpp>
@@ -84,6 +105,8 @@ index 0000000..19b9e7f
 +namespace {
 +    Vector2D                          g_lastTouch;
 +    SP<IPC::Socket1::SCommand>        g_touchCmd;
++    SP<IPC::Socket1::SCommand>        g_kselClearCmd;
++    SP<IPC::Socket1::SCommand>        g_kselTestCmd;
 +    constexpr double CORNER_PX      = 28.0;  // logical px around a window corner = resize
 +    constexpr double SLOP_PX        = 10.0;  // movement that still counts as "held still"
 +    constexpr int    HOLD_MS        = 450;   // long press
@@ -98,6 +121,9 @@ index 0000000..19b9e7f
 +    constexpr double ZOOM_START     = 0.15;  // two fingers on kitty: distance changed by this share = pinch
 +    constexpr double ZOOM_STEP      = 1.12;  // then one point of text size per 12 % of distance
 +    constexpr double ZOOM_MIN_PX    = 40.0;  // fingers closer than this at the start: no pinch
++    constexpr double HANDLE_DY      = 22.0;  // kitty selection handle: its grip is this far under the end
++    constexpr double HANDLE_R       = 34.0;  // and this is its touch radius
++    constexpr uint32_t MOD_SUPER    = 1u << 6; // xkb Mod4 (kitty.conf: super+left / super+right maps)
 +
 +    enum class eMode : uint8_t {
 +        IDLE,
@@ -109,6 +135,8 @@ index 0000000..19b9e7f
 +        SWIPE,     // two finger workspace swipe
 +        COLUMNS,   // two finger column scroll (scrolling layout)
 +        ZOOM,      // two finger pinch on kitty: text size
++        KSEL,      // one finger long press on kitty: word selection, extended as it moves
++        KHANDLE,   // dragging a handle of the kitty selection
 +        SWAPPED,   // two-finger swap done, wait for the fingers to lift
 +        CONSUME,   // gesture over, eat the rest until all fingers are up
 +    };
@@ -130,6 +158,103 @@ index 0000000..19b9e7f
 +        double                 zoomRef     = 0;     // ZOOM: finger distance at the last step
 +        pid_t                  zoomPid     = 0;     // ZOOM: the kitty process
 +    } S;
++
++    // The kitty selection made by touch, and where its handles are (global
++    // layout coordinates: a = start, b = end).
++    struct SKittySel {
++        bool                   active = false;
++        PHLWINDOW              window;
++        WP<CWLSurfaceResource> surface;
++        Vector2D               origin;          // the surface's top left
++        Vector2D               a, b;
++        int                    handle = 0;      // KHANDLE: 0 = a, 1 = b
++        Vector2D               grabOffset;      // KHANDLE: finger - end
++    } K;
++
++    void post(const std::string& event, const std::string& data) {
++        if (IPC::Socket2::sock())
++            IPC::Socket2::sock()->postEvent({event, data});
++    }
++
++    // The synthetic pointer events carry super, which kitty.conf maps to
++    // selection in both grabbed and ungrabbed mode.
++    void kittyMods(bool super) {
++        uint32_t   dep = 0, lat = 0, lock = 0, grp = 0;
++        const auto KB  = g_pSeatManager->m_keyboard.lock();
++        if (KB) {
++            dep  = KB->m_modifiersState.depressed;
++            lat  = KB->m_modifiersState.latched;
++            lock = KB->m_modifiersState.locked;
++            grp  = KB->m_modifiersState.group;
++        }
++        g_pSeatManager->sendKeyboardMods(super ? (dep | MOD_SUPER) : dep, lat, lock, grp);
++    }
++
++    uint32_t nowMs();
++
++    // A pointer event on kitty's surface at G: motion, then the button if any.
++    void kittyPointer(const Vector2D& G, uint32_t button = 0, bool pressed = false) {
++        const auto SURF = K.surface.lock();
++        if (!SURF)
++            return;
++        const auto L = G - K.origin;
++        Pointer::mgr()->warpTo(G);
++        g_pSeatManager->setPointerFocus(SURF, L);
++        g_pSeatManager->sendPointerMotion(nowMs(), L);
++        if (button)
++            g_pSeatManager->sendPointerButton(nowMs(), button, pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
++        g_pSeatManager->sendPointerFrame();
++    }
++
++    // Tell the shell where the handles go (start first).
++    void kittyPostHandles() {
++        if (K.b.y < K.a.y - 1 || (std::abs(K.b.y - K.a.y) <= 1 && K.b.x < K.a.x))
++            std::swap(K.a, K.b);
++        post("phonetouch", std::format("ksel,{:.0f},{:.0f},{:.0f},{:.0f}", K.a.x, K.a.y, K.b.x, K.b.y));
++    }
++
++    void kittyClear(bool clearInKitty) {
++        if (!K.active)
++            return;
++        if (clearInKitty && K.window)
++            if (const pid_t PID = K.window->backend().pid(); PID > 0) {
++                const auto CMD = std::format("kitty @ --to unix:@kitty-{} action clear_selection >/dev/null 2>&1 &", PID);
++                if (std::system(CMD.c_str()) != 0) {}
++            }
++        K = {};
++        post("phonetouch", "kclear");
++    }
++
++    // Start a word selection in kitty at G: a double click held down (moving
++    // then extends it word by word). False if the window has no surface.
++    bool kittyBegin(const PHLWINDOW& w, const Vector2D& G) {
++        if (!w || !w->resource())
++            return false;
++        kittyClear(false);
++        K.active  = true;
++        K.window  = w;
++        K.surface = w->resource();
++        // the surface's top left in layout coordinates
++        const auto BOX = w->surfaceLogicalBox();
++        K.origin       = BOX ? BOX->pos() : w->getWindowMainSurfaceBox().pos();
++        K.a = K.b = G;
++        kittyMods(true);
++        kittyPointer(G, BTN_LEFT, true);
++        kittyPointer(G, BTN_LEFT, false);
++        kittyPointer(G, BTN_LEFT, true);
++        return true;
++    }
++
++    // Which handle of the kitty selection is under the finger (-1: none).
++    int kittyHandleAt(const PHLWINDOW& w, const Vector2D& G) {
++        if (!K.active || w != K.window)
++            return -1;
++        const Vector2D GA = K.a + Vector2D(-HANDLE_DY / 2, HANDLE_DY), GB = K.b + Vector2D(HANDLE_DY / 2, HANDLE_DY);
++        const double   DA = (G - GA).size(), DB = (G - GB).size();
++        if (std::min(DA, DB) > HANDLE_R)
++            return -1;
++        return DA <= DB ? 0 : 1;
++    }
 +
 +    // kitty's text size, one point up or down, through its remote control
 +    // socket (one per kitty process, see kitty.conf).
@@ -312,6 +437,22 @@ index 0000000..19b9e7f
 +        }
 +    }
 +
++    // One finger held still: the app's long press (its text selection). The
++    // shell hears of it (Pegar bubble). kitty: select the word, Termux style.
++    void onOneHold() {
++        S.timer.reset();
++        if (S.mode != eMode::PASS || S.down != 1)
++            return;
++        auto& f = S.f[0].id != -1 ? S.f[0] : S.f[1];
++        if (f.id == -1 || (f.last - f.start).size() > SLOP_PX)
++            return;
++        post("phonetouch", std::format("hold,{:.0f},{:.0f}", f.last.x, f.last.y));
++        if (!isKitty(f.window) || !kittyBegin(f.window, f.last))
++            return;
++        cancelClientTouch();
++        S.mode = eMode::KSEL;
++    }
++
 +    void onDown(ITouch::SDownEvent e, Event::SCallbackInfo& info) {
 +        g_lastTouch = toGlobal(e.pos);
 +        if (info.cancelled)
@@ -324,8 +465,27 @@ index 0000000..19b9e7f
 +        const auto G = toGlobal(e.pos);
 +
 +        if (S.mode == eMode::IDLE) {
++            // a handle of the kitty selection (drawn by the shell, so test it first)
++            if (K.active) {
++                const auto W = windowAt(G);
++                if (const int H = kittyHandleAt(W, G); H != -1) {
++                    info.cancelled = true;
++                    S.f[0]         = {e.touchID, G, G, W, false};
++                    S.down         = 1;
++                    S.mode         = eMode::KHANDLE;
++                    K.handle       = H;
++                    K.grabOffset   = G - (H == 0 ? K.a : K.b);
++                    post("phonetouch", "hgrab");
++                    // a right press extends the selection to the pointer
++                    kittyMods(true);
++                    kittyPointer(G - K.grabOffset, BTN_RIGHT, true);
++                    return;
++                }
++            }
 +            if (onLayerSurface(G))
 +                return; // shell, keyboard, edge gestures
++            post("phonetouch", std::format("down,{:.0f},{:.0f}", G.x, G.y));
++            kittyClear(false); // the tap clears it in kitty itself
 +            const auto W = windowAt(G);
 +            S.f[0]      = {e.touchID, G, G, W};
 +            S.down      = 1;
@@ -337,12 +497,14 @@ index 0000000..19b9e7f
 +                beginDrag(W, G, MBIND_RESIZE, C);
 +                return;
 +            }
-+            S.mode = eMode::PASS; // no timer: a one finger long press is the app's
++            S.mode = eMode::PASS;
++            startTimer(onOneHold); // the app's long press; kitty: word selection
 +            return;
 +        }
 +
 +        // a second finger
 +        if (S.mode == eMode::PASS && S.down == 1) {
++            stopTimer();
 +            auto& slot = S.f[0].id == -1 ? S.f[0] : S.f[1];
 +            slot       = {e.touchID, G, G, windowAt(G)};
 +            S.down     = 2;
@@ -384,7 +546,19 @@ index 0000000..19b9e7f
 +        f->last          = G;
 +
 +        switch (S.mode) {
-+            case eMode::PASS: return;
++            case eMode::PASS:
++                if (S.down == 1 && (f->last - f->start).size() > SLOP_PX)
++                    stopTimer(); // moved: a scroll, not a long press
++                return;
++            case eMode::KSEL:
++                info.cancelled = true;
++                K.b            = G;
++                kittyPointer(G);
++                return;
++            case eMode::KHANDLE:
++                info.cancelled = true;
++                kittyPointer(G - K.grabOffset);
++                return;
 +            case eMode::RESIZE:
 +                info.cancelled = true;
 +                dragTo(G);
@@ -539,18 +713,35 @@ index 0000000..19b9e7f
 +            case eMode::COLUMNS:
 +                Config::Actions::moveFocus(S.columnRight ? Math::DIRECTION_RIGHT : Math::DIRECTION_LEFT);
 +                break;
++            case eMode::KSEL:
++                info.cancelled = true;
++                kittyPointer(K.b, BTN_LEFT, false);
++                kittyMods(false);
++                kittyPostHandles();
++                break;
++            case eMode::KHANDLE: {
++                info.cancelled = true;
++                const auto END = f->last - K.grabOffset;
++                kittyPointer(END, BTN_RIGHT, false);
++                kittyMods(false);
++                (K.handle == 0 ? K.a : K.b) = END;
++                kittyPostHandles();
++                break;
++            }
 +            default: break;
 +        }
 +
 +        *f = {};
 +        S.down--;
++        if (MODE == eMode::PASS)
++            stopTimer();
 +        if (MODE == eMode::TWO && S.down == 1) {
 +            stopTimer();
 +            S.mode = eMode::PASS; // back to a one-finger touch for the app
 +        } else if (MODE == eMode::THREE) // three fingers that did nothing
 +            S.mode = eMode::CONSUME;
 +        else if (MODE == eMode::SWIPE || MODE == eMode::COLUMNS || MODE == eMode::RESIZE || MODE == eMode::MOVE || MODE == eMode::SWAPPED ||
-+                 MODE == eMode::ZOOM)
++                 MODE == eMode::ZOOM || MODE == eMode::KSEL || MODE == eMode::KHANDLE)
 +            S.mode = eMode::CONSUME;
 +
 +        if (S.down <= 0)
@@ -558,6 +749,11 @@ index 0000000..19b9e7f
 +    }
 +
 +    void onCancel(ITouch::SCancelEvent, Event::SCallbackInfo&) {
++        if (S.mode == eMode::KSEL || S.mode == eMode::KHANDLE) {
++            kittyPointer(S.mode == eMode::KSEL ? K.b : K.a, S.mode == eMode::KSEL ? BTN_LEFT : BTN_RIGHT, false);
++            kittyMods(false);
++            kittyPostHandles();
++        }
 +        if (S.mode == eMode::RESIZE || S.mode == eMode::MOVE)
 +            g_layoutManager->endDragTarget();
 +        if (S.mode == eMode::SWIPE)
@@ -578,6 +774,48 @@ index 0000000..19b9e7f
 +                                                             return std::format("{:.0f}, {:.0f}", g_lastTouch.x, g_lastTouch.y);
 +                                                         },
 +                                                     });
++    // hyprctl kselclear: the shell copied / pasted: drop the kitty selection
++    // and its handles
++    g_kselClearCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                         IPC::Socket1::SCommand{
++                                                             .name    = "kselclear",
++                                                             .match   = IPC::Socket1::COMMAND_MATCH_EXACT,
++                                                             .handler = [](const IPC::Socket1::SRequest&) -> IPC::Socket1::SResponse {
++                                                                 kittyClear(true);
++                                                                 return "ok";
++                                                             },
++                                                         });
++    // hyprctl kseltest X Y: the long press on kitty without a finger (tests)
++    g_kselTestCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                        IPC::Socket1::SCommand{
++                                                            .name    = "kseltest",
++                                                            .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++                                                            .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                                                                double    x = 0, y = 0, x2 = 0, y2 = 0;
++                                                                const int N = std::sscanf(r.command.c_str(), "%*s %lf %lf %lf %lf", &x, &y, &x2, &y2);
++                                                                if (N != 2 && N != 4)
++                                                                    return "usage: kseltest X Y [X2 Y2 (handle drag to there)]";
++                                                                const Vector2D G{x, y};
++                                                                const auto     W = windowAt(G);
++                                                                if (!isKitty(W))
++                                                                    return "no kitty there";
++                                                                if (!kittyBegin(W, G))
++                                                                    return "no surface";
++                                                                kittyPointer(G, BTN_LEFT, false);
++                                                                if (N == 4) {
++                                                                    kittyPointer(G, BTN_RIGHT, true);
++                                                                    kittyPointer({x2, y2});
++                                                                    kittyPointer({x2, y2}, BTN_RIGHT, false);
++                                                                    K.b = {x2, y2};
++                                                                }
++                                                                kittyMods(false);
++                                                                kittyPostHandles();
++                                                                const auto PF = g_pSeatManager->m_state.pointerFocus.lock();
++                                                                return std::format("ok origin {:.0f},{:.0f} mainbox {:.0f},{:.0f} pointerFocus {} kitty {} kbd {}", K.origin.x, K.origin.y,
++                                                                                   W->getWindowMainSurfaceBox().x, W->getWindowMainSurfaceBox().y, (void*)PF.get(), (void*)W->resource().get(),
++                                                                                   (void*)g_pSeatManager->m_state.keyboardFocus.lock().get());
++                                                            },
++                                                        });
 +    g_listeners.push_back(Event::bus()->m_events.input.touch.down.listen(onDown));
 +    g_listeners.push_back(Event::bus()->m_events.input.touch.motion.listen(onMotion));
 +    g_listeners.push_back(Event::bus()->m_events.input.touch.up.listen(onUp));
@@ -589,6 +827,13 @@ index 0000000..19b9e7f
 +    if (g_touchCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_touchCmd);
 +    g_touchCmd.reset();
++    if (g_kselClearCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_kselClearCmd);
++    g_kselClearCmd.reset();
++    if (g_kselTestCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_kselTestCmd);
++    g_kselTestCmd.reset();
++    K = {};
 +    g_listeners.clear();
 +}
 diff --git a/PhoneTouch.hpp b/PhoneTouch.hpp

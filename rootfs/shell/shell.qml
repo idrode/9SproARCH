@@ -15,6 +15,7 @@ ShellRoot {
             QuickPanel { id: panel; screen: perScreen.modelData }
             AppDrawer { id: drawer; screen: perScreen.modelData }
             SelectionMenu { screen: perScreen.modelData }
+            SelectionHandles { screen: perScreen.modelData }
             NavBar { screen: perScreen.modelData }
             Dock { screen: perScreen.modelData }
             Dock { id: floatingDock; screen: perScreen.modelData; floating: true }

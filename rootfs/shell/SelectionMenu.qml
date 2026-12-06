@@ -17,9 +17,20 @@
 //   Seleccionar todo . Ctrl+X / Ctrl+V / Ctrl+A sent to the focused window
 //                      (kitty: Ctrl+Shift+V to paste; no cut / select all
 //                      in a terminal)
-// It goes away after an action, after a few seconds, or when the focused
-// window changes. The layer is just the pill (mapped only while shown):
-// taps elsewhere go on to the app as always.
+// Termux style (with the Hyprland plugin, PhoneTouch.cpp, which posts
+// socket2 events phonetouch>>...):
+//   - it stays until you choose or touch somewhere else (phonetouch>>down;
+//     touches on the pill itself are not reported), or the window changes;
+//   - a long press (phonetouch>>hold) that selects nothing brings a "Pegar"
+//     bubble (with "Seleccionar todo" outside terminals), if the clipboard
+//     has something;
+//   - kitty: a long press selects the word and SelectionHandles.qml draws
+//     handles at its ends; after Copiar / Pegar `hyprctl kselclear` drops the
+//     selection in kitty and the handles.
+// Firefox and Chromium have their own touch menu (and handles): there it
+// stays out of the way.
+// The layer is just the pill (mapped only while shown): taps elsewhere go on
+// to the app as always.
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -30,12 +41,15 @@ PanelWindow {
     id: root
 
     property bool shown: false
+    property bool pasteOnly: false     // long press with nothing selected
     readonly property real sw: screen ? screen.width : 558
     readonly property real sh: screen ? screen.height : 1240
     property real px: sw / 2          // where the selection was touched
     property real py: sh / 2
     readonly property string appId: ToplevelManager.activeToplevel ? ToplevelManager.activeToplevel.appId : ""
     readonly property bool terminal: ["kitty", "foot", "Alacritty", "org.wezfurlong.wezterm"].includes(appId)
+    // apps with their own touch selection menu: ours would be a second one
+    readonly property bool ownMenu: ["firefox", "org.mozilla.firefox", "chromium", "google-chrome"].includes(appId)
 
     // above the finger (under it if there is no room), inside the screen
     anchors { top: true; left: true }
@@ -50,7 +64,7 @@ PanelWindow {
     WlrLayershell.namespace: "nx769j-selection-menu"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-    function hide() { shown = false; hideTimer.stop() }
+    function hide() { shown = false; pasteTimer.stop() }
     onAppIdChanged: hide()
 
     // ── Watching the selection ──────────────────────────────────────────
@@ -63,8 +77,8 @@ PanelWindow {
                   "[ \"$CLIPBOARD_STATE\" = data ] && echo sel || echo clear"]
         stdout: SplitParser {
             onRead: line => {
-                if (!root.armed) return
-                if (line === "sel") settle.restart()
+                if (!root.armed || root.ownMenu) return
+                if (line === "sel") { pasteTimer.stop(); settle.restart() }
                 else { settle.stop(); root.hide() }
             }
         }
@@ -81,12 +95,47 @@ PanelWindow {
             onStreamFinished: {
                 const m = text.match(/(-?[\d.]+),\s*(-?[\d.]+)/)
                 if (m) { root.px = +m[1]; root.py = +m[2] }
+                root.pasteOnly = false
                 root.shown = true
-                hideTimer.restart()
             }
         }
     }
-    Timer { id: hideTimer; interval: 5000; onTriggered: root.hide() }
+
+    // ── Touches from the plugin ─────────────────────────────────────────
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name !== "phonetouch")
+                return
+            const d = event.data.split(",")
+            if (d[0] === "down" || d[0] === "hgrab") {
+                settle.stop()
+                root.hide()
+            } else if (d[0] === "hold" && !root.ownMenu) {
+                // if the app selects something the watcher shows the full pill;
+                // if nothing changes, it was a long press to paste
+                root.hide()
+                root.px = +d[1]; root.py = +d[2]
+                // kitty: its selection only lands in the primary when the
+                // finger lifts (ksel), so wait for that there
+                if (!root.terminal) pasteTimer.restart()
+            } else if (d[0] === "ksel") {
+                pasteTimer.restart()
+            }
+        }
+    }
+    Timer { id: pasteTimer; interval: 700; onTriggered: clipCheck.running = true }
+    Process {
+        id: clipCheck
+        command: ["wl-paste", "--list-types"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (text.trim() === "") return       // empty clipboard: nothing to paste
+                root.pasteOnly = true
+                root.shown = true
+            }
+        }
+    }
 
     // ── Actions ─────────────────────────────────────────────────────────
     function key(mods, k) {
@@ -95,9 +144,13 @@ PanelWindow {
     function act(what) {
         hide()
         if (what === "copy")
-            Quickshell.execDetached(["sh", "-c", "wl-paste --primary --no-newline | wl-copy"])
+            // then drop kitty's touch selection and its handles (Termux does too)
+            Quickshell.execDetached(["sh", "-c", "wl-paste --primary --no-newline | wl-copy; hyprctl kselclear >/dev/null"])
         else if (what === "cut") key("CTRL", "X")
-        else if (what === "paste") key(terminal ? "CTRL SHIFT" : "CTRL", "V")
+        else if (what === "paste") {
+            if (terminal) Quickshell.execDetached(["hyprctl", "kselclear"])
+            key(terminal ? "CTRL SHIFT" : "CTRL", "V")
+        }
         else if (what === "all") key("CTRL", "A")
     }
 
@@ -116,11 +169,11 @@ PanelWindow {
             anchors.centerIn: parent
             Repeater {
                 model: [
-                    { key: "cut",   label: "Cortar",           term: false },
-                    { key: "copy",  label: "Copiar",           term: true  },
-                    { key: "paste", label: "Pegar",            term: true  },
-                    { key: "all",   label: "Seleccionar todo", term: false },
-                ].filter(b => b.term || !root.terminal)
+                    { key: "cut",   label: "Cortar",           term: false, paste: false },
+                    { key: "copy",  label: "Copiar",           term: true,  paste: false },
+                    { key: "paste", label: "Pegar",            term: true,  paste: true  },
+                    { key: "all",   label: "Seleccionar todo", term: false, paste: true  },
+                ].filter(b => (b.term || !root.terminal) && (b.paste || !root.pasteOnly))
                 delegate: Rectangle {
                     required property var modelData
                     width: lbl.implicitWidth + 24

@@ -56,6 +56,10 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("hypridle")
     -- Back to sleep when woken without the user (screen still off).
     hl.exec_cmd("nx769j-autosleep")
+    -- A virtual mouse that never moves: without any pointer device Hyprland
+    -- gives the apps no pointer, and the plugin's touch selection on kitty
+    -- (PhoneTouch.cpp: a long press = a double click) needs one.
+    hl.exec_cmd(os.getenv("HOME") .. "/src/nx769j-vpointer/nx769j-vpointer")
     hl.exec_cmd("qs")
     hl.exec_cmd("nx769j-rotate")
 end)

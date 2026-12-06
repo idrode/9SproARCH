@@ -13,6 +13,7 @@ Cada uno explica en su cabecera qué hace. Destinos:
 | `bin/nx769j-mobile-data` | `/usr/local/bin/` | mobile data behind Wi-Fi / datos móviles detrás de la wifi |
 | `etc/nx769j-mobile-data.conf.example` | `/etc/nx769j-mobile-data.conf` (600) | your APN / tu APN |
 | `systemd/*.service`, `systemd/*.target` | `/etc/systemd/system/` | services; enable / servicios; activar: `nx769j-usb-gadget nx769j-tqftpserv nx769j-rmtfs nx769j-mobile-data` |
+| `systemd/ModemManager.service.d/nx769j.conf` | `/etc/systemd/system/ModemManager.service.d/` | ModemManager keeps the modem across suspend (`--test-quick-suspend-resume`) / ModemManager conserva el módem al suspender |
 | `systemd/system-generators/*` | `/etc/systemd/system-generators/` | picks the charger target / elige el modo carga |
 | `systemd/system.conf.d/*` | `/etc/systemd/system.conf.d/` | 10 s stop timeout / parada en 10 s |
 | `network/*` | `/etc/systemd/network/` | USB network / red por USB |

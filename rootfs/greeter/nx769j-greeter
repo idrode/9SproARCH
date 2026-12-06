@@ -12,7 +12,10 @@ Login (default): run by greetd inside cage.
 The password step goes through greetd's PAM conversation, so a later
 fingerprint module (pam_fprintd) fits in as one more auth message.
 
-Lock (--lock): run in the user's Hyprland session. The same password
+Lock (--lock): run in the user's Hyprland session. If the user set a
+short PIN (nx769j-pin), the numeric keypad asks for it first, with
+"Usar contraseña" as the other way in; after PIN_MAX_FAILS wrong PINs
+only the password works, until it is used once. Otherwise the same password
 screen, shown through the ext-session-lock protocol (Gtk4SessionLock):
 if this program dies, the session stays locked. The password is checked
 with PAM (service nx769j-lock). SIGUSR1 clears what was typed, sent when
@@ -23,6 +26,7 @@ Needs LD_PRELOAD=libgtk4-layer-shell.so (see nx769j-lock).
 import getpass
 import json
 import os
+import pwd
 import signal
 import socket
 import struct
@@ -37,10 +41,17 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 LOCK = "--lock" in sys.argv[1:]
-USER = getpass.getuser() if LOCK else os.environ.get("NX769J_GREETER_USER", "alarm")
+# The phone has one user: the first regular account (uid 1000), whatever its name.
+USER = getpass.getuser() if LOCK else os.environ.get("NX769J_GREETER_USER") or pwd.getpwuid(1000).pw_name
 PAM_SERVICE = "nx769j-lock"
 SESSION_CMD = os.environ.get("NX769J_GREETER_CMD", "start-hyprland").split()
 MODEM_WAIT_SECONDS = 25
+
+# Lock screen PIN (set with nx769j-pin; hashed with scrypt).
+PIN_STATE = os.path.expanduser("~/.local/state/nx769j")
+PIN_FILE = os.path.join(PIN_STATE, "pin")
+PIN_FAILS_FILE = os.path.join(PIN_STATE, "pin-fails")
+PIN_MAX_FAILS = 5
 
 MM_BUS = "org.freedesktop.ModemManager1"
 MM_PATH = "/org/freedesktop/ModemManager1"
@@ -64,13 +75,16 @@ window { background: #0d0f14; color: #e8eaf0; }
 .pad button.action { background: #2f6fde; }
 .pad button.action:active { background: #3d7ff0; }
 .pad button.quiet { background: transparent; font-size: 22px; }
-.kbd button { font-size: 21px; min-height: 52px; min-width: 0;
-  padding: 0; border-radius: 8px; background: #1b1f29; color: #e8eaf0;
+.kbd button { font-size: 26px; min-height: 66px; min-width: 0;
+  padding: 0; border-radius: 10px; background: #1b1f29; color: #e8eaf0;
   border: none; box-shadow: none; }
 .kbd button:active { background: #2d3445; }
-.kbd button.mod { background: #262b38; font-size: 17px; }
+.kbd button.mod { background: #262b38; font-size: 19px; }
 .kbd button.mod.on { background: #3a4153; }
 .kbd button.action { background: #2f6fde; }
+.eye { background: transparent; border: none; box-shadow: none;
+  font-family: "Material Symbols Rounded"; font-size: 26px; color: #9aa0b0;
+  min-width: 48px; min-height: 44px; }
 .link { background: transparent; border: none; box-shadow: none;
   color: #8ab4ff; font-size: 16px; }
 """
@@ -131,6 +145,55 @@ def pam_check(user, password):
     if p.code == 7:  # PAM_AUTH_ERR
         return "Contraseña incorrecta"
     return p.reason or "Contraseña incorrecta"
+
+
+def pin_fails():
+    try:
+        with open(PIN_FAILS_FILE) as f:
+            return int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def set_pin_fails(n):
+    try:
+        if n == 0:
+            if os.path.exists(PIN_FAILS_FILE):
+                os.remove(PIN_FAILS_FILE)
+            return
+        os.makedirs(PIN_STATE, mode=0o700, exist_ok=True)
+        with open(PIN_FAILS_FILE, "w") as f:
+            f.write(f"{n}\n")
+    except OSError:
+        pass
+
+
+def pin_usable():
+    """Lock mode: a PIN is set and not blocked by too many failures."""
+    return LOCK and os.path.isfile(PIN_FILE) and pin_fails() < PIN_MAX_FAILS
+
+
+def pin_check(pin):
+    """None when the PIN matches, else an error text. Counts failures."""
+    import hashlib
+    import hmac
+    try:
+        with open(PIN_FILE) as f:
+            kind, n, r, p, salt, want = f.read().strip().split("$")
+        assert kind == "scrypt"
+        got = hashlib.scrypt(pin.encode(), salt=bytes.fromhex(salt), n=int(n),
+                             r=int(r), p=int(p), dklen=len(want) // 2).hex()
+    except Exception:
+        return "PIN no disponible: usa la contraseña"
+    if hmac.compare_digest(got, want):
+        set_pin_fails(0)
+        return None
+    fails = pin_fails() + 1
+    set_pin_fails(fails)
+    left = PIN_MAX_FAILS - fails
+    if left <= 0:
+        return "Demasiados intentos: usa la contraseña"
+    return f"PIN incorrecto (quedan {left} intentos)"
 
 
 # --- status line -----------------------------------------------------------
@@ -236,23 +299,36 @@ class Modem:
 # --- UI ----------------------------------------------------------------------
 
 def button(label, cb, *classes):
+    """A key. It acts when the finger lands, as phone keyboards do: a
+    Gtk.Button "clicked" needs the release inside the key, and a finger
+    that slides a little while typing fast lost the key (2-dic: 2 of 8
+    letters of a password went missing)."""
     b = Gtk.Button(label=label)
     for c in classes:
         b.add_css_class(c)
-    b.connect("clicked", lambda _b: cb())
+    press = Gtk.GestureClick(button=0)
+    press.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    # Defer: the shift key rebuilds the keyboard, this button included.
+    press.connect("pressed", lambda *_a: GLib.idle_add(lambda: cb() and False))
+    b.add_controller(press)
     return b
 
 
 class NumPad(Gtk.Grid):
-    def __init__(self, on_key, on_back, on_ok):
+    def __init__(self, on_key, on_back, on_ok, shuffle=False):
+        """shuffle: digits in a new random place each time (lock PIN), so
+        smudges or someone watching do not give the PIN away."""
         super().__init__(row_spacing=18, column_spacing=26,
                          halign=Gtk.Align.CENTER)
         self.add_css_class("pad")
-        keys = "123456789"
-        for i, k in enumerate(keys):
+        keys = list("1234567890")
+        if shuffle:
+            import random
+            random.SystemRandom().shuffle(keys)
+        for i, k in enumerate(keys[:9]):
             self.attach(button(k, lambda k=k: on_key(k)), i % 3, i // 3, 1, 1)
         self.attach(button("⌫", on_back, "quiet"), 0, 3, 1, 1)
-        self.attach(button("0", lambda: on_key("0")), 1, 3, 1, 1)
+        self.attach(button(keys[9], lambda k=keys[9]: on_key(k)), 1, 3, 1, 1)
         self.attach(button("✓", on_ok, "action"), 2, 3, 1, 1)
 
 
@@ -262,7 +338,7 @@ class Keyboard(Gtk.Box):
     SYMBOLS = ["1234567890", "@#€_&-+()/", "*\"':;!?"]
 
     def __init__(self, on_key, on_back, on_ok):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=7)
         self.add_css_class("kbd")
         self.on_key, self.on_back, self.on_ok = on_key, on_back, on_ok
         self.shift = False
@@ -270,7 +346,7 @@ class Keyboard(Gtk.Box):
         self.build()
 
     def row(self):
-        r = Gtk.Box(spacing=5, homogeneous=False)
+        r = Gtk.Box(spacing=4, homogeneous=False)
         self.append(r)
         return r
 
@@ -333,7 +409,7 @@ class Greeter(Gtk.ApplicationWindow):
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10,
                        margin_top=70, margin_bottom=24,
-                       margin_start=16, margin_end=16)
+                       margin_start=6, margin_end=6)
         self.set_child(root)
         self.clock = Gtk.Label(css_classes=["clock"])
         self.date = Gtk.Label(css_classes=["date"])
@@ -348,10 +424,16 @@ class Greeter(Gtk.ApplicationWindow):
                                justify=Gtk.Justification.CENTER)
         self.subtitle = Gtk.Label(css_classes=["subtitle"], wrap=True,
                                   justify=Gtk.Justification.CENTER)
-        self.dots = Gtk.Label(css_classes=["secret"])
+        self.dots = Gtk.Label(css_classes=["secret"], hexpand=True)
+        self.reveal = False
+        self.eye = Gtk.Button(label="visibility", css_classes=["eye"])
+        self.eye.connect("clicked", lambda _b: self.toggle_reveal())
+        dots_row = Gtk.CenterBox()
+        dots_row.set_center_widget(self.dots)
+        dots_row.set_end_widget(self.eye)
         root.append(self.title)
         root.append(self.subtitle)
-        root.append(self.dots)
+        root.append(dots_row)
         self.keys = Gtk.Box(margin_top=18)
         self.keys.set_halign(Gtk.Align.FILL)
         root.append(self.keys)
@@ -367,7 +449,7 @@ class Greeter(Gtk.ApplicationWindow):
         GLib.timeout_add_seconds(5, self.update_status)
         # Test mode, outside greetd only: show the SIM screen without a modem.
         if LOCK:
-            self.start_password()
+            self.start_unlock()
         elif os.environ.get("NX769J_GREETER_TEST") == "sim":
             self.sim_screen((MM_LOCK_SIM_PIN, 3, "/"))
         else:
@@ -425,7 +507,13 @@ class Greeter(Gtk.ApplicationWindow):
             self.subtitle.remove_css_class("error")
 
     def update_dots(self):
-        self.dots.set_text("●" * len(self.secret) if self.secret else " ")
+        shown = self.secret if self.reveal else "●" * len(self.secret)
+        self.dots.set_text(shown or " ")
+
+    def toggle_reveal(self):
+        self.reveal = not self.reveal
+        self.eye.set_label("visibility_off" if self.reveal else "visibility")
+        self.update_dots()
 
     def type(self, c):
         if not self.busy and len(self.secret) < 64:
@@ -521,10 +609,43 @@ class Greeter(Gtk.ApplicationWindow):
 
         self.work(job, done)
 
+    # lock PIN -------------------------------------------------------------
+    def start_unlock(self, error=None):
+        if not pin_usable():
+            self.start_password()
+            if error:
+                self.say(error, error=True)
+            return
+        self.screen("Introduce el PIN", "",
+                    NumPad(self.type, self.back, self.check_pin, shuffle=True),
+                    "Usar contraseña", self.start_password)
+        if error:
+            self.say(error, error=True)
+
+    def check_pin(self):
+        if self.busy or not self.secret:
+            return
+        pin, self.secret = self.secret, ""
+        self.update_dots()
+        self.say("Comprobando…")
+
+        def done(err):
+            if err is None:
+                self.get_application().finish()
+            else:
+                self.start_unlock(str(err))
+
+        self.work(lambda: pin_check(pin), done)
+
     # password -------------------------------------------------------------
     def start_password(self):
-        self.screen(f"Contraseña de {USER}", "",
-                    Keyboard(self.type, self.back, self.login))
+        if pin_usable():
+            self.screen(f"Contraseña de {USER}", "",
+                        Keyboard(self.type, self.back, self.login),
+                        "Usar PIN", self.start_unlock)
+        else:
+            self.screen(f"Contraseña de {USER}", "",
+                        Keyboard(self.type, self.back, self.login))
 
     def login(self):
         if self.busy or not self.secret:
@@ -535,6 +656,8 @@ class Greeter(Gtk.ApplicationWindow):
 
         def done(err):
             if err is None:
+                if LOCK:
+                    set_pin_fails(0)  # the password unblocks the PIN
                 self.get_application().finish()
             else:
                 self.say(str(err), error=True)
@@ -545,8 +668,13 @@ class Greeter(Gtk.ApplicationWindow):
             self.work(lambda: greetd_login(USER, password, SESSION_CMD), done)
 
     def clear(self):
-        """The screen turned on: drop what stray touches typed."""
+        """The screen turned on: drop what stray touches typed, and show
+        the PIN pad again if a PIN is set (it may have been set after this
+        lock started, or the password screen was left open)."""
         if not self.busy:
+            if LOCK and pin_usable():
+                self.start_unlock()
+                return
             self.secret = ""
             self.update_dots()
             self.say("")

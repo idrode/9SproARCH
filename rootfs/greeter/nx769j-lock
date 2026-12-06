@@ -4,6 +4,20 @@
 # in a script: a "pgrep -f" inside an "sh -c" command line would find
 # that shell itself (its text holds the pattern) and never lock.
 pgrep -f 'nx769j-greeter --lock' >/dev/null && exit 0
+
+# The lock screen is portrait only: undo a rotation (nx769j-rotate) first.
+ROT="${XDG_RUNTIME_DIR:-/tmp}/nx769j-rotation"
+if [ -s "$ROT" ] && [ "$(cat "$ROT")" != 0 ]; then
+	echo 0 > "$ROT"
+	hyprctl reload >/dev/null
+fi
+
+# Software rendering: the GL renderer once crashed inside Mesa (libgallium)
+# and a dead lock client leaves Hyprland's "oopsie" screen.
+export GSK_RENDERER=cairo
 # gtk4-layer-shell must be loaded before libwayland-client.
 export LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+:$LD_PRELOAD}
-exec /usr/local/bin/nx769j-greeter --lock
+/usr/local/bin/nx769j-greeter --lock
+# Unlocked: let nx769j-rotate follow the phone again.
+pkill -USR1 -x nx769j-rotate
+exit 0

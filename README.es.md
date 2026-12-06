@@ -38,7 +38,9 @@ Otros modelos, regiones y versiones de firmware están **sin probar**.
 | Módem: llamadas y SMS | ❌ | sin empezar |
 | Sistema Arch Linux ARM | ✅ | instalado en `userdata`, arranca solo |
 | Carga con el teléfono apagado | ✅ | pantalla apagada, LED de carga, se apaga al desenchufar, pulsación larga del botón para arrancar |
-| Interfaz gráfica | 🟡 | Hyprland + teclado en pantalla; inicio de sesión y bloqueo táctiles (PIN de la SIM + contraseña), botón de encendido y bloqueo por inactividad como en un teléfono; capa de teléfono sin empezar |
+| Interfaz gráfica | 🟡 | Hyprland + capa de teléfono con Quickshell: barra de estado, ajustes rápidos, cajón de apps, dock, gestos táctiles, menú de selección de texto; teclado en pantalla; inicio de sesión y bloqueo táctiles (PIN de la SIM, PIN de bloqueo, contraseña); notificaciones sin empezar |
+| Sensores y rotación | ✅ | por el ADSP (hexagonrpcd + iio-sensor-proxy) |
+| Suspensión y apagado | ✅ | suspensión por inactividad, vuelve a dormir si se despierta con la pantalla apagada; apagar apaga de verdad (`nx769j-pshold`) |
 
 El hardware se probó primero en el sistema de pruebas y ahora funciona en el Arch instalado.
 
@@ -53,7 +55,7 @@ El hardware se probó primero en el sistema de pruebas y ahora funciona en el Ar
 | `kernel/` | Parches sobre [linux-perpetua](https://github.com/denialwm/linux-perpetua); commit base en `kernel/BASE` |
 | `audio/` | Parche para [audioreach-topology](https://github.com/linux-msm/audioreach-topology) |
 | `initramfs/` | Initramfs: arranca Arch desde `userdata`, con consola de rescate por USB |
-| `rootfs/` | Ficheros para el sistema Arch (systemd, udev, UCM, PipeWire, pantalla de inicio de sesión); ver [rootfs/README.md](rootfs/README.md) |
+| `rootfs/` | Ficheros para el sistema Arch (systemd, udev, UCM, PipeWire, pantalla de inicio de sesión, capa de teléfono, Hyprland, teclado en pantalla, sensores); ver [rootfs/README.md](rootfs/README.md) |
 | `tools/` | MAC de fábrica, efectos de LEDs, ficheros de placa de ath12k |
 | `scripts/` | Mantenimiento del repositorio |
 

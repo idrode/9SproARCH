@@ -38,7 +38,9 @@ Other models, regions and firmware versions are **untested**.
 | Modem: calls and SMS | ❌ | not started |
 | Arch Linux ARM root filesystem | ✅ | installed in `userdata`, boots on its own |
 | Off-mode charging | ✅ | screen off, charge LED, powers off when unplugged, long power key press boots |
-| Graphical shell | 🟡 | Hyprland + on-screen keyboard; touch login and lock screen (SIM PIN + password), phone-style power key and idle lock; phone shell not started |
+| Graphical shell | 🟡 | Hyprland + Quickshell phone shell: status bar, quick settings, app drawer, dock, touch gestures, text selection menu; on-screen keyboard; touch login and lock screen (SIM PIN, lock PIN, password); notifications not started |
+| Sensors and rotation | ✅ | through the ADSP (hexagonrpcd + iio-sensor-proxy) |
+| Suspend and power off | ✅ | idle suspend, back to sleep when woken with the screen off; power off really powers off (`nx769j-pshold`) |
 
 The hardware was first tested in the test userspace and now works on the installed Arch system.
 
@@ -53,7 +55,7 @@ The hardware was first tested in the test userspace and now works on the install
 | `kernel/` | Patches on top of [linux-perpetua](https://github.com/denialwm/linux-perpetua); base commit in `kernel/BASE` |
 | `audio/` | Patch for [audioreach-topology](https://github.com/linux-msm/audioreach-topology) |
 | `initramfs/` | Initramfs: boots Arch from `userdata`, with a USB serial rescue shell |
-| `rootfs/` | Files for the Arch root filesystem (systemd, udev, UCM, PipeWire, login screen); see [rootfs/README.md](rootfs/README.md) |
+| `rootfs/` | Files for the Arch root filesystem (systemd, udev, UCM, PipeWire, login screen, phone shell, Hyprland, on-screen keyboard, sensors); see [rootfs/README.md](rootfs/README.md) |
 | `tools/` | Factory MAC addresses, LED effects, ath12k board files |
 | `scripts/` | Repository maintenance |
 

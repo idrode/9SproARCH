@@ -54,6 +54,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: button pop-in with a fixed duration
+
+- `QuickTile.qml`: the pop-in is now a `NumberAnimation` (750 ms,
+  `Easing.OutBack`, overshoot 2.2) instead of a `SpringAnimation` (too
+  fast and hard to tune), stagger 70 ms per tile.
+
 ### 2026-12-07: slower button spring
 
 - `QuickTile.qml`: pop-in slower: spring 2.2, damping 0.18, mass 1.4,

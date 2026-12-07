@@ -28,7 +28,7 @@ file, copy it here (the repo is the source of truth for the laptop).
 | `~/src/nx769j-vpointer` (virtual mouse, `make`) | `rootfs/vpointer/` |
 | `/usr/local/bin/nx769j-*` | `rootfs/bin/`, `rootfs/greeter/`, ... (see `rootfs/README.md`) |
 | `~/src/wvkbd` (on-screen keyboard) | `rootfs/wvkbd/` |
-| `/usr/local/bin/nx769j-{charger,pin,rotate,radio-status,wait-sns}` (Rust binaries; the old Python ones are kept in `/usr/local/lib/nx769j-python/`) | `rust/` (Cargo workspace; built on the laptop, same aarch64 + glibc, `cargo build --release`, then copy `target/release/nx769j-*`) |
+| `/usr/local/bin/nx769j-{greeter,charger,pin,rotate,radio-status,wait-sns}` (Rust binaries; the old Python ones are kept in `/usr/local/lib/nx769j-python/`) | `rust/` (Cargo workspace; built on the laptop, same aarch64 + glibc, `cargo build --release`, then copy `target/release/nx769j-*`; the greeter needs `gtk4-layer-shell` installed on the laptop too) |
 
 Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
@@ -54,6 +54,14 @@ if it changes the status table, to `README.md` and `README.es.md`.
 ## Change log
 
 Newest first. What changed, where, and why: what the laptop needs to know.
+
+### 2026-12-07: nx769j-greeter in Rust (no Python left on the phone)
+
+- `rust/nx769j-greeter` (gtk4 0.11 + gtk4-session-lock 0.5): `greetd.rs` (greetd IPC), `modem.rs` (ModemManager over D-Bus: wait for the modem, SIM PIN), `main.rs` (UI: login and `--lock`, scrambled PIN keypad, password keyboard, status line). Same screens, files and app id as the Python one.
+- `rust/nx769j-auth`: shared library (PAM conversation + scrypt PIN file) used by `nx769j-pin` and the greeter; `pam.rs` and the test vector moved here from `nx769j-pin`.
+- Tested on the phone: lock (wrong PIN shows the attempts left, password keyboard, unlock) and a full reboot as greetd greeter (modem search, SIM PIN, password, Hyprland session).
+- Never wrap the lock in `timeout`: killing it leaves the session locked with no surface (recovered with `nx769j-lock`, `allow_session_lock_restore`).
+- Python version in `/usr/local/lib/nx769j-python/nx769j-greeter`; removed from `rootfs/greeter/`.
 
 ### 2026-12-07: nx769j-charger in Rust
 

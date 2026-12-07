@@ -8,7 +8,7 @@ Cada uno explica en su cabecera qué hace. Destinos:
 
 | File / Fichero | Destination / Destino | Purpose / Para qué |
 |---|---|---|
-| `../rust/` | `cargo build --release` in `rust/`, copy `target/release/nx769j-*` to `/usr/local/bin/` (aarch64, needs `pam`) | the small tools rewritten in Rust: `nx769j-charger`, `nx769j-pin`, `nx769j-rotate`, `nx769j-radio-status`, `nx769j-wait-sns` / herramientas pequeñas reescritas en Rust |
+| `../rust/` | `cargo build --release` in `rust/`, copy `target/release/nx769j-*` to `/usr/local/bin/` (aarch64, needs `pam`) | the small tools rewritten in Rust: `nx769j-greeter`, `nx769j-charger`, `nx769j-pin`, `nx769j-rotate`, `nx769j-radio-status`, `nx769j-wait-sns` / herramientas pequeñas reescritas en Rust |
 | `bin/nx769j-usb-gadget` | `/usr/local/bin/` | USB serial console + network (NCM) / consola serie + red por USB |
 | `nx769j-charger` (Rust, `../rust/`) | `/usr/local/bin/` | off-mode charging / carga con el teléfono apagado |
 | `bin/nx769j-mobile-data` | `/usr/local/bin/` | mobile data behind Wi-Fi / datos móviles detrás de la wifi |
@@ -25,7 +25,7 @@ Cada uno explica en su cabecera qué hace. Destinos:
 | `ucm2/` | `/usr/share/alsa/ucm2/` | ALSA UCM |
 | `pipewire/*` | `/etc/pipewire/pipewire.conf.d/` | mono microphone / micrófono mono |
 | `wireplumber/*` | `/etc/wireplumber/wireplumber.conf.d/` | microphone channels / canales del micrófono |
-| `greeter/nx769j-greeter`, `greeter/nx769j-greeter-session` | `/usr/local/bin/` | touch login screen / inicio de sesión táctil |
+| `nx769j-greeter` (Rust, `../rust/`), `greeter/nx769j-greeter-session` | `/usr/local/bin/` | touch login and lock screen / inicio de sesión y bloqueo táctiles |
 | `greeter/config.toml` | `/etc/greetd/config.toml` | greetd |
 | `greeter/50-nx769j-greeter.rules` | `/etc/polkit-1/rules.d/` | the login screen may send the SIM PIN / el inicio de sesión puede enviar el PIN |
 | `greeter/nx769j-lock`, `greeter/nx769j-power-key`, `greeter/nx769j-screen` | `/usr/local/bin/` | lock screen (GTK software rendering: the GL renderer crashed in Mesa), power key, screen + touch on/off / bloqueo, botón de encendido, pantalla y táctil |

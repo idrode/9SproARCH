@@ -55,6 +55,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: no desktop showing beside the keyboard's rounded corners
+
+- **wvkbd** (`main.c`, patch regenerated): the exclusive zone is the keyboard's height minus the board's corner rounding (`KBD_BOARD_ROUNDING`, 28), so windows (fullscreen ones too) reach down behind the rounded top corners and the corners show the app instead of the desktop. The app's bottom 28 px sit under the keyboard.
+- Restarting it by hand: use the full path `~/.local/bin/wvkbd-mobintl -H 400 -L 260 --hidden --auto` (as `hyprland.lua` does): a bare `wvkbd-mobintl` runs the old copy in `/usr/local/bin`. Backups: `~/src/wvkbd/main.c.bak-2026-12-07`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-07`.
+
 ### 2026-12-07: the island follows the finger (elastic)
 
 - `Island.qml`: `expanded` is now read-only (`progress > 0 || dragging`); `progress` 0..1 drives size, centre offset, y, radius, scrim and fades (`mix()`); past 1 a rubber band (`1 + 0.25 * (1 - 1 / (1 + 2.5 * over))`, `stretchPx` = (progress - 1) x 220: taller, 6 % of it wider, the card kept in the middle). Drag on the capsule (closed or open) and on the scrim (open, anywhere): finger px / `openDistance` (open height - closed height). Let go: past a quarter in the pulled direction goes on. Open = `SpringAnimation` (spring 3.2, damping 0.3: the bounce), close = OutCubic. A watchdog settles a drag whose release got lost. The card is a column: future panels go in it and the open height follows.

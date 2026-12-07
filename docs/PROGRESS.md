@@ -3,6 +3,8 @@
 Newest first. / Lo más reciente primero.
 
 ## 2026-12-07
+- **EN:** Quick settings redesigned after the laptop's island: all black, icon-only buttons in mint, white and black (like its calendar, volume, wifi and Tailscale pills), M3-style sliders and cards that come in one after another. Side swipes draw a black membrane out of the edge: left goes back, right goes forward.
+- **ES:** Ajustes rápidos rediseñados a partir de la isla del portátil: todo negro, botones solo con icono en menta, blanco y negro (como sus píldoras de calendario, volumen, wifi y Tailscale), deslizadores estilo M3 y secciones que entran una tras otra. Los gestos laterales sacan una membrana negra del borde: izquierda atrás, derecha adelante.
 - **EN:** Quick settings: macOS-style line icons (MacTahoe icon theme, made bolder to match the buttons) and, next to the big clock, a GIF chosen from `~/Pictures/gifs` (tap it to pick another). The lock screen date is in Spanish again.
 - **ES:** Ajustes rápidos: iconos de línea estilo macOS (tema MacTahoe, engordados para ir a juego con los botones) y, junto al reloj grande, un GIF elegido de `~/Pictures/gifs` (al tocarlo se elige otro). La fecha del bloqueo vuelve a salir en español.
 - **EN:** The login and lock screen (`nx769j-greeter`) is now Rust too, so nothing on the phone runs Python any more. Same screens: modem search, SIM PIN, password, scrambled PIN keypad on the lock screen. Tested with a full reboot.

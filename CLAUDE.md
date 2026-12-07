@@ -55,6 +55,21 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: quick settings restyled after the laptop's island
+
+- Reference: the laptop's `~/.config/quickshell` (island `AccessPill` of calendar / volume / wifi / Tailscale, `M3.qml` dark palette, `M3Card` entrance, `BatteryPanel` session buttons, `VolumePanel` M3 slider). Read only, never edited.
+- `Theme.qml`: `qs*` palette. Panel and cards all black (user request), mint `#00ffb7` accent, pills: mint / `#000` icon, white / `#121212` icon, Tailscale on `#0d1a0d` with white icon and border, off `#1a1a1a` / `#666` icon / `#333` border.
+- `QuickTile.qml` rewritten: icon only (no label shown; user request), squircle radius 0.275 x side like the island pills, 1 px border, `kind` = mint (default) / white (Wi‑Fi, Datos, Bluetooth) / vpn (Tailscale) / action (Bloquear, Reiniciar, Apagar: always white; armed = mint + mint ring growing in with OutBack, instead of the "¿Seguro?" text). Press: lighter (x1.35) and scale 1.06, the island's hover. The old oval / square morph and per-tile pop-in are gone.
+- `SectionCard.qml` (new): the island's M3Card entrance (fade + 10 px drop, OutCubic, 70 + order x 55 ms) each time its stage shows; no titles, no padding, black (only groups and staggers). Stage 1: the 8 buttons; stage 2: sliders, Más grid, power row (8 px apart).
+- `PillSlider.qml` rewritten as the island's M3 slider: icon, thick track, vertical pill handle (thinner while dragging), stop dot, value in %; mint, grey when muted. 44 px tall for the finger.
+- `QuickPanel.qml`: black rounded sheet with shadow, 14 px margins, 10 px gaps everywhere; the flying clock now includes `clockRow` in its target position. Backups on the phone: `~/.config/quickshell.bak-2026-12-07-isla.tgz`.
+- Deploying several files: copy them to `~/.cache/qs-stage/` first, then `cp` them together (one reload, no half-updated set) and `touch` one.
+
+### 2026-12-07: side edges: a black membrane; left = back, right = forward
+
+- `Gestures.qml`: the round button with an arrow is gone. A black bulge (`Shape`, two cubic curves, CurveRenderer) grows out of the edge under the finger and follows it up and down; depth = 58 x (1 - e^(-pull/75)) (rubber band), taller as it stretches; let go, it springs back into the edge (`SpringAnimation` spring 4.5, damping 0.32). No outline, no colour change (user request).
+- Left edge = back (as before: closes the island / recents / keyboard, else `XF86Back`); right edge = forward (`XF86Forward`, the browser's next page). Backup: `~/.config/quickshell/Gestures.qml.bak-2026-12-07`.
+
 ### 2026-12-07: GIF next to the big clock; Spanish date on the lock screen
 
 - `QuickPanel.qml`: in stage 2 the clock row has the chosen GIF (`AnimatedImage`, 58 px, plays only while the panel is in stage 2) at its right edge, on the line of the time. Tapping it opens a picker over the card (`gifPicking`; `FolderListModel` of `~/Pictures/gifs`, 4 columns, first frame only as thumbnails, "Ninguno" first); it closes when the panel leaves stage 2. Nothing chosen: a dim outlined square with a `gif_box` icon. IPC for tests: `qs ipc call panel gifs`.

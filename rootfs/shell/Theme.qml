@@ -23,6 +23,31 @@ Singleton {
     readonly property color btnOn:     "#ffffff"
     readonly property color btnOnText: "#121212"
 
+    // Quick settings palette, taken from the laptop's island (its M3.qml,
+    // dark theme), but the panel and its cards all black, mint accent.
+    readonly property color qsPanel:        "#000000"   // all black (user request)
+    readonly property color qsCard:         "#000000"   // cards: black too, only spacing
+    readonly property color qsButton:       "#242827"   // buttons, rows (level 2)
+    readonly property color qsTrack:        "#2e3331"   // slider track (level 3)
+    readonly property color qsInk:          "#e4e8e6"
+    readonly property color qsInkVariant:   "#94a09b"
+    readonly property color qsAccent:       "#00ffb7"   // the island's mint
+    readonly property color qsAccentContainer: Qt.rgba(0, 1, 0.718, 0.14)
+    // Buttons: the island's access pills (calendar / volume: mint with a
+    // black icon; wifi: white with a #121212 icon; Tailscale: dark green
+    // with a white icon and border; off: dark, grey icon, hairline border).
+    readonly property color qsMint:         "#00ffb7"
+    readonly property color qsMintInk:      "#000000"
+    readonly property color qsWhite:        "#ffffff"
+    readonly property color qsWhiteInk:     "#121212"
+    readonly property color qsVpnOn:        "#0d1a0d"
+    readonly property color qsOff:          "#1a1a1a"
+    readonly property color qsOffInk:       "#666666"
+    readonly property color qsHairline:     "#333333"
+    readonly property color qsShadow:       "#80000000"
+    readonly property int   qsCardRadius:   20
+    readonly property int   qsButtonRadius: 18
+
     readonly property string font:     "Roboto"
     readonly property string icons:    "Material Symbols Rounded"
 

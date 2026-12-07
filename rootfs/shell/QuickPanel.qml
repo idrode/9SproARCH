@@ -128,7 +128,7 @@ PanelWindow {
     }
     function dragStart() {
         springAnim.stop(); easeAnim.stop(); opening()
-        _d1 = grid8.implicitHeight + Theme.barHeight + 24
+        _d1 = card8.implicitHeight + Theme.barHeight + 30
         _d2 = Math.max(120, topCol.implicitHeight + bottomCol.implicitHeight)
         _fromPx = toPx(progress)
         dragging = true
@@ -228,7 +228,7 @@ PanelWindow {
         id: sheet
         anchors.horizontalCenter: parent.horizontalCenter
         width: panel.cardWidth
-        height: card.implicitHeight + 16
+        height: card.implicitHeight + 28
         readonly property real yOpen: Theme.barHeight + 2 + (14 - Theme.barHeight - 2) * panel.e
         y: yOpen - (1 - panel.p1) * (height + yOpen + 8) + panel.bounceDy
         visible: panel.shown > 0
@@ -237,6 +237,22 @@ PanelWindow {
         opacity: Math.min(1, panel.p1 / 0.4)
         scale: 0.94 + 0.06 * Math.min(1, panel.p1 / 0.4)
         transformOrigin: Item.Top
+
+        // the panel itself: near-black like the laptop island, soft shadow
+        RectangularShadow {
+            anchors.fill: sheetBg
+            radius: sheetBg.radius
+            blur: 24
+            offset: Qt.vector2d(0, 6)
+            color: Theme.qsShadow
+            cached: true
+        }
+        Rectangle {
+            id: sheetBg
+            anchors.fill: parent
+            radius: 28
+            color: Theme.qsPanel
+        }
 
         QuickDrag { panel: panel }
 
@@ -247,9 +263,7 @@ PanelWindow {
             anchors.fill: parent
             anchors.margins: 4
             radius: 28
-            color: "#f2161618"
-            border.width: 1
-            border.color: Theme.islandEdge
+            color: Theme.qsPanel
             visible: opacity > 0
             opacity: panel.gifPicking ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
@@ -270,15 +284,17 @@ PanelWindow {
                 Text {
                     Layout.fillWidth: true
                     text: "GIF junto a la hora"
-                    font.family: Theme.font
-                    font.pixelSize: 17
-                    font.weight: Font.DemiBold
-                    color: Theme.fg
+                    font.family: Theme.barFont
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    font.letterSpacing: 1.4
+                    font.capitalization: Font.AllUppercase
+                    color: Theme.qsInkVariant
                 }
                 Rectangle {     // close
                     implicitWidth: 36; implicitHeight: 36; radius: 18
-                    color: Theme.tile
-                    Icon { anchors.centerIn: parent; text: "close"; font.pixelSize: 20 }
+                    color: Theme.qsButton
+                    Icon { anchors.centerIn: parent; text: "close"; font.pixelSize: 20; color: Theme.qsInkVariant }
                     TapHandler { onTapped: panel.gifPicking = false }
                 }
             }
@@ -300,10 +316,10 @@ PanelWindow {
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: 5
-                        radius: 18
-                        color: Theme.tile
-                        border.width: parent.chosen ? 2.5 : 0
-                        border.color: Theme.fg
+                        radius: Theme.qsButtonRadius
+                        color: parent.chosen ? Theme.qsAccentContainer : Theme.qsButton
+                        border.width: parent.chosen ? 2 : 0
+                        border.color: Theme.qsAccent
                         scale: cellTap.pressed ? 0.92 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                         Image {     // first frame only: 14 GIFs playing at once is heavy
@@ -320,10 +336,9 @@ PanelWindow {
                             visible: index === 0
                             anchors.centerIn: parent
                             text: "Ninguno"
-                            font.family: Theme.font
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            color: Theme.fgDim
+                            font.family: Theme.barFont
+                            font.pixelSize: 12
+                            color: Theme.qsInkVariant
                         }
                         TapHandler {
                             id: cellTap
@@ -336,8 +351,8 @@ PanelWindow {
 
         ColumnLayout {
             id: card
-            x: 4; y: 8
-            width: panel.cardWidth - 8
+            x: 14; y: 14
+            width: panel.cardWidth - 28
             spacing: 0
 
             // ── Stage 2, above the buttons: clock, date, sliders ────────
@@ -356,6 +371,7 @@ PanelWindow {
                     // the big clock, and the chosen GIF (~/Pictures/gifs) at the
                     // right edge, on the clock's line
                     RowLayout {
+                        id: clockRow
                         Layout.fillWidth: true
                         Layout.leftMargin: 6
                         Layout.rightMargin: 10
@@ -378,7 +394,7 @@ PanelWindow {
                                 text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
                                 font.family: Theme.barFont
                                 font.pixelSize: 15
-                                color: Theme.fgDim
+                                color: Theme.qsInkVariant
                             }
                         }
                         Item { Layout.fillWidth: true }     // pushes the GIF right
@@ -402,38 +418,42 @@ PanelWindow {
                                 visible: !gifBox.hasGif
                                 anchors.centerIn: parent
                                 width: 46; height: 46; radius: 14
-                                color: "transparent"
-                                border.width: 1.5
-                                border.color: Theme.fgDim
-                                opacity: 0.6
-                                Icon { anchors.centerIn: parent; text: "gif_box"; font.pixelSize: 22; color: Theme.fgDim }
+                                color: Theme.qsButton
+                                Icon { anchors.centerIn: parent; text: "gif_box"; font.pixelSize: 22; color: Theme.qsInkVariant }
                             }
                             TapHandler { onTapped: panel.gifPicking = true }
                         }
                     }
-                    PillSlider {
-                        Layout.fillWidth: true
-                        Layout.topMargin: 4
-                        stretch: panel.tileStretch / 2
-                        icon: "display-brightness"
-                        value: Status.brightness
-                        onMoved: v => Status.setBrightness(v)
-                    }
-                    PillSlider {
-                        Layout.fillWidth: true
-                        stretch: panel.tileStretch / 2
-                        icon: Status.muted || Status.volume === 0 ? "audio-volume-muted"
-                              : Status.volume < 0.34 ? "audio-volume-low"
-                              : Status.volume < 0.67 ? "audio-volume-medium" : "audio-volume-high"
-                        value: Status.volume
-                        onMoved: v => Status.setVolume(v)
+                    SectionCard {
+                        shownIn: panel.e > 0.3
+                        order: 0
+                        PillSlider {
+                            Layout.fillWidth: true
+                            stretch: panel.tileStretch / 2
+                            icon: "display-brightness"
+                            value: Status.brightness
+                            onMoved: v => Status.setBrightness(v)
+                        }
+                        PillSlider {
+                            Layout.fillWidth: true
+                            stretch: panel.tileStretch / 2
+                            icon: Status.muted || Status.volume === 0 ? "audio-volume-muted"
+                                  : Status.volume < 0.34 ? "audio-volume-low"
+                                  : Status.volume < 0.67 ? "audio-volume-medium" : "audio-volume-high"
+                            value: Status.volume
+                            fill: Status.muted ? Theme.qsInkVariant : Theme.qsAccent   // muted: grey, as on the laptop
+                            onMoved: v => Status.setVolume(v)
+                        }
                     }
                     Item { implicitHeight: 2 }   // + spacing: gap above the buttons
                 }
             }
 
             // ── Stage 1: the eight buttons ──────────────────────────────
-            GridLayout {
+            SectionCard {
+              id: card8
+              shownIn: panel.p1 > 0.3
+              GridLayout {
                 id: grid8
                 Layout.fillWidth: true
                 columns: 4
@@ -442,8 +462,6 @@ PanelWindow {
                 uniformCellWidths: true
 
                 QuickTile {
-                    shownIn: panel.p1 > 0.3
-                    order: 0
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: "drive-removable-media-usb"
@@ -452,10 +470,9 @@ PanelWindow {
                     onTapped: if (Status.usbLinked) Status.copyUsbSsh()   // "ssh user@addr" for the laptop
                 }
                 QuickTile {
-                    shownIn: panel.p1 > 0.3
-                    order: 1
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
+                    kind: "white"
                     icon: panel.wifiSym()
                     label: Status.wifiPowered && Status.wifi
                            ? Status.wifi.ssid.replace(/\\x20/g, " ").trim() : "Wi‑Fi"
@@ -463,20 +480,18 @@ PanelWindow {
                     onTapped: Status.setWifi(!Status.wifiPowered)
                 }
                 QuickTile {
-                    shownIn: panel.p1 > 0.3
-                    order: 2
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
+                    kind: "white"
                     icon: panel.cellSym()
                     label: Status.cell && Status.cell.tech ? "Datos " + Status.cell.tech : "Datos"
                     active: Status.cell !== null && Status.cell.state === "connected"
                     // on/off needs a switch in nx769j-mobile-data (root): shows state only
                 }
                 QuickTile {
-                    shownIn: panel.p1 > 0.3
-                    order: 3
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
+                    kind: "vpn"
                     dots: true
                     label: "Tailscale"
                     available: Status.tailscaleInstalled
@@ -484,8 +499,6 @@ PanelWindow {
                     onTapped: Status.setTailscale(!Status.tailscaleUp)
                 }
                 QuickTile {
-                    shownIn: panel.p1 > 0.3
-                    order: 4
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: "flashlight"
@@ -493,18 +506,15 @@ PanelWindow {
                     available: false        // no torch LED exposed by the kernel yet
                 }
                 QuickTile {
-                    shownIn: panel.p1 > 0.3
-                    order: 5
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
+                    kind: "white"
                     icon: Status.btOn || Status.btDevice ? "bluetooth" : "bluetooth-disabled"
                     label: Status.btDevice ? Status.btDevice.name : "Bluetooth"
                     active: Status.btOn
                     onTapped: Status.setBluetooth(!Status.btOn)
                 }
                 QuickTile {
-                    shownIn: panel.p1 > 0.3
-                    order: 6
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: "preferences-desktop-locale"
@@ -512,8 +522,6 @@ PanelWindow {
                     available: false        // no translator app yet
                 }
                 QuickTile {
-                    shownIn: panel.p1 > 0.3
-                    order: 7
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: Status.rotationLocked ? "budgie-rotation-lock-button" : "budgie-rotation-button"
@@ -521,6 +529,7 @@ PanelWindow {
                     active: !Status.rotationLocked
                     onTapped: Status.setRotationLocked(!Status.rotationLocked)
                 }
+              }
             }
 
             // ── Stage 2, below the buttons: more, and the power buttons ─
@@ -536,31 +545,28 @@ PanelWindow {
                     spacing: 10
                     Item { implicitHeight: 0 }   // + spacing: gap below the buttons
 
-                    GridLayout {
+                    SectionCard {
+                      shownIn: panel.e > 0.3
+                      order: 1
+                      GridLayout {
                         Layout.fillWidth: true
                         columns: 4
                         columnSpacing: 10
                         rowSpacing: 10
                         uniformCellWidths: true
                         QuickTile {
-                            shownIn: panel.e > 0.3
-                            order: 0
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
                             icon: "alarm"; label: "Alarma"
                             available: false
                         }
                         QuickTile {
-                            shownIn: panel.e > 0.3
-                            order: 1
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
                             icon: "screencast-recorded"; label: "Grabar"
                             available: false    // no screen recorder installed yet
                         }
                         QuickTile {
-                            shownIn: panel.e > 0.3
-                            order: 2
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
                             icon: Status.micMuted ? "audio-input-microphone-muted" : "audio-input-microphone"
@@ -570,21 +576,23 @@ PanelWindow {
                             onTapped: Status.setMicMuted(!Status.micMuted)
                         }
                         QuickTile {
-                            shownIn: panel.e > 0.3
-                            order: 3
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
                             icon: "qrscanner"; label: "QR"
                             available: false
                         }
+                      }
                     }
 
                     // Restart and power off ask for a second tap, so a
                     // stray touch cannot do them. Set apart from the
                     // toggles above (different kind of button).
-                    RowLayout {
+                    SectionCard {
+                      shownIn: panel.e > 0.3
+                      order: 2
+                      Layout.topMargin: 8      // the power buttons a little apart
+                      RowLayout {
                         Layout.fillWidth: true
-                        Layout.topMargin: 14
                         spacing: 10
                         uniformCellSizes: true
                         Repeater {
@@ -596,17 +604,16 @@ PanelWindow {
                             delegate: QuickTile {
                                 required property var modelData
                                 required property int index
-                                shownIn: panel.e > 0.3
-                                order: 4 + index
                                 Layout.fillWidth: true
-                                implicitHeight: 76 + panel.tileStretch
-                                alwaysWhite: true
-                                danger: panel.confirmKey === modelData.key
+                                implicitHeight: 60 + panel.tileStretch
+                                kind: "action"
+                                armed: panel.confirmKey === modelData.key
                                 icon: modelData.icon
-                                label: danger ? "¿Seguro?" : modelData.label
+                                label: armed ? "¿Seguro?" : modelData.label
                                 onTapped: panel.power(modelData.key)
                             }
                         }
+                      }
                     }
                     Item { implicitHeight: 0 }
                 }
@@ -619,8 +626,8 @@ PanelWindow {
     // card's fading in, so it grows and melts into the big clock.
     readonly property real fromX: Theme.barPad
     readonly property real fromY: (Theme.barHeight + Theme.barTop - smallClock.implicitHeight) / 2
-    readonly property real toX: sheet.x + card.x + sectTop.x + topCol.x + clockCol.x + bigClock.x
-    readonly property real toY: sheet.y + card.y + sectTop.y + topCol.y + clockCol.y + bigClock.y
+    readonly property real toX: sheet.x + card.x + sectTop.x + topCol.x + clockRow.x + clockCol.x + bigClock.x
+    readonly property real toY: sheet.y + card.y + sectTop.y + topCol.y + clockRow.y + clockCol.y + bigClock.y
     readonly property real clockT: e * e * (3 - 2 * e)   // smoothstep
     readonly property real bigRatio: 52 / Theme.barFontSize
     Item {

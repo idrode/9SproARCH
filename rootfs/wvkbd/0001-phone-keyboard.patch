@@ -76,15 +76,17 @@ index fd6591a..4b5f71b 100644
  };
  
 diff --git a/drw.c b/drw.c
-index 89ec8d8..fab5da8 100644
+index 89ec8d8..7f4a1be 100644
 --- a/drw.c
 +++ b/drw.c
-@@ -219,6 +219,35 @@ drw_do_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+@@ -219,6 +219,46 @@ drw_do_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
      }
  }
  
 +/* Fill the rounded rectangle x,y,w,h only inside the clip rectangle cx,cy,cw,ch
 + * (repaint a piece of the board without squaring its corners). */
++Color drw_corner_fill = {.bgra = {0, 0, 0, 0}};
++
 +void
 +drw_fill_rounded_clipped(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
 +                         uint32_t w, uint32_t h, int rounding, uint32_t cx,
@@ -96,8 +98,17 @@ index 89ec8d8..fab5da8 100644
 +    cairo_save(d->cairo);
 +    cairo_rectangle(d->cairo, cx, cy, cw, ch);
 +    cairo_clip(d->cairo);
-+    cairo_set_operator(d->cairo, CAIRO_OPERATOR_CLEAR);
-+    cairo_paint(d->cairo);
++    if (drw_corner_fill.bgra[3]) {  // the corners: filled, not see-through
++        cairo_set_operator(d->cairo, CAIRO_OPERATOR_SOURCE);
++        cairo_set_source_rgba(d->cairo, drw_corner_fill.bgra[2] / 255.0,
++                              drw_corner_fill.bgra[1] / 255.0,
++                              drw_corner_fill.bgra[0] / 255.0,
++                              drw_corner_fill.bgra[3] / 255.0);
++        cairo_paint(d->cairo);
++    } else {
++        cairo_set_operator(d->cairo, CAIRO_OPERATOR_CLEAR);
++        cairo_paint(d->cairo);
++    }
 +    cairo_set_operator(d->cairo, CAIRO_OPERATOR_SOURCE);
 +    double r = rounding, deg = M_PI / 180.0;
 +    cairo_new_sub_path(d->cairo);
@@ -115,7 +126,7 @@ index 89ec8d8..fab5da8 100644
  void
  drw_fill_rectangle(struct drwsurf *d, Color color, uint32_t x, uint32_t y,
                     uint32_t w, uint32_t h, int rounding)
-@@ -276,10 +305,68 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
+@@ -276,10 +316,68 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
          cairo_destroy(drwbuf->cairo);
      drwbuf->cairo = cairo_create(drwbuf->cairo_surf);
      cairo_scale(drwbuf->cairo, drwsurf->scale, drwsurf->scale);
@@ -186,20 +197,22 @@ index 89ec8d8..fab5da8 100644
 +    cairo_restore(d->cairo);
 +}
 diff --git a/drw.h b/drw.h
-index 060cb00..b027ae1 100644
+index 060cb00..3a179ed 100644
 --- a/drw.h
 +++ b/drw.h
-@@ -45,6 +45,9 @@ void drw_do_clear(struct drwsurf *ds, uint32_t x, uint32_t y,
+@@ -45,6 +45,11 @@ void drw_do_clear(struct drwsurf *ds, uint32_t x, uint32_t y,
                        uint32_t w, uint32_t h);
  void drw_do_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                        uint32_t w, uint32_t h, bool fill, int rounding);
++/* what shows outside the board's rounded corners (alpha 0: nothing) */
++extern Color drw_corner_fill;
 +void drw_fill_rounded_clipped(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
 +                             uint32_t w, uint32_t h, int rounding, uint32_t cx,
 +                             uint32_t cy, uint32_t cw, uint32_t ch);
  void drw_fill_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                          uint32_t w, uint32_t h, int rounding);
  void drw_over_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
-@@ -54,6 +57,14 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+@@ -54,6 +59,14 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                     uint32_t w, uint32_t h, uint32_t b, const char *label,
                     PangoFontDescription *font_description);
  
@@ -215,7 +228,7 @@ index 060cb00..b027ae1 100644
  
  #endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..439eb15 100644
+index ea3be7e..4558a9e 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -107,6 +107,19 @@ kbd_next_layer(struct kbd *kb, struct key *k, bool invert)
@@ -1068,7 +1081,7 @@ index ea3be7e..439eb15 100644
      }
  }
  
-@@ -708,15 +1322,14 @@ kbd_draw_layout(struct kbd *kb)
+@@ -708,15 +1322,18 @@ kbd_draw_layout(struct kbd *kb)
      if (kb->debug)
          fprintf(stderr, "Draw layout\n");
  
@@ -1080,6 +1093,10 @@ index ea3be7e..439eb15 100644
 -    }
 +    // the board covers the top row too (it no longer floats)
 +    drw_do_clear(d, 0, 0, kb->w, kb->h);
++    // under the rounded top corners: the space bar's white, so no gap
++    // shows the desktop beside the corners (user request)
++    if (drw_corner_fill.bgra[3])
++        drw_fill_rectangle(d, drw_corner_fill, 0, 0, kb->w, kb->h, 0);
 +    drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h,
 +                       kbd_float_height(kb->layout, kb->h) ? KBD_BOARD_ROUNDING
 +                                                           : kb->corner_radius);
@@ -1603,7 +1620,7 @@ index d42c19f..6f9662f 100644
    {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
    {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
 diff --git a/main.c b/main.c
-index 221fecc..f079495 100644
+index 221fecc..a58cb3b 100644
 --- a/main.c
 +++ b/main.c
 @@ -74,6 +74,25 @@ static uint32_t height, normal_height, landscape_height;
@@ -1723,19 +1740,13 @@ index 221fecc..f079495 100644
  }
  
  void
-@@ -837,12 +894,21 @@ show()
+@@ -837,12 +894,16 @@ show()
      zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
      zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
      if (keyboard.exclusive) {
--        zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, height);
 +        // the top row (⌃ and its keys) is part of the board: windows
-+        // end above the whole keyboard, except the rounded top corners:
-+        // the windows go on behind them (the keyboard is above), so the
-+        // corners show the app, not the desktop under it
-+        uint32_t round = kbd_float_height(keyboard.layout, height)
-+                             ? KBD_BOARD_ROUNDING : (uint32_t)keyboard.corner_radius;
-+        zwlr_layer_surface_v1_set_exclusive_zone(layer_surface,
-+                                                 height > round ? height - round : height);
++        // end above the whole keyboard
+         zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, height);
      }
      zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface, false);
      zwlr_layer_surface_v1_add_listener(layer_surface, &layer_surface_listener,
@@ -1746,7 +1757,15 @@ index 221fecc..f079495 100644
  }
  
  void
-@@ -930,6 +996,7 @@ main(int argc, char **argv)
+@@ -922,6 +983,7 @@ main(int argc, char **argv)
+     keyboard.layers = (enum layout_id *)&layers;
+     keyboard.landscape_layers = (enum layout_id *)&landscape_layers;
+     keyboard.schemes = schemes;
++    drw_corner_fill = schemes[0].fg;     // the space bar's white
+     keyboard.landscape = true;
+     keyboard.layer_index = 0;
+     keyboard.preferred_scale = 1;
+@@ -930,6 +992,7 @@ main(int argc, char **argv)
      keyboard.corner_radius = 0;
      keyboard.show_popup = true;
      keyboard.show_highlight = true;
@@ -1754,7 +1773,7 @@ index 221fecc..f079495 100644
  
      uint8_t alpha = 0;
      bool alpha_defined = false;
-@@ -1275,6 +1342,8 @@ main(int argc, char **argv)
+@@ -1275,6 +1338,8 @@ main(int argc, char **argv)
  
      if (!hidden)
          show();
@@ -1763,7 +1782,7 @@ index 221fecc..f079495 100644
  
      struct pollfd fds[2];
      int WAYLAND_FD = 0;
-@@ -1292,6 +1361,7 @@ main(int argc, char **argv)
+@@ -1292,6 +1357,7 @@ main(int argc, char **argv)
      sigaddset(&signal_mask, SIGUSR1);
      sigaddset(&signal_mask, SIGUSR2);
      sigaddset(&signal_mask, SIGRTMIN);
@@ -1771,7 +1790,7 @@ index 221fecc..f079495 100644
      sigaddset(&signal_mask, SIGPIPE);
      if (sigprocmask(SIG_BLOCK, &signal_mask, NULL) == -1) {
          die("Failed to disable handled signals: %d\n", errno);
-@@ -1304,7 +1374,41 @@ main(int argc, char **argv)
+@@ -1304,7 +1370,41 @@ main(int argc, char **argv)
  
      while (run_display) {
          wl_display_flush(display);
@@ -1814,7 +1833,7 @@ index 221fecc..f079495 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
-@@ -1320,12 +1424,31 @@ main(int argc, char **argv)
+@@ -1320,12 +1420,31 @@ main(int argc, char **argv)
  
              if (read(fds[SIGNAL_FD].fd, &si, sizeof(si)) != sizeof(si))
                  fprintf(stderr, "Signal read error: %d", errno);

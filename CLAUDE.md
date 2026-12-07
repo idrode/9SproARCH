@@ -55,10 +55,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
-### 2026-12-07: no desktop showing beside the keyboard's rounded corners
+### 2026-12-07: keyboard corners filled white
 
-- **wvkbd** (`main.c`, patch regenerated): the exclusive zone is the keyboard's height minus the board's corner rounding (`KBD_BOARD_ROUNDING`, 28), so windows (fullscreen ones too) reach down behind the rounded top corners and the corners show the app instead of the desktop. The app's bottom 28 px sit under the keyboard.
-- Restarting it by hand: use the full path `~/.local/bin/wvkbd-mobintl -H 400 -L 260 --hidden --auto` (as `hyprland.lua` does): a bare `wvkbd-mobintl` runs the old copy in `/usr/local/bin`. Backups: `~/src/wvkbd/main.c.bak-2026-12-07`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-07`.
+- **wvkbd** (`drw.c`, `drw.h`, `keyboard.c`, `main.c`; patch regenerated): outside the board's rounded top corners the surface is now the space bar's white (`drw_corner_fill` = `schemes[0].fg`) instead of transparent, so with an app fullscreen no desktop shows beside the corners. `kbd_draw_layout` fills the whole surface white before the rounded board; `drw_fill_rounded_clipped` (partial redraws) paints the clip white instead of clearing it.
+- Tried first and reverted: exclusive zone minus the rounding (windows reaching behind the corners). It hid the bottom 28 px of the app, Firefox's address bar text included.
+- Restarting it by hand: use the full path `~/.local/bin/wvkbd-mobintl -H 400 -L 260 --hidden --auto` (as `hyprland.lua` does): a bare `wvkbd-mobintl` runs the old copy in `/usr/local/bin`. Backups: `~/src/wvkbd/{main,drw,keyboard}.c.bak-2026-12-07`, `drw.h.bak-2026-12-07`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-07`.
 
 ### 2026-12-07: the island follows the finger (elastic)
 

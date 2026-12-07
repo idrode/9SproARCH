@@ -11,8 +11,9 @@ ShellRoot {
             id: perScreen
             required property var modelData
             StatusBar { screen: perScreen.modelData }
+            Wallpaper { screen: perScreen.modelData }   // at the bottom, under everything
             Island { id: island; screen: perScreen.modelData }
-            QuickPanel { id: panel; screen: perScreen.modelData }
+            QuickPanel { id: panel; screen: perScreen.modelData; island: island }
             AppDrawer { id: drawer; screen: perScreen.modelData }
             SelectionMenu { screen: perScreen.modelData }
             SelectionHandles { screen: perScreen.modelData }
@@ -62,6 +63,7 @@ ShellRoot {
                 function toggle() { island.toggle() }
                 function open()   { island.open() }
                 function close()  { island.close() }
+                function wallpapers() { island.openWallpapers() }
             }
         }
     }

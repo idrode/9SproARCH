@@ -3,6 +3,8 @@
 Newest first. / Lo más reciente primero.
 
 ## 2026-12-07
+- **EN:** Wallpapers drawn by the phone shell itself (no extra program), with a cross-fade; a picker in the island, like the laptop's, opened from the quick settings.
+- **ES:** Fondos de pantalla pintados por la propia shell del teléfono (sin otro programa), con fundido; selector en la isla, como el del portátil, que se abre desde los ajustes rápidos.
 - **EN:** The island is now black and wide like the iPhone's, in a taller status bar; open, it shows the same htop-like system view as the laptop's island (CPU and memory graphs, per-core bars, memory, load, uptime, top processes).
 - **ES:** La isla ahora es negra y ancha como la del iPhone, en una barra de estado más alta; abierta, muestra la misma vista de sistema tipo htop que la isla del portátil (gráficas de CPU y memoria, barras por núcleo, memoria, carga, tiempo encendido, procesos que más gastan).
 - **EN:** Quick settings redesigned after the laptop's island: all black, icon-only buttons in mint, white and black (like its calendar, volume, wifi and Tailscale pills), M3-style sliders and cards that come in one after another. Side swipes draw a black membrane out of the edge: left goes back, right goes forward.

@@ -55,6 +55,13 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: wallpapers by Quickshell, picker in the island
+
+- No hyprpaper on the phone (until now Hyprland's default wallpaper showed): `Wallpaper.qml`, a `WlrLayer.Background` full-screen layer, image cropped to fill (`PreserveAspectCrop`, decoded at screen size), cross-fade 450 ms between two `Image`s, black when none. File name in `Status.wallpaper`, kept in `~/.local/state/nx769j-wallpaper` (`Status.setWallpaper()`), folder `~/Pictures/wallpapers` (the laptop's 21 copied there).
+- `WallpaperPicker.qml`: after the laptop island's picker (thumbnails radius 12, faint outline, white outline + white dot on the one in use, zoom 1.04 on press, timer-sand placeholder while decoding) but portrait thumbnails 112 x 224 in two rows that scroll sideways (`GridView` `FlowTopToBottom`, horizontal flick only), so the island's vertical open / close drag never fights the scrolling. `FolderListModel`: new files show up alone. Opened at the one in use.
+- `Island.qml`: `mode` "sys" (default) / "wallpaper" (`openWallpapers()`), back to "sys" once closed; `SysInfo` polls only in "sys". `QuickPanel.qml`: "Fondo" button (`image-x-generic` from MacTahoe, white + thickened) in the Más card (a fifth tile, so a second row), closes the panel and opens the picker; gets `island` from `shell.qml`. IPC: `qs ipc call island wallpapers`.
+- Backup on the phone: `~/.config/quickshell.bak-2026-12-07-fondos.tgz`.
+
 ### 2026-12-07: keyboard corners filled white
 
 - **wvkbd** (`drw.c`, `drw.h`, `keyboard.c`, `main.c`; patch regenerated): outside the board's rounded top corners the surface is now the space bar's white (`drw_corner_fill` = `schemes[0].fg`) instead of transparent, so with an app fullscreen no desktop shows beside the corners. `kbd_draw_layout` fills the whole surface white before the rounded board; `drw_fill_rounded_clipped` (partial redraws) paints the clip white instead of clearing it.

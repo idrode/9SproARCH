@@ -190,6 +190,23 @@ Singleton {
         clockGifFile.setText(name + "\n")
     }
 
+    // ── Wallpaper (Wallpaper.qml, picker in the island) ─────────────────
+    // A file name in ~/Pictures/wallpapers, "" = none (black); kept across
+    // reboots. Drawn by Quickshell itself, no hyprpaper.
+    readonly property string wallDir: Quickshell.env("HOME") + "/Pictures/wallpapers"
+    property string wallpaper: ""
+    FileView {
+        id: wallpaperFile
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+              + "/nx769j-wallpaper"
+        onLoaded: root.wallpaper = text().trim()
+        onLoadFailed: root.wallpaper = ""
+    }
+    function setWallpaper(name) {
+        wallpaper = name
+        wallpaperFile.setText(name + "\n")
+    }
+
     // ── Screen rotation (nx769j-rotate) ─────────────────────────────────
     // Locked: the screen stays portrait. The flag is a file, so it
     // survives reboots; nx769j-rotate rereads it on SIGUSR1.

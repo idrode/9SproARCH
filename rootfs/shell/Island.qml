@@ -2,7 +2,10 @@
 // the iPhone's Dynamic Island. It is meant to become a control centre for
 // the open apps; for now it opens into a black card with the system view of
 // the laptop's island (SysHtopView: CPU / memory graphs and an htop-like
-// header). More panels go into the card's column.
+// header). More panels go into the card's column; `mode` picks the one
+// shown: "sys" (the default) or "wallpaper" (WallpaperPicker.qml, opened
+// from the quick settings or `qs ipc call island wallpapers`). Back to
+// "sys" once closed.
 //
 // It follows the finger, like the quick settings: `progress` goes 0
 // (closed) .. 1 (open) and drives its size, place, corners and fades.
@@ -38,7 +41,10 @@ PanelWindow {
                       spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
     NumberAnimation { id: easeClose; target: root; property: "progress"; to: 0
                       duration: Theme.animShrink; easing.type: Easing.OutCubic }
+    property string mode: "sys"
+    onExpandedChanged: if (!expanded) mode = "sys"
     function open()   { easeClose.stop(); springOpen.restart() }
+    function openWallpapers() { mode = "wallpaper"; open() }
     function close()  { springOpen.stop(); easeClose.restart() }
     function toggle() { progress > 0.5 ? close() : open() }
 
@@ -170,9 +176,19 @@ PanelWindow {
 
             // The laptop island's system pill (graphs + htop-like header)
             SysHtopView {
+                visible: root.mode === "sys"
                 sysState: sysInfo
                 viewWidth: card.width
                 viewHeight: 112
+            }
+
+            // Wallpapers (~/Pictures/wallpapers)
+            WallpaperPicker {
+                visible: root.mode === "wallpaper"
+                active: visible && root.expanded
+                viewWidth: card.width
+                Layout.preferredWidth: card.width
+                Layout.preferredHeight: implicitHeight
             }
         }
     }
@@ -189,6 +205,6 @@ PanelWindow {
     // ── System state, polled only while the card is open ────────────────
     SysInfo {
         id: sysInfo
-        active: root.expanded
+        active: root.expanded && root.mode === "sys"
     }
 }

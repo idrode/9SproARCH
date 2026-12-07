@@ -31,6 +31,7 @@ import Qt.labs.folderlistmodel
 PanelWindow {
     id: panel
 
+    property var island: null       // Island.qml (the wallpaper picker lives there)
     // 0 hidden, 1 first stage, 2 full; past 2 the card stretches.
     property real progress: 0
     readonly property real stretchPx: Math.max(0, progress - 2) * 200
@@ -580,6 +581,13 @@ PanelWindow {
                             stretch: panel.tileStretch
                             icon: "qrscanner"; label: "QR"
                             available: false
+                        }
+                        QuickTile {
+                            Layout.fillWidth: true
+                            stretch: panel.tileStretch
+                            icon: "image-x-generic"; label: "Fondo"
+                            // the wallpaper picker lives in the island
+                            onTapped: { panel.close(); if (panel.island) panel.island.openWallpapers() }
                         }
                       }
                     }

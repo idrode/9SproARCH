@@ -8,7 +8,7 @@ this repository is GPL-2.0). Changes: every fill colour set to white, so
 Then made bolder with `tools/thicken-icons.py 0.4` (a white outline on every
 shape; Inkscape's stray `stroke-width`s removed), as the theme's own bold
 variant has only half of them. File names are the theme's, without
-`-symbolic`.
+`-symbolic`. `image-x-generic.svg` (wallpaper button) was added later from the same commit.
 
 `flashlight.svg` is not from the theme (it has no torch icon): drawn for this
 repository in the same style, GPL-2.0 like the rest.

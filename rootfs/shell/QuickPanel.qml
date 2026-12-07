@@ -391,9 +391,11 @@ PanelWindow {
                     }
 
                     // Restart and power off ask for a second tap, so a
-                    // stray touch cannot do them.
+                    // stray touch cannot do them. Set apart from the
+                    // toggles above (different kind of button).
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.topMargin: 14
                         spacing: 10
                         uniformCellSizes: true
                         Repeater {

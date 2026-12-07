@@ -54,6 +54,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: gap above the power buttons
+
+- `QuickPanel.qml`: the Bloquear / Reiniciar / Apagar row has
+  `Layout.topMargin: 14` (24 px from the toggles instead of 10), to set
+  the actions apart from the toggles.
+
 ### 2026-12-07: quick settings buttons shorter, bordered
 
 - `QuickTile.qml`: height = 0.74 x width. 1.5 px border in the ink colour

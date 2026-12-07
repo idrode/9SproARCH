@@ -88,6 +88,5 @@ PanelWindow {
             font.pixelSize: Theme.barGlyph - 3
             Layout.leftMargin: -5
         }
-        BarText { text: Status.batteryPct + "%" }
     }
 }

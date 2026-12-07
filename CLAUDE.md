@@ -55,6 +55,10 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: no battery % in the status bar
+
+- `StatusBar.qml`: the percentage next to the battery icon is gone (user request); the icon's fill still shows the level.
+
 ### 2026-12-07: iPhone-like island with the laptop's system view; taller bar
 
 - `Island.qml`: capsule black, no border, 210 x 48 (was ~92 x 22), stays with an app fullscreen (the fullscreen pull strip is gone), 20 px left of the centre while closed (`Theme.islandWidth/Height/Shift`; the app drawer and quick settings pull zones now end at its edges, `Theme.islandLeft/Right`), compact icon 21 / text 16; open: black card, radius 40. Its content is now the laptop island's SysInfo pill (the one under the player in the intermediate menu): `SysHtopView.qml` (CPU / memory `MiniGraph`s on the left, htop-like header on the right: a bar per core + total, Mem / Swp, Tasks / Load, Uptime, top 3 processes; labels mint, colours by threshold `Theme.cpuLine/cpuFill/memLine/memFill`). Font 14, graphs 150 px wide (the island is wider than the laptop's).

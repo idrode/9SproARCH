@@ -15,6 +15,9 @@ fi
 # Software rendering: the GL renderer once crashed inside Mesa (libgallium)
 # and a dead lock client leaves Hyprland's "oopsie" screen.
 export GSK_RENDERER=cairo
+# Spanish date and texts, like the login screen (nx769j-greeter-session):
+# the session itself still runs with LANG=C.
+export LANG=es_ES.UTF-8
 # gtk4-layer-shell must be loaded before libwayland-client.
 export LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+:$LD_PRELOAD}
 /usr/local/bin/nx769j-greeter --lock

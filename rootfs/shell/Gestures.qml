@@ -1,18 +1,21 @@
 // Edge gestures, Android style. One full-screen transparent overlay whose
 // input mask is only the edge strips, so the rest of the screen goes to the
-// windows; the feedback (pill, back arrow) is drawn anywhere on it.
+// windows; the feedback (pill, back membrane) is drawn anywhere on it.
 //
 //   bottom edge, short swipe up ...... dock over the apps (Dock floating)
 //   bottom edge, long swipe up ....... workspace overview (ScrollOverview,
 //                                      the laptop's plugin; touch inside it:
 //                                      drag scrolls, tap opens, hold+drag moves)
 //   bottom-left corner, swipe up ..... new workspace (first empty one)
-//   left or right edge, swipe in ..... back: closes the island / recents /
+//   left edge, swipe in .............. back: closes the island / recents /
 //                                      keyboard, else sends XF86Back
+//   right edge, swipe in ............. forward: sends XF86Forward (the
+//                                      browser's next page)
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import QtQuick
+import QtQuick.Shapes
 
 PanelWindow {
     id: root
@@ -52,6 +55,9 @@ PanelWindow {
         if (recents.shown)   { recents.close(); return }
         if (Status.keyboardShown) { Status.setKeyboard(false); return }
         Hyprland.dispatch('hl.dsp.send_shortcut({ mods = "", key = "XF86Back" })')
+    }
+    function forward() {
+        Hyprland.dispatch('hl.dsp.send_shortcut({ mods = "", key = "XF86Forward" })')
     }
     function showRecents() { island.close(); panel.close(); recents.open() }
     function showDock() {
@@ -128,14 +134,14 @@ PanelWindow {
         Behavior on x { NumberAnimation { duration: Theme.animFast } }
     }
 
-    // ── Side edges: back ────────────────────────────────────────────────
+    // ── Side edges: back (left), forward (right) ─────────────────────────
     readonly property int backDistance: 60
 
     component BackEdge: Item {
         id: edge
         property bool fromLeft: true
         readonly property real pull: drag.active ? Math.max(0, fromLeft ? drag.activeTranslation.x : -drag.activeTranslation.x) : 0
-        readonly property real pressY: drag.centroid.pressPosition.y + y
+        readonly property real fingerY: drag.centroid.position.y + y
         width: root.suspended ? 0 : Theme.edgeWidth
         anchors { top: parent.top; bottom: parent.bottom
                   topMargin: Theme.barHeight; bottomMargin: Theme.navHeight }
@@ -146,7 +152,7 @@ PanelWindow {
             dragThreshold: 6
             onActiveChanged: {
                 if (active) edge.lastPull = 0
-                else if (edge.lastPull > root.backDistance) root.back()
+                else if (edge.lastPull > root.backDistance) edge.fromLeft ? root.back() : root.forward()
             }
             onActiveTranslationChanged: if (active) edge.lastPull = edge.pull
         }
@@ -156,22 +162,63 @@ PanelWindow {
     BackEdge { id: leftZone;  anchors.left: parent.left;   fromLeft: true }
     BackEdge { id: rightZone; anchors.right: parent.right; fromLeft: false }
 
-    // The back arrow: a bubble that grows out of the edge.
+    // The back membrane: a soft bulge that grows out of the edge under the
+    // finger, stretches with resistance (rubber band) and, let go, springs
+    // back into the edge like the quick settings card. All black.
     Repeater {
         model: [leftZone, rightZone]
-        Rectangle {
+        Shape {
+            id: mem
             required property var modelData
             readonly property var edge: modelData
-            readonly property real grow: Math.min(1, edge.pull / root.backDistance)
-            visible: edge.pull > 2
-            width: 44; height: 44; radius: 22
-            color: grow >= 1 ? "#e8e8e8" : "#3a3a3e"
-            x: edge.fromLeft ? -width + grow * (width + 10) : root.width - grow * (width + 10)
-            y: edge.pressY - height / 2
-            Icon {
-                anchors.centerIn: parent
-                text: "arrow_back"
-                color: parent.grow >= 1 ? "#000000" : "#ffffff"
+            readonly property bool dragging: edge.pull > 0
+            readonly property real maxDepth: 58
+            // rubber band: grows fast at first, then ever slower
+            function rubber(p) { return maxDepth * (1 - Math.exp(-p / 75)) }
+            property real depth: 0      // how far it bulges out, px
+            property real cy: 0         // its centre, follows the finger
+
+            anchors.fill: parent
+            visible: depth > 0.5
+            preferredRendererType: Shape.CurveRenderer
+
+            Connections {
+                target: mem.edge
+                function onPullChanged() {
+                    if (mem.edge.pull <= 0) return
+                    release.stop()
+                    mem.depth = mem.rubber(mem.edge.pull)
+                }
+                function onFingerYChanged() {
+                    if (mem.dragging || mem.depth < 1) mem.cy = mem.edge.fingerY
+                }
+            }
+            onDraggingChanged: if (!dragging) release.restart()
+            // back into the edge with a little wobble, like the panel's spring
+            SpringAnimation { id: release; target: mem; property: "depth"; to: 0
+                              spring: 4.5; damping: 0.32; epsilon: 0.3 }
+
+            // the bell: wide and flat where it leaves the edge, round at the tip
+            readonly property real d: Math.max(0, depth)
+            readonly property real h: 170 + d * 2.2      // taller as it stretches
+            readonly property real sx: edge.fromLeft ? 1 : -1
+            readonly property real x0: edge.fromLeft ? -2 : root.width + 2
+            function px(v) { return x0 + sx * v }
+
+            ShapePath {
+                fillColor: "#000000"   // black, like the OLED around it
+                strokeColor: "transparent"   // all black, no outline
+                startX: mem.x0; startY: mem.cy - mem.h / 2
+                PathCubic {
+                    control1X: mem.x0;               control1Y: mem.cy - mem.h * 0.22
+                    control2X: mem.px(mem.d + 2);     control2Y: mem.cy - mem.h * 0.24
+                    x: mem.px(mem.d + 2);             y: mem.cy
+                }
+                PathCubic {
+                    control1X: mem.px(mem.d + 2);     control1Y: mem.cy + mem.h * 0.24
+                    control2X: mem.x0;               control2Y: mem.cy + mem.h * 0.22
+                    x: mem.x0;                       y: mem.cy + mem.h / 2
+                }
             }
         }
     }

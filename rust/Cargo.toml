@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["nx769j-wait-sns", "nx769j-radio-status", "nx769j-rotate", "nx769j-pin"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-2.0-only"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -8,6 +8,7 @@ Cada uno explica en su cabecera qué hace. Destinos:
 
 | File / Fichero | Destination / Destino | Purpose / Para qué |
 |---|---|---|
+| `../rust/` | `cargo build --release` in `rust/`, copy `target/release/nx769j-*` to `/usr/local/bin/` (aarch64, needs `pam`) | the small tools rewritten in Rust: `nx769j-pin`, `nx769j-rotate`, `nx769j-radio-status`, `nx769j-wait-sns` / herramientas pequeñas reescritas en Rust |
 | `bin/nx769j-usb-gadget` | `/usr/local/bin/` | USB serial console + network (NCM) / consola serie + red por USB |
 | `bin/nx769j-charger` | `/usr/local/bin/` | off-mode charging / carga con el teléfono apagado |
 | `bin/nx769j-mobile-data` | `/usr/local/bin/` | mobile data behind Wi-Fi / datos móviles detrás de la wifi |
@@ -28,7 +29,7 @@ Cada uno explica en su cabecera qué hace. Destinos:
 | `greeter/config.toml` | `/etc/greetd/config.toml` | greetd |
 | `greeter/50-nx769j-greeter.rules` | `/etc/polkit-1/rules.d/` | the login screen may send the SIM PIN / el inicio de sesión puede enviar el PIN |
 | `greeter/nx769j-lock`, `greeter/nx769j-power-key`, `greeter/nx769j-screen` | `/usr/local/bin/` | lock screen (GTK software rendering: the GL renderer crashed in Mesa), power key, screen + touch on/off / bloqueo, botón de encendido, pantalla y táctil |
-| `greeter/nx769j-pin` | `/usr/local/bin/` | short PIN for the lock screen (`nx769j-pin`, `--remove`); login and sudo keep the password / PIN corto del bloqueo; inicio de sesión y sudo siguen con la contraseña |
+| `nx769j-pin` (Rust, `../rust/`) | `/usr/local/bin/` | short PIN for the lock screen (`nx769j-pin`, `--remove`); login and sudo keep the password / PIN corto del bloqueo; inicio de sesión y sudo siguen con la contraseña |
 | `greeter/nx769j-lock.pam` | `/etc/pam.d/nx769j-lock` | lock screen password / contraseña del bloqueo |
 | `greeter/50-nx769j-power-key.conf` | `/etc/systemd/logind.conf.d/` | short press locks, long press powers off / pulsación corta bloquea, larga apaga |
 | `hypr/nx769j.lua` | `~/.config/hypr/` + `require("nx769j")` in `hyprland.lua` | power key bind, lock restore, hypridle, nx769j-autosleep |
@@ -41,9 +42,10 @@ Cada uno explica en su cabecera qué hace. Destinos:
 | `hypr/50-nx769j-suspend.rules` | `/etc/polkit-1/rules.d/` | wheel may suspend (hypridle, 90 s) even with other sessions open / suspender sin contraseña |
 | `udev/93-nx769j-backlight.rules` | `/etc/udev/rules.d/` | video group may set the brightness (hypridle restores it) / brillo para el grupo video |
 | `shell/*.qml` | `~/.config/quickshell/` (started from `nx769j.lua`) | phone shell: transparent status bar, quick settings pulled down from the bar's right part in two stages (8 buttons under the bar, then clock, sliders, more buttons and power; follows the finger, elastic), island with the system usage, bottom bar, edge gestures, home-screen dock (only on an empty workspace; short swipe up shows it over the apps), app drawer pulled down from the bar's left part (blurred screen, search; terminal tools open in kitty), text selection menu that stays until you touch elsewhere, a "Pegar" bubble on a long press that selects nothing, handles on kitty selections (`SelectionHandles.qml`); not shown in Firefox/Chromium, which have their own (needs `wl-clipboard` and the plugin's `hyprctl touchpos` / `kselclear` and socket2 `phonetouch>>` events) / barra, ajustes rápidos, isla con el consumo, gestos, dock, lanzador de apps, menú copiar/pegar estilo Termux |
-| `sensors/` | `nx769j-sensors.service`, `nx769j-wait-sns` and `iio-sensor-proxy-nx769j.conf` (drop-in) in systemd, `81-nx769j-sensors.rules` in udev; hexagonrpcd + libssc + iio-sensor-proxy (`-Dssc-support=enabled`) built in /usr/local | sensors on the ADSP (accelerometer, light, proximity, compass): hexagonrpcd starts the sensors PD with the phone's own DSP firmware and registry (not in this repo; `hexagonrpcd-registry-write.patch` lets it save the registry) / sensores del ADSP |
+| `sensors/` | `nx769j-sensors.service` and `iio-sensor-proxy-nx769j.conf` (drop-in) in systemd, `81-nx769j-sensors.rules` in udev; `nx769j-wait-sns` (Rust, `../rust/`) in `/usr/local/bin/`; hexagonrpcd + libssc + iio-sensor-proxy (`-Dssc-support=enabled`) built in /usr/local | sensors on the ADSP (accelerometer, light, proximity, compass): hexagonrpcd starts the sensors PD with the phone's own DSP firmware and registry (not in this repo; `hexagonrpcd-registry-write.patch` lets it save the registry) / sensores del ADSP |
+| `nx769j-radio-status` (Rust, `../rust/`) | `/usr/local/bin/` (started by `Status.qml`) | wifi and mobile network for the status bar, one JSON line when it changes / wifi y red móvil para la barra |
 | `shell/nx769j-sysmon` | `/usr/local/bin/` | CPU, memory, temperatures and battery draw for the island, one JSON line a second / consumo del sistema para la isla |
-| `greeter/nx769j-rotate` | `/usr/local/bin/` (started from `nx769j.lua`) | screen rotation from the accelerometer (lock screen stays portrait; lock tile in quick settings) / rotación de pantalla |
+| `nx769j-rotate` (Rust, `../rust/`) | `/usr/local/bin/` (started from `nx769j.lua`) | screen rotation from the accelerometer (lock screen stays portrait; lock tile in quick settings) / rotación de pantalla |
 | `wvkbd/` | `build.sh` in a wvkbd 0.21 tree, `wvkbd-mobintl -H 400 -L 260 --hidden --auto` | iPad-like Spanish keyboard: light, drag a key down for its grey character, hold a vowel for accents, hold ⇧ for caps lock, floating top row (typing preview; `>` slides out Esc/Tab/Ctrl/Alt/arrows); `--auto` shows it only on a tapped text field / teclado tipo iPad, sale solo al tocar un campo de texto |
 | (`sudoers.d/10-wheel`) | `/etc/sudoers.d/10-wheel`: `%wheel ALL=(ALL:ALL) ALL` | sudo for the user, asking the password / sudo con contraseña |
 

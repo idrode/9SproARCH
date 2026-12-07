@@ -54,6 +54,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: quick settings buttons shorter, bordered
+
+- `QuickTile.qml`: height = 0.74 x width. 1.5 px border in the ink colour
+  (white when off, `#121212` when on), animated like the icon and text.
+
 ### 2026-12-07: quick settings buttons, oval off / square on
 
 - `QuickTile.qml`: height = 0.86 x width (a little wider than tall).

@@ -3,6 +3,8 @@
 Newest first. / Lo más reciente primero.
 
 ## 2026-12-07
+- **EN:** The island is now black and wide like the iPhone's, in a taller status bar; open, it shows the same htop-like system view as the laptop's island (CPU and memory graphs, per-core bars, memory, load, uptime, top processes).
+- **ES:** La isla ahora es negra y ancha como la del iPhone, en una barra de estado más alta; abierta, muestra la misma vista de sistema tipo htop que la isla del portátil (gráficas de CPU y memoria, barras por núcleo, memoria, carga, tiempo encendido, procesos que más gastan).
 - **EN:** Quick settings redesigned after the laptop's island: all black, icon-only buttons in mint, white and black (like its calendar, volume, wifi and Tailscale pills), M3-style sliders and cards that come in one after another. Side swipes draw a black membrane out of the edge: left goes back, right goes forward.
 - **ES:** Ajustes rápidos rediseñados a partir de la isla del portátil: todo negro, botones solo con icono en menta, blanco y negro (como sus píldoras de calendario, volumen, wifi y Tailscale), deslizadores estilo M3 y secciones que entran una tras otra. Los gestos laterales sacan una membrana negra del borde: izquierda atrás, derecha adelante.
 - **EN:** Quick settings: macOS-style line icons (MacTahoe icon theme, made bolder to match the buttons) and, next to the big clock, a GIF chosen from `~/Pictures/gifs` (tap it to pick another). The lock screen date is in Spanish again.

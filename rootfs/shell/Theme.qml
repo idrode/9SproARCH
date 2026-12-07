@@ -48,17 +48,24 @@ Singleton {
     readonly property int   qsCardRadius:   20
     readonly property int   qsButtonRadius: 18
 
+    // CPU / memory colours by threshold (the laptop's M3.cpuLine & co.):
+    // blue, yellow past 50 / 60 %, red past 80 / 85 %
+    function cpuLine(v) { return v > 80 ? "#f87171" : v > 50 ? "#fbbf24" : "#7dd3fc" }
+    function cpuFill(v) { return v > 80 ? "#dc2626" : v > 50 ? "#f59e0b" : "#0ea5e9" }
+    function memLine(v) { return v > 85 ? "#f87171" : v > 60 ? "#fbbf24" : "#a5f3fc" }
+    function memFill(v) { return v > 85 ? "#dc2626" : v > 60 ? "#f59e0b" : "#06b6d4" }
+
     readonly property string font:     "Roboto"
     readonly property string icons:    "Material Symbols Rounded"
 
-    readonly property int barHeight:   36
+    readonly property int barHeight:   46   // tall enough for a big island
     readonly property int barTop:      8    // extra room above the bar's content
     readonly property int barText:     13   // default size of Label (whole shell)
     readonly property int barIcon:     17   // default size of Icon (whole shell)
     // The status bar's own text and glyphs: kitty's font (Nerd Font icons).
     readonly property string barFont:  "CaskaydiaCove NF"
-    readonly property int barFontSize: 15
-    readonly property int barGlyph:    18
+    readonly property int barFontSize: 16
+    readonly property int barGlyph:    19
     readonly property int barPad:      14   // side margins, away from the rounded corners
 
     // An app fullscreen (three fingers up) on the shown workspace: the

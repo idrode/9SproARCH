@@ -1,7 +1,9 @@
-// The island: a capsule over the centre of the status bar, for the phone
-// talking to you (iPhone-like): for now, tap it (or pull it down) and it
-// grows into a card with the system usage: CPU, memory, temperatures,
-// battery draw. Later: notifications. Tap outside or swipe it up to close.
+// The island: a black capsule over the centre of the status bar, wide like
+// the iPhone's Dynamic Island. It is meant to become a control centre for
+// the open apps; for now, tap it (or pull it down) and it grows into a
+// black card with the system view of the laptop's island (SysHtopView:
+// CPU / memory graphs and an htop-like header). Tap outside or swipe it up
+// to close.
 // (Quick settings live in QuickPanel.qml, pulled from the bar's right part.)
 //
 // One full-screen transparent layer holds both states, so the morph is just
@@ -10,7 +12,6 @@
 // touches anywhere else go to the windows below; open, it is the whole
 // screen, so a tap outside the card closes it.
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
@@ -52,7 +53,8 @@ PanelWindow {
     // ── The capsule ─────────────────────────────────────────────────────
 
     readonly property int cardWidth: width - 16
-    readonly property int compactHeight: Theme.barHeight - Theme.barTop - 6
+    readonly property int compactHeight: 34
+    readonly property int compactWidth: 210     // iPhone-like: well over a third of the width
 
     // App fullscreen: the capsule hides; a pull down from the top centre
     // (between the clock and the quick settings zone) opens the card.
@@ -73,15 +75,13 @@ PanelWindow {
     Rectangle {
         id: capsule
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.expanded ? 8 : 3 + Theme.barTop
-        width:  root.expanded ? root.cardWidth : Math.max(92, compact.implicitWidth + 24)
-        height: root.expanded ? card.implicitHeight + 32 : root.compactHeight
-        radius: root.expanded ? 32 : height / 2
-        color: Theme.island
+        y: root.expanded ? 8 : Theme.barTop + (Theme.barHeight - Theme.barTop - root.compactHeight) / 2
+        width:  root.expanded ? root.cardWidth : Math.max(root.compactWidth, compact.implicitWidth + 32)
+        height: root.expanded ? card.implicitHeight + 36 : root.compactHeight
+        radius: root.expanded ? 40 : height / 2
+        color: "#000000"            // black, no border (iPhone)
         visible: (root.expanded || !Theme.appFullscreen) && opacity > 0
         opacity: root.expanded ? 1 : Status.barOpacity   // quick settings coming down
-        border.color: Theme.islandEdge
-        border.width: 1
         clip: true
 
         // Grow with a small overshoot (spring-like), shrink without.
@@ -118,13 +118,13 @@ PanelWindow {
 
             Icon {
                 text: Status.charging ? "bolt" : (Status.btDevice ? "headphones" : "calendar_today")
-                font.pixelSize: 14
+                font.pixelSize: 17
                 color: Status.charging ? Theme.ok : Theme.fg
                 anchors.verticalCenter: parent.verticalCenter
             }
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 12
+                font.pixelSize: 14
                 text: Status.charging ? Status.batteryPct + "%"
                     : Status.btDevice ? Status.btDevice.name
                     : Status.now.toLocaleDateString(Qt.locale("es_ES"), "ddd d MMM")
@@ -134,8 +134,8 @@ PanelWindow {
         // ── Open: the card ──────────────────────────────────────────────
         ColumnLayout {
             id: card
-            x: 16; y: 16
-            width: root.cardWidth - 32      // fixed: no reflow while it grows
+            x: 18; y: 18
+            width: root.cardWidth - 36      // fixed: no reflow while it grows
             spacing: 14
             opacity: root.expanded ? 1 : 0
             visible: opacity > 0
@@ -146,96 +146,18 @@ PanelWindow {
                 }
             }
 
-            // Header: what this is, how long the phone has been up.
-            RowLayout {
-                Layout.fillWidth: true
-                Icon { text: "monitoring"; font.pixelSize: 20 }
-                Label { text: "Sistema"; font.pixelSize: 16; font.weight: Font.Medium }
-                Item { Layout.fillWidth: true }
-                Label {
-                    text: root.sys ? "encendido " + root.uptimeText(root.sys.uptime) : ""
-                    font.pixelSize: 12
-                    color: Theme.fgDim
-                }
-            }
-
-            Meter {
-                icon: "memory"
-                title: "CPU"
-                value: root.cpu
-                detail: root.cpu < 0 ? "…" : Math.round(root.cpu * 100) + " % · "
-                        + (root.sys ? (root.sys.freq / 1e6).toFixed(1) + " GHz" : "")
-            }
-            Meter {
-                icon: "memory_alt"
-                title: "Memoria"
-                value: root.sys ? 1 - root.sys.memAvail / root.sys.memTotal : 0
-                detail: root.sys ? ((root.sys.memTotal - root.sys.memAvail) / 1048576).toFixed(1)
-                        + " / " + (root.sys.memTotal / 1048576).toFixed(1) + " GB" : "…"
-            }
-            Meter {
-                icon: Status.charging ? "battery_charging_full" : "battery_full"
-                title: "Batería"
-                value: Status.batteryPct / 100
-                good: true
-                detail: Status.batteryPct + " %" + (root.watts > 0.05 ? " · " + root.watts.toFixed(1) + " W" : "")
-                        + (root.sys ? " · " + ({ "Charging": "cargando", "Discharging": "gastando",
-                                                  "Full": "llena", "Not charging": "en pausa" }[root.sys.status] || "") : "")
-            }
-
-            // Temperatures and load, in one row of small cards.
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Repeater {
-                    model: [
-                        { label: "CPU",     value: root.sys ? Math.round(root.sys.cpuTemp / 1000) + "°" : "–" },
-                        { label: "GPU",     value: root.sys ? Math.round(root.sys.gpuTemp / 1000) + "°" : "–" },
-                        { label: "Batería", value: root.sys ? Math.round(root.sys.batTemp / 1000) + "°" : "–" },
-                        { label: "Carga",   value: root.sys ? root.sys.load : "–" },
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        implicitHeight: 58
-                        radius: 18
-                        color: Theme.tile
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 1
-                            Label { anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.value; font.pixelSize: 18 }
-                            Label { anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.label; font.pixelSize: 11; color: Theme.fgDim }
-                        }
-                    }
-                }
+            // The laptop island's system pill (graphs + htop-like header)
+            SysHtopView {
+                sysState: sysInfo
+                viewWidth: card.width
+                viewHeight: 112
             }
         }
     }
 
-    // ── System usage (nx769j-sysmon), sampled only while the card is open ──
-    property var sys: null
-    property real cpu: -1           // 0..1, -1 until two samples
-    property var _prev: null
-    readonly property real watts: sys ? Math.abs(sys.cur) * sys.volt / 1e12 : 0
-    function uptimeText(s) {
-        const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60)
-        return h > 0 ? h + " h " + m + " min" : m + " min"
-    }
-    Process {
-        running: root.expanded
-        command: ["nx769j-sysmon"]
-        onRunningChanged: if (!running) { root._prev = null; root.cpu = -1 }
-        stdout: SplitParser {
-            onRead: line => {
-                let d
-                try { d = JSON.parse(line) } catch (e) { return }
-                if (root._prev && d.total > root._prev.total)
-                    root.cpu = (d.busy - root._prev.busy) / (d.total - root._prev.total)
-                root._prev = d
-                root.sys = d
-            }
-        }
+    // ── System state, polled only while the card is open ────────────────
+    SysInfo {
+        id: sysInfo
+        active: root.expanded
     }
 }

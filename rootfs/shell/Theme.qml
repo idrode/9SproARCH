@@ -58,13 +58,13 @@ Singleton {
     readonly property string font:     "Roboto"
     readonly property string icons:    "Material Symbols Rounded"
 
-    readonly property int barHeight:   72   // tall enough for a big island (60 px)
+    readonly property int barHeight:   60   // tall enough for the island (48 px)
     readonly property int barTop:      8    // extra room above the bar's content
     // The closed island (Island.qml): its size and how far left of the
     // centre it sits. The pull zones of the app drawer (left) and quick
     // settings (right) end at its edges.
     readonly property int islandWidth:  210
-    readonly property int islandHeight: 60
+    readonly property int islandHeight: 48
     readonly property int islandShift:  -20
     function islandLeft(screenW)  { return screenW / 2 + islandShift - islandWidth / 2 }
     function islandRight(screenW) { return screenW / 2 + islandShift + islandWidth / 2 }
@@ -77,7 +77,7 @@ Singleton {
     readonly property int barPad:      14   // side margins, away from the rounded corners
 
     // An app fullscreen (three fingers up) on the shown workspace: the
-    // island and the bottom bars step aside (the status bar stays).
+    // bottom bars step aside (the status bar and the island stay).
     readonly property bool appFullscreen: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.hasFullscreen : false
 
     // Gestures (Gestures.qml, NavBar.qml).

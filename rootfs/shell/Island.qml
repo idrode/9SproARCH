@@ -30,7 +30,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay       // over the on-screen keyboard
     WlrLayershell.namespace: "nx769j-island"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    mask: Region { item: root.expanded ? scrim : Theme.appFullscreen ? pullStrip : capsule }
+    mask: Region { item: root.expanded ? scrim : capsule }
 
     // Dims the screen behind the open card; a tap here closes it.
     Rectangle {
@@ -58,22 +58,6 @@ PanelWindow {
     readonly property int compactShift: Theme.islandShift
     readonly property int compactWidth: Theme.islandWidth
 
-    // App fullscreen: the capsule hides; a pull down from the top centre
-    // (between the clock and the quick settings zone) opens the card.
-    Item {
-        id: pullStrip
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
-        width: parent.width * 0.3
-        height: Theme.barHeight + 6
-        DragHandler {
-            enabled: Theme.appFullscreen && !root.expanded
-            target: null
-            xAxis.enabled: false
-            dragThreshold: 4
-            onActiveTranslationChanged: if (active && activeTranslation.y > 24) root.open()
-        }
-    }
-
     Rectangle {
         id: capsule
         anchors.horizontalCenter: parent.horizontalCenter
@@ -84,7 +68,7 @@ PanelWindow {
         height: root.expanded ? card.implicitHeight + 36 : root.compactHeight
         radius: root.expanded ? 40 : height / 2
         color: "#000000"            // black, no border (iPhone)
-        visible: (root.expanded || !Theme.appFullscreen) && opacity > 0
+        visible: opacity > 0        // also with an app fullscreen (user request)
         opacity: root.expanded ? 1 : Status.barOpacity   // quick settings coming down
         clip: true
 
@@ -122,13 +106,13 @@ PanelWindow {
 
             Icon {
                 text: Status.charging ? "bolt" : (Status.btDevice ? "headphones" : "calendar_today")
-                font.pixelSize: 24
+                font.pixelSize: 21
                 color: Status.charging ? Theme.ok : Theme.fg
                 anchors.verticalCenter: parent.verticalCenter
             }
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 18
+                font.pixelSize: 16
                 text: Status.charging ? Status.batteryPct + "%"
                     : Status.btDevice ? Status.btDevice.name
                     : Status.now.toLocaleDateString(Qt.locale("es_ES"), "ddd d MMM")

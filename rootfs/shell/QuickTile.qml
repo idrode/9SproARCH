@@ -1,4 +1,5 @@
 // Quick settings button (QuickPanel.qml): a rounded square with an icon
+// (icon = a MacTahoe symbolic icon name, see SymIcon.qml and icons/)
 // and a short label inside, a little wider than tall, bordered in its ink colour. Off: oval; on: a
 // rounded square (the corners animate). On: white with dark (#121212) icon and text;
 // off: dark tile, white. Informational/unavailable ones are dimmed.
@@ -71,11 +72,11 @@ Rectangle {
     Column {
         anchors.centerIn: parent
         spacing: 8
-        Icon {
+        SymIcon {
             visible: !tile.dots
             anchors.horizontalCenter: parent.horizontalCenter
-            text: tile.icon
-            font.pixelSize: 30
+            name: tile.icon
+            size: 28
             color: tile.ink
             Behavior on color { ColorAnimation { duration: Theme.animNormal } }
         }

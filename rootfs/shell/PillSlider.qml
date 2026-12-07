@@ -24,10 +24,10 @@ Rectangle {
             NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
     }
-    Icon {
-        anchors { left: parent.left; leftMargin: 13; verticalCenter: parent.verticalCenter }
-        text: slider.icon
-        font.pixelSize: 20
+    SymIcon {
+        anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+        name: slider.icon
+        size: 20
         color: Theme.btnOnText      // always over the (white) fill
     }
     MouseArea {

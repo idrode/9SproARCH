@@ -77,6 +77,29 @@ PanelWindow {
     function open()   { opening(); goTo(1) }
     function openFull() { opening(); goTo(2) }
     function close()  { goTo(0) }
+
+    // MacTahoe icons for the Wi-Fi / Datos buttons (same thresholds as
+    // Status.wifiIcon / cellIcon, which the bar still uses)
+    function wifiSym() {
+        if (!Status.wifiPowered) return "network-wireless-disabled"
+        const w = Status.wifi
+        if (!w) return "nm-signal-0"
+        if (w.dbm >= -55) return "nm-signal-100"
+        if (w.dbm >= -67) return "nm-signal-75"
+        if (w.dbm >= -75) return "nm-signal-50"
+        return "nm-signal-25"
+    }
+    function cellSym() {
+        const c = Status.cell
+        if (!c || c.state === "disabled" || c.state === "failed")
+            return "network-cellular-disabled"
+        const q = c.quality
+        if (q >= 70) return "network-cellular-signal-excellent"
+        if (q >= 45) return "network-cellular-signal-good"
+        if (q >= 25) return "network-cellular-signal-ok"
+        if (q > 0)   return "network-cellular-signal-low"
+        return "network-cellular-signal-none"
+    }
     function toggle() { expanded ? close() : open() }
 
     // nothing of the panel is drawn until the capture of the screen is in
@@ -253,14 +276,16 @@ PanelWindow {
                         Layout.fillWidth: true
                         Layout.topMargin: 4
                         stretch: panel.tileStretch / 2
-                        icon: "light_mode"
+                        icon: "display-brightness"
                         value: Status.brightness
                         onMoved: v => Status.setBrightness(v)
                     }
                     PillSlider {
                         Layout.fillWidth: true
                         stretch: panel.tileStretch / 2
-                        icon: Status.muted || Status.volume === 0 ? "volume_off" : "volume_up"
+                        icon: Status.muted || Status.volume === 0 ? "audio-volume-muted"
+                              : Status.volume < 0.34 ? "audio-volume-low"
+                              : Status.volume < 0.67 ? "audio-volume-medium" : "audio-volume-high"
                         value: Status.volume
                         onMoved: v => Status.setVolume(v)
                     }
@@ -282,7 +307,7 @@ PanelWindow {
                     order: 0
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: "usb"
+                    icon: "drive-removable-media-usb"
                     label: "USB"
                     active: Status.usbLinked
                     onTapped: if (Status.usbLinked) Status.copyUsbSsh()   // "ssh user@addr" for the laptop
@@ -292,7 +317,7 @@ PanelWindow {
                     order: 1
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: Status.wifiIcon()
+                    icon: panel.wifiSym()
                     label: Status.wifiPowered && Status.wifi
                            ? Status.wifi.ssid.replace(/\\x20/g, " ").trim() : "Wi‑Fi"
                     active: Status.wifiPowered
@@ -303,7 +328,7 @@ PanelWindow {
                     order: 2
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: Status.cellIcon()
+                    icon: panel.cellSym()
                     label: Status.cell && Status.cell.tech ? "Datos " + Status.cell.tech : "Datos"
                     active: Status.cell !== null && Status.cell.state === "connected"
                     // on/off needs a switch in nx769j-mobile-data (root): shows state only
@@ -324,7 +349,7 @@ PanelWindow {
                     order: 4
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: "flashlight_on"
+                    icon: "flashlight"
                     label: "Linterna"
                     available: false        // no torch LED exposed by the kernel yet
                 }
@@ -333,7 +358,7 @@ PanelWindow {
                     order: 5
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: Status.btDevice ? "bluetooth_connected" : (Status.btOn ? "bluetooth" : "bluetooth_disabled")
+                    icon: Status.btOn || Status.btDevice ? "bluetooth" : "bluetooth-disabled"
                     label: Status.btDevice ? Status.btDevice.name : "Bluetooth"
                     active: Status.btOn
                     onTapped: Status.setBluetooth(!Status.btOn)
@@ -343,7 +368,7 @@ PanelWindow {
                     order: 6
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: "translate"
+                    icon: "preferences-desktop-locale"
                     label: "Traductor"
                     available: false        // no translator app yet
                 }
@@ -352,7 +377,7 @@ PanelWindow {
                     order: 7
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: Status.rotationLocked ? "screen_lock_portrait" : "screen_rotation"
+                    icon: Status.rotationLocked ? "budgie-rotation-lock-button" : "budgie-rotation-button"
                     label: "Rotación"
                     active: !Status.rotationLocked
                     onTapped: Status.setRotationLocked(!Status.rotationLocked)
@@ -391,7 +416,7 @@ PanelWindow {
                             order: 1
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
-                            icon: "screen_record"; label: "Grabar"
+                            icon: "screencast-recorded"; label: "Grabar"
                             available: false    // no screen recorder installed yet
                         }
                         QuickTile {
@@ -399,7 +424,7 @@ PanelWindow {
                             order: 2
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
-                            icon: Status.micMuted ? "mic_off" : "mic"
+                            icon: Status.micMuted ? "audio-input-microphone-muted" : "audio-input-microphone"
                             label: "Micro"
                             available: Status.source !== null
                             active: !Status.micMuted
@@ -410,7 +435,7 @@ PanelWindow {
                             order: 3
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
-                            icon: "qr_code_scanner"; label: "QR"
+                            icon: "qrscanner"; label: "QR"
                             available: false
                         }
                     }
@@ -425,9 +450,9 @@ PanelWindow {
                         uniformCellSizes: true
                         Repeater {
                             model: [
-                                { key: "lock",   icon: "lock",               label: "Bloquear" },
-                                { key: "reboot", icon: "restart_alt",        label: "Reiniciar" },
-                                { key: "off",    icon: "power_settings_new", label: "Apagar" },
+                                { key: "lock",   icon: "system-lock-screen", label: "Bloquear" },
+                                { key: "reboot", icon: "system-reboot",      label: "Reiniciar" },
+                                { key: "off",    icon: "system-shutdown",    label: "Apagar" },
                             ]
                             delegate: QuickTile {
                                 required property var modelData

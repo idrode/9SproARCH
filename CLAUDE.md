@@ -55,6 +55,13 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: quick settings icons from MacTahoe
+
+- `rootfs/shell/icons/`: 32 symbolic SVGs from vinceliuice/MacTahoe-icon-theme (GPL-3.0, `COPYING` + `README.md` in the folder; commit `839848b`), every fill set to white; `flashlight.svg` drawn by us (the theme has no torch). Names are the theme's without `-symbolic`.
+- `SymIcon.qml` (new): `Image` (sourceSize x2 for the scale-2 panel) + `MultiEffect` colorization 1.0 with `color`, so the white SVG takes the ink colour and keeps its own alpha (dim signal bars, slashed icons); the colour animates like before.
+- `QuickTile.qml` / `PillSlider.qml`: `SymIcon` (28 / 20 px) instead of the Material Symbols `Icon`; `icon` is now an icon file name. `QuickPanel.qml`: every button and slider uses a MacTahoe name; `wifiSym()` / `cellSym()` pick the signal icon (same thresholds as `Status.wifiIcon/cellIcon`, which the status bar still uses). Volume icon has low / medium / high. Rotation uses `budgie-rotation-button` (the theme's `rotation-allowed` is the same arrow as Reiniciar). Bluetooth connected shows the plain icon (the device name is the label). Tailscale keeps its dots.
+- Backup on the phone: `~/.config/quickshell.bak-2026-12-07-iconos.tgz`.
+
 ### 2026-12-07: nx769j-greeter in Rust (no Python left on the phone)
 
 - `rust/nx769j-greeter` (gtk4 0.11 + gtk4-session-lock 0.5): `greetd.rs` (greetd IPC), `modem.rs` (ModemManager over D-Bus: wait for the modem, SIM PIN), `main.rs` (UI: login and `--lock`, scrambled PIN keypad, password keyboard, status line). Same screens, files and app id as the Python one.

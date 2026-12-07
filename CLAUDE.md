@@ -54,6 +54,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: quick settings buttons, oval off / square on
+
+- `QuickTile.qml`: height = 0.86 x width (a little wider than tall).
+  Off: fully rounded (oval, radius = height / 2); on (or power buttons):
+  radius 26, a rounded square; the radius animates (`animNormal`).
+
 ### 2026-12-07: square quick settings buttons
 
 - `QuickTile.qml`: square (`implicitHeight` = its width from the grid),

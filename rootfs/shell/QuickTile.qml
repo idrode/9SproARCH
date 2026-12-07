@@ -1,5 +1,6 @@
 // Quick settings button (QuickPanel.qml): a rounded square with an icon
-// and a short label inside. On: white with dark (#121212) icon and text;
+// and a short label inside, a little wider than tall. Off: oval; on: a
+// rounded square (the corners animate). On: white with dark (#121212) icon and text;
 // off: dark tile, white. Informational/unavailable ones are dimmed.
 // dots: draws the Tailscale mark (3x3 dots) instead of the icon.
 import QtQuick
@@ -19,8 +20,11 @@ Rectangle {
     readonly property bool lit: active || alwaysWhite
     readonly property color ink: lit && !danger ? Theme.btnOnText : Theme.fg
 
-    implicitHeight: Math.max(70, width) + stretch   // square (width set by the grid)
-    radius: 26
+    // a little wider than tall (width set by the grid)
+    implicitHeight: Math.max(70, Math.round(width * 0.86)) + stretch
+    // off: oval (fully rounded); on: morphs into a rounded square
+    radius: lit ? 26 : Math.min(width, height) / 2
+    Behavior on radius { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
     color: danger ? Theme.accent : lit ? Theme.btnOn : Theme.tile
     Behavior on color { ColorAnimation { duration: Theme.animNormal } }
     opacity: available ? 1 : 0.45

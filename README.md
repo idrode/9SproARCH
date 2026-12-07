@@ -56,7 +56,7 @@ The hardware was first tested in the test userspace and now works on the install
 | `audio/` | Patch for [audioreach-topology](https://github.com/linux-msm/audioreach-topology) |
 | `initramfs/` | Initramfs: boots Arch from `userdata`, with a USB serial rescue shell |
 | `rootfs/` | Files for the Arch root filesystem (systemd, udev, UCM, PipeWire, login screen, phone shell, Hyprland, on-screen keyboard, sensors); see [rootfs/README.md](rootfs/README.md) |
-| `tools/` | Factory MAC addresses, LED effects, ath12k board files |
+| `tools/` | Factory MAC addresses, LED effects, ath12k board files, `thicken-icons.py` (bolder symbolic icons) |
 | `scripts/` | Repository maintenance |
 
 ## Not included

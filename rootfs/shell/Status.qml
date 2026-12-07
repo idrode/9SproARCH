@@ -174,6 +174,22 @@ Singleton {
         onLoaded: keyboardShown = text().trim() === "1"
     }
 
+    // ── GIF next to the big clock (QuickPanel.qml) ──────────────────────
+    // A file name in ~/Pictures/gifs, "" = none; kept across reboots.
+    readonly property string gifDir: Quickshell.env("HOME") + "/Pictures/gifs"
+    property string clockGif: ""
+    FileView {
+        id: clockGifFile
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+              + "/nx769j-clock-gif"
+        onLoaded: root.clockGif = text().trim()
+        onLoadFailed: root.clockGif = ""
+    }
+    function setClockGif(name) {
+        clockGif = name
+        clockGifFile.setText(name + "\n")
+    }
+
     // ── Screen rotation (nx769j-rotate) ─────────────────────────────────
     // Locked: the screen stays portrait. The flag is a file, so it
     // survives reboots; nx769j-rotate rereads it on SIGUSR1.

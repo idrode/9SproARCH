@@ -3,6 +3,8 @@
 Newest first. / Lo más reciente primero.
 
 ## 2026-12-07
+- **EN:** Quick settings: macOS-style line icons (MacTahoe icon theme, made bolder to match the buttons) and, next to the big clock, a GIF chosen from `~/Pictures/gifs` (tap it to pick another). The lock screen date is in Spanish again.
+- **ES:** Ajustes rápidos: iconos de línea estilo macOS (tema MacTahoe, engordados para ir a juego con los botones) y, junto al reloj grande, un GIF elegido de `~/Pictures/gifs` (al tocarlo se elige otro). La fecha del bloqueo vuelve a salir en español.
 - **EN:** The login and lock screen (`nx769j-greeter`) is now Rust too, so nothing on the phone runs Python any more. Same screens: modem search, SIM PIN, password, scrambled PIN keypad on the lock screen. Tested with a full reboot.
 - **ES:** La pantalla de inicio de sesión y de bloqueo (`nx769j-greeter`) también pasa a Rust: en el teléfono ya no queda nada en Python. Mismas pantallas: búsqueda del módem, PIN de la SIM, contraseña y teclado de PIN desordenado en el bloqueo. Probado con un reinicio completo.
 - **EN:** First Python tools rewritten in Rust (`rust/`, one Cargo workspace): `nx769j-rotate` (5.9 MB of RAM instead of 15 MB), `nx769j-radio-status` (1.9 MB), `nx769j-wait-sns`, `nx769j-pin` (scrypt and PAM, same PIN file the lock screen reads) and the off-mode charger `nx769j-charger` (it now unblanks the framebuffer before restoring the backlight: after a minute in charging mode the panel refused it). Same behaviour, tested on the phone. Still in Python: the greeter.

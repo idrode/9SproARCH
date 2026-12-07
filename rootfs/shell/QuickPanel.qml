@@ -26,6 +26,7 @@ import Quickshell.Wayland
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import Qt.labs.folderlistmodel
 
 PanelWindow {
     id: panel
@@ -44,7 +45,10 @@ PanelWindow {
     readonly property real p1: Math.min(1, shown)                                   // stage 1 0..1
     readonly property real e: bouncing1 ? 0 : Math.max(0, Math.min(1, shown - 1))   // stage 2 0..1
     readonly property real bounceDy: bouncing1 ? (shown - 1) * 70 : 0
-    onEChanged: Status.quickPanel = e      // the bar and island fade out in stage 2 only
+    onEChanged: {
+        Status.quickPanel = e      // the bar and island fade out in stage 2 only
+        if (e < 0.99) gifPicking = false
+    }
 
     SpringAnimation { id: springAnim; target: panel; property: "progress"
                       spring: 3.2; damping: 0.32; mass: 1; epsilon: 0.002 }
@@ -212,6 +216,10 @@ PanelWindow {
     }
 
     readonly property int cardWidth: Math.min(width - 16, 560)
+
+    // GIF picker over the card (tap the GIF next to the big clock); closes
+    // as soon as the panel leaves stage 2
+    property bool gifPicking: false
     readonly property real tileStretch: panel.stretchPx / 4
 
     // The card: slides down from above the screen to just below the bar
@@ -232,6 +240,100 @@ PanelWindow {
 
         QuickDrag { panel: panel }
 
+        // ── GIF picker: covers the card, thumbnails of ~/Pictures/gifs ──
+        Rectangle {
+            id: gifPicker
+            z: 10
+            anchors.fill: parent
+            anchors.margins: 4
+            radius: 28
+            color: "#f2161618"
+            border.width: 1
+            border.color: Theme.islandEdge
+            visible: opacity > 0
+            opacity: panel.gifPicking ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+
+            MouseArea { anchors.fill: parent }  // keeps touches off the card below
+
+            FolderListModel {
+                id: gifFiles
+                folder: "file://" + Status.gifDir
+                nameFilters: ["*.gif", "*.GIF"]
+                showDirs: false
+                sortField: FolderListModel.Name
+            }
+
+            RowLayout {
+                id: pickerHead
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+                Text {
+                    Layout.fillWidth: true
+                    text: "GIF junto a la hora"
+                    font.family: Theme.font
+                    font.pixelSize: 17
+                    font.weight: Font.DemiBold
+                    color: Theme.fg
+                }
+                Rectangle {     // close
+                    implicitWidth: 36; implicitHeight: 36; radius: 18
+                    color: Theme.tile
+                    Icon { anchors.centerIn: parent; text: "close"; font.pixelSize: 20 }
+                    TapHandler { onTapped: panel.gifPicking = false }
+                }
+            }
+
+            GridView {
+                id: gifGrid
+                anchors { left: parent.left; right: parent.right; top: pickerHead.bottom
+                          bottom: parent.bottom; margins: 14; topMargin: 12 }
+                clip: true
+                cellWidth: Math.floor(width / 4)
+                cellHeight: cellWidth
+                // first cell: "Ninguno", then every GIF
+                model: gifFiles.count + 1
+                delegate: Item {
+                    required property int index
+                    readonly property string name: index === 0 ? "" : gifFiles.get(index - 1, "fileName")
+                    readonly property bool chosen: name === Status.clockGif
+                    width: gifGrid.cellWidth; height: gifGrid.cellHeight
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 5
+                        radius: 18
+                        color: Theme.tile
+                        border.width: parent.chosen ? 2.5 : 0
+                        border.color: Theme.fg
+                        scale: cellTap.pressed ? 0.92 : 1
+                        Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                        Image {     // first frame only: 14 GIFs playing at once is heavy
+                            visible: index > 0
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            source: index > 0 ? "file://" + Status.gifDir + "/" + parent.parent.name : ""
+                            sourceSize: Qt.size(160, 160)
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            smooth: true
+                        }
+                        Text {
+                            visible: index === 0
+                            anchors.centerIn: parent
+                            text: "Ninguno"
+                            font.family: Theme.font
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: Theme.fgDim
+                        }
+                        TapHandler {
+                            id: cellTap
+                            onTapped: { Status.setClockGif(parent.parent.name); panel.gifPicking = false }
+                        }
+                    }
+                }
+            }
+        }
+
         ColumnLayout {
             id: card
             x: 4; y: 8
@@ -251,25 +353,62 @@ PanelWindow {
                     y: parent.height - implicitHeight     // revealed from its bottom up
                     spacing: 10
 
-                    ColumnLayout {
-                        id: clockCol
+                    // the big clock, and the chosen GIF (~/Pictures/gifs) at the
+                    // right edge, on the clock's line
+                    RowLayout {
+                        Layout.fillWidth: true
                         Layout.leftMargin: 6
-                        spacing: -2
-                        Text {
-                            // its place only: the flying clock (below) is drawn here
-                            id: bigClock
-                            text: Qt.formatDateTime(Status.now, "HH:mm")
-                            font.family: Theme.barFont
-                            font.pixelSize: 52
-                            font.weight: Font.Light
-                            color: Theme.fg
-                            opacity: 0
+                        Layout.rightMargin: 10
+                        spacing: 16
+                        ColumnLayout {
+                            id: clockCol
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: -2
+                            Text {
+                                // its place only: the flying clock (below) is drawn here
+                                id: bigClock
+                                text: Qt.formatDateTime(Status.now, "HH:mm")
+                                font.family: Theme.barFont
+                                font.pixelSize: 52
+                                font.weight: Font.Light
+                                color: Theme.fg
+                                opacity: 0
+                            }
+                            Text {
+                                text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
+                                font.family: Theme.barFont
+                                font.pixelSize: 15
+                                color: Theme.fgDim
+                            }
                         }
-                        Text {
-                            text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
-                            font.family: Theme.barFont
-                            font.pixelSize: 15
-                            color: Theme.fgDim
+                        Item { Layout.fillWidth: true }     // pushes the GIF right
+                        Item {
+                            id: gifBox
+                            // on the line of the time (the date is below it)
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 2
+                            implicitWidth: 58; implicitHeight: 58
+                            readonly property bool hasGif: Status.clockGif !== ""
+                            AnimatedImage {
+                                anchors.fill: parent
+                                visible: gifBox.hasGif
+                                source: gifBox.hasGif ? "file://" + Status.gifDir + "/" + Status.clockGif : ""
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                // only animates while the clock is on screen
+                                playing: panel.e > 0.05 && panel.shown > 0
+                            }
+                            Rectangle {     // nothing chosen yet: where to tap
+                                visible: !gifBox.hasGif
+                                anchors.centerIn: parent
+                                width: 46; height: 46; radius: 14
+                                color: "transparent"
+                                border.width: 1.5
+                                border.color: Theme.fgDim
+                                opacity: 0.6
+                                Icon { anchors.centerIn: parent; text: "gif_box"; font.pixelSize: 22; color: Theme.fgDim }
+                            }
+                            TapHandler { onTapped: panel.gifPicking = true }
                         }
                     }
                     PillSlider {

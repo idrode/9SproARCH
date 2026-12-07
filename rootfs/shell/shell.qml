@@ -39,6 +39,7 @@ ShellRoot {
                 function toggle() { panel.toggle() }
                 function open()   { panel.open() }
                 function full()   { panel.openFull() }
+                function gifs()   { panel.openFull(); panel.gifPicking = true }   // GIF picker
                 function close()  { panel.close() }
             }
 

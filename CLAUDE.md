@@ -55,12 +55,20 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: GIF next to the big clock; Spanish date on the lock screen
+
+- `QuickPanel.qml`: in stage 2 the clock row has the chosen GIF (`AnimatedImage`, 58 px, plays only while the panel is in stage 2) at its right edge, on the line of the time. Tapping it opens a picker over the card (`gifPicking`; `FolderListModel` of `~/Pictures/gifs`, 4 columns, first frame only as thumbnails, "Ninguno" first); it closes when the panel leaves stage 2. Nothing chosen: a dim outlined square with a `gif_box` icon. IPC for tests: `qs ipc call panel gifs`.
+- `Status.qml`: `clockGif` (file name, "" = none) kept in `~/.local/state/nx769j-clock-gif` (FileView, `setClockGif()`).
+- `rootfs/greeter/nx769j-lock`: `export LANG=es_ES.UTF-8`. The lock inherited Hyprland's `LANG=C` and showed "Monday, 7 de December" (the Python greeter did the same; the login screen already set it in `nx769j-greeter-session`).
+- Deploying from the laptop: `tar x` replaces the file (new inode) and Quickshell sometimes misses it; `touch` the file afterwards to reload.
+
 ### 2026-12-07: quick settings icons from MacTahoe
 
 - `rootfs/shell/icons/`: 32 symbolic SVGs from vinceliuice/MacTahoe-icon-theme (GPL-3.0, `COPYING` + `README.md` in the folder; commit `839848b`), every fill set to white; `flashlight.svg` drawn by us (the theme has no torch). Names are the theme's without `-symbolic`.
 - `SymIcon.qml` (new): `Image` (sourceSize x2 for the scale-2 panel) + `MultiEffect` colorization 1.0 with `color`, so the white SVG takes the ink colour and keeps its own alpha (dim signal bars, slashed icons); the colour animates like before.
 - `QuickTile.qml` / `PillSlider.qml`: `SymIcon` (28 / 20 px) instead of the Material Symbols `Icon`; `icon` is now an icon file name. `QuickPanel.qml`: every button and slider uses a MacTahoe name; `wifiSym()` / `cellSym()` pick the signal icon (same thresholds as `Status.wifiIcon/cellIcon`, which the status bar still uses). Volume icon has low / medium / high. Rotation uses `budgie-rotation-button` (the theme's `rotation-allowed` is the same arrow as Reiniciar). Bluetooth connected shows the plain icon (the device name is the label). Tailscale keeps its dots.
 - Backup on the phone: `~/.config/quickshell.bak-2026-12-07-iconos.tgz`.
+- Bolder (user request): `tools/thicken-icons.py 0.4 SRC DST` adds a white outline to every shape (and drops the `stroke-width`s Inkscape leaves on shapes without stroke, which otherwise turned into blobs). The theme's own `bold/` variant covers only 16 of the 32. `flashlight.svg` stroke 1.4.
 
 ### 2026-12-07: nx769j-greeter in Rust (no Python left on the phone)
 

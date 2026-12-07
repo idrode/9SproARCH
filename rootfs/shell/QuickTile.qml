@@ -38,7 +38,10 @@ Rectangle {
     // before (order), so a stage unfolds as a wave.
     property bool shownIn: true
     property int order: 0
-    property real pop: shownIn ? 1 : 0
+    // no binding: it would jump back to 1 right after the restart below,
+    // and the delayed tiles would then animate from 1 to 1 (no pop)
+    property real pop: 0
+    Component.onCompleted: pop = shownIn ? 1 : 0
     onShownInChanged: {
         if (shownIn) { popOut.stop(); popIn.restart() }
         else { popIn.stop(); popOut.restart() }
@@ -49,7 +52,7 @@ Rectangle {
         PauseAnimation { duration: tile.order * 70 }
         // fixed duration (a spring's speed is hard to tune): grows past
         // its size and settles back, elastic
-        NumberAnimation { target: tile; property: "pop"; to: 1
+        NumberAnimation { target: tile; property: "pop"; from: 0; to: 1
                           duration: 750; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
     }
     NumberAnimation { id: popOut; target: tile; property: "pop"; to: 0

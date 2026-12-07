@@ -54,6 +54,13 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: fix: only the first button of each stage popped in
+
+- `QuickTile.qml`: `pop` had a binding (`shownIn ? 1 : 0`) that set it
+  back to 1 right after `popIn` reset it to 0, so the tiles with a delay
+  (`order > 0`) animated from 1 to 1. Now `pop` is a plain value
+  (initialised in `Component.onCompleted`) and the animation has `from: 0`.
+
 ### 2026-12-07: button pop-in with a fixed duration
 
 - `QuickTile.qml`: the pop-in is now a `NumberAnimation` (750 ms,

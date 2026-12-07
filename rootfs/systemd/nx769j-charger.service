@@ -1,6 +1,6 @@
 [Unit]
 Description=Off-mode charging (LED, power off on unplug, power key boots)
-Documentation=file:///usr/local/bin/nx769j-charger
+Documentation=https://github.com/idrode/9SproARCH/blob/main/rust/nx769j-charger/src/main.rs
 DefaultDependencies=no
 After=sysinit.target
 Requires=sysinit.target

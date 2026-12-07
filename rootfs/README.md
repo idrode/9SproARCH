@@ -8,9 +8,9 @@ Cada uno explica en su cabecera qué hace. Destinos:
 
 | File / Fichero | Destination / Destino | Purpose / Para qué |
 |---|---|---|
-| `../rust/` | `cargo build --release` in `rust/`, copy `target/release/nx769j-*` to `/usr/local/bin/` (aarch64, needs `pam`) | the small tools rewritten in Rust: `nx769j-pin`, `nx769j-rotate`, `nx769j-radio-status`, `nx769j-wait-sns` / herramientas pequeñas reescritas en Rust |
+| `../rust/` | `cargo build --release` in `rust/`, copy `target/release/nx769j-*` to `/usr/local/bin/` (aarch64, needs `pam`) | the small tools rewritten in Rust: `nx769j-charger`, `nx769j-pin`, `nx769j-rotate`, `nx769j-radio-status`, `nx769j-wait-sns` / herramientas pequeñas reescritas en Rust |
 | `bin/nx769j-usb-gadget` | `/usr/local/bin/` | USB serial console + network (NCM) / consola serie + red por USB |
-| `bin/nx769j-charger` | `/usr/local/bin/` | off-mode charging / carga con el teléfono apagado |
+| `nx769j-charger` (Rust, `../rust/`) | `/usr/local/bin/` | off-mode charging / carga con el teléfono apagado |
 | `bin/nx769j-mobile-data` | `/usr/local/bin/` | mobile data behind Wi-Fi / datos móviles detrás de la wifi |
 | `bin/nx769j-gh` | `~/.local/bin/` | GitHub CLI in a kitty window, logs in if needed (dock icon) / GitHub CLI en una ventana de kitty, inicia sesión si hace falta (icono del dock) |
 | `applications/nx769j-github.desktop`, `applications/nx769j-github.svg` | `~/.local/share/applications/`, `~/.local/share/icons/hicolor/scalable/apps/` | dock entry and icon for `nx769j-gh` / entrada e icono del dock para `nx769j-gh` |

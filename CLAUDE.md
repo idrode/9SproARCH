@@ -28,7 +28,7 @@ file, copy it here (the repo is the source of truth for the laptop).
 | `~/src/nx769j-vpointer` (virtual mouse, `make`) | `rootfs/vpointer/` |
 | `/usr/local/bin/nx769j-*` | `rootfs/bin/`, `rootfs/greeter/`, ... (see `rootfs/README.md`) |
 | `~/src/wvkbd` (on-screen keyboard) | `rootfs/wvkbd/` |
-| `/usr/local/bin/nx769j-{pin,rotate,radio-status,wait-sns}` (Rust binaries; the old Python ones are kept in `/usr/local/lib/nx769j-python/`) | `rust/` (Cargo workspace; built on the laptop, same aarch64 + glibc, `cargo build --release`, then copy `target/release/nx769j-*`) |
+| `/usr/local/bin/nx769j-{charger,pin,rotate,radio-status,wait-sns}` (Rust binaries; the old Python ones are kept in `/usr/local/lib/nx769j-python/`) | `rust/` (Cargo workspace; built on the laptop, same aarch64 + glibc, `cargo build --release`, then copy `target/release/nx769j-*`) |
 
 Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
@@ -55,12 +55,18 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: nx769j-charger in Rust
+
+- `rust/nx769j-charger`: same logic (screen off, LED trigger, EVIOCGRAB on `pmic_pwrkey`, poll, 2 s long press -> reboot, 4 s unplugged -> poweroff, SIGTERM restores). Tested on the phone: green LED when full, unplug powers off, long press boots.
+- Fix (also a latent bug of the Python one): restore now unblanks `fb0` before `bl_power` / `brightness`. After ~1 min blanked the DPU disables the DSI encoder (`encoder is disabled`) and the backlight writes fail with EINVAL; the old order only worked in short charges. `systemd-backlight` still saved 844, so no harm done.
+- Python version in `/usr/local/lib/nx769j-python/`. Only `nx769j-greeter` is left in Python.
+
 ### 2026-12-07: four Python tools rewritten in Rust (from the laptop)
 
 - `rust/`: Cargo workspace with `nx769j-wait-sns` (raw AF_QIPCRTR socket), `nx769j-radio-status` (`iw` + `mmcli -J`, serde_json; same JSON, keys in another order), `nx769j-rotate` (`monitor-sensor` thread + SIGUSR1 via signal-hook, same files and `hyprctl reload`), `nx769j-pin` (rpassword, scrypt N=2^14 r=8 p=1 like `hashlib.scrypt`, own libpam FFI in `pam.rs`; test vector from Python in `tests/`, `examples/pamcheck.rs` to test the PAM conversation).
 - Installed in `/usr/local/bin` on the phone; Python versions moved to `/usr/local/lib/nx769j-python/` (to go back: copy them over). Python scripts removed from `rootfs/` (still in git history).
 - Tested: rotation both ways, bar wifi/cell, SNS wait, PIN set with the Rust tool unlocks the lock screen. RSS: rotate 15.3 -> 5.9 MB, radio-status 1.9 MB.
-- Left in Python: `nx769j-greeter` (GTK4 + session lock + PAM) and `nx769j-charger`; `tools/` dev scripts.
+- Left in Python: `nx769j-greeter` (GTK4 + session lock + PAM) and `nx769j-charger` (done later the same day); `tools/` dev scripts.
 
 ### 2026-12-07: fix: only the first button of each stage popped in
 

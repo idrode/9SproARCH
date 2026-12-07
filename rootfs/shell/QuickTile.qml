@@ -34,7 +34,7 @@ Rectangle {
     opacity: (available ? 1 : 0.45) * Math.min(1, pop * 1.6)
 
     // Unfolding: when its row appears (shownIn), it pops in with a spring
-    // (grows past its size and settles), each tile a little after the one
+    // (grows past its size and settles), each tile a little (55 ms) after the one
     // before (order), so a stage unfolds as a wave.
     property bool shownIn: true
     property int order: 0
@@ -46,12 +46,12 @@ Rectangle {
     SequentialAnimation {
         id: popIn
         PropertyAction { target: tile; property: "pop"; value: 0 }
-        PauseAnimation { duration: tile.order * 28 }
+        PauseAnimation { duration: tile.order * 55 }
         SpringAnimation { target: tile; property: "pop"; to: 1
-                          spring: 4.5; damping: 0.22; mass: 1; epsilon: 0.002 }
+                          spring: 2.2; damping: 0.18; mass: 1.4; epsilon: 0.002 }
     }
     NumberAnimation { id: popOut; target: tile; property: "pop"; to: 0
-                      duration: 140; easing.type: Easing.InCubic }
+                      duration: 220; easing.type: Easing.InCubic }
     transform: [
         Scale {
             origin.x: tile.width / 2; origin.y: tile.height / 2

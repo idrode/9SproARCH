@@ -54,6 +54,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: slower button spring
+
+- `QuickTile.qml`: pop-in slower: spring 2.2, damping 0.18, mass 1.4,
+  stagger 55 ms per tile; pop-out 220 ms.
+
 ### 2026-12-07: quick settings: more blur, buttons spring in
 
 - `QuickPanel.qml`: background blur `blurMax` 64, `blurMultiplier` 0.6,

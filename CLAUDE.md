@@ -55,6 +55,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: the island follows the finger (elastic)
+
+- `Island.qml`: `expanded` is now read-only (`progress > 0 || dragging`); `progress` 0..1 drives size, centre offset, y, radius, scrim and fades (`mix()`); past 1 a rubber band (`1 + 0.25 * (1 - 1 / (1 + 2.5 * over))`, `stretchPx` = (progress - 1) x 220: taller, 6 % of it wider, the card kept in the middle). Drag on the capsule (closed or open) and on the scrim (open, anywhere): finger px / `openDistance` (open height - closed height). Let go: past a quarter in the pulled direction goes on. Open = `SpringAnimation` (spring 3.2, damping 0.3: the bounce), close = OutCubic. A watchdog settles a drag whose release got lost. The card is a column: future panels go in it and the open height follows.
+- Backup on the phone: `~/.config/quickshell/Island.qml.bak-2026-12-07b`.
+
 ### 2026-12-07: no battery % in the status bar
 
 - `StatusBar.qml`: the percentage next to the battery icon is gone (user request); the icon's fill still shows the level.

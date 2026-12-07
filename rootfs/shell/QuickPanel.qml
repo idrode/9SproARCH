@@ -160,7 +160,7 @@ PanelWindow {
     Item {
         id: pullZone
         anchors { top: parent.top; right: parent.right }
-        width: parent.width * 0.38
+        width: parent.width - Theme.islandRight(parent.width)     // from the island on
         height: Theme.barHeight + 6
         QuickDrag { panel: panel }
     }

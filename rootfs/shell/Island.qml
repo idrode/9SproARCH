@@ -53,8 +53,10 @@ PanelWindow {
     // ── The capsule ─────────────────────────────────────────────────────
 
     readonly property int cardWidth: width - 16
-    readonly property int compactHeight: 34
-    readonly property int compactWidth: 210     // iPhone-like: well over a third of the width
+    // closed: size and place in Theme (islandWidth / Height / Shift)
+    readonly property int compactHeight: Theme.islandHeight
+    readonly property int compactShift: Theme.islandShift
+    readonly property int compactWidth: Theme.islandWidth
 
     // App fullscreen: the capsule hides; a pull down from the top centre
     // (between the clock and the quick settings zone) opens the card.
@@ -75,6 +77,8 @@ PanelWindow {
     Rectangle {
         id: capsule
         anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenterOffset: root.expanded ? 0 : root.compactShift
+        Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         y: root.expanded ? 8 : Theme.barTop + (Theme.barHeight - Theme.barTop - root.compactHeight) / 2
         width:  root.expanded ? root.cardWidth : Math.max(root.compactWidth, compact.implicitWidth + 32)
         height: root.expanded ? card.implicitHeight + 36 : root.compactHeight
@@ -111,20 +115,20 @@ PanelWindow {
         Row {
             id: compact
             anchors.centerIn: parent
-            spacing: 5
+            spacing: 8
             opacity: root.expanded ? 0 : 1
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 
             Icon {
                 text: Status.charging ? "bolt" : (Status.btDevice ? "headphones" : "calendar_today")
-                font.pixelSize: 17
+                font.pixelSize: 24
                 color: Status.charging ? Theme.ok : Theme.fg
                 anchors.verticalCenter: parent.verticalCenter
             }
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 14
+                font.pixelSize: 18
                 text: Status.charging ? Status.batteryPct + "%"
                     : Status.btDevice ? Status.btDevice.name
                     : Status.now.toLocaleDateString(Qt.locale("es_ES"), "ddd d MMM")

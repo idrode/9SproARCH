@@ -58,8 +58,16 @@ Singleton {
     readonly property string font:     "Roboto"
     readonly property string icons:    "Material Symbols Rounded"
 
-    readonly property int barHeight:   46   // tall enough for a big island
+    readonly property int barHeight:   72   // tall enough for a big island (60 px)
     readonly property int barTop:      8    // extra room above the bar's content
+    // The closed island (Island.qml): its size and how far left of the
+    // centre it sits. The pull zones of the app drawer (left) and quick
+    // settings (right) end at its edges.
+    readonly property int islandWidth:  210
+    readonly property int islandHeight: 60
+    readonly property int islandShift:  -20
+    function islandLeft(screenW)  { return screenW / 2 + islandShift - islandWidth / 2 }
+    function islandRight(screenW) { return screenW / 2 + islandShift + islandWidth / 2 }
     readonly property int barText:     13   // default size of Label (whole shell)
     readonly property int barIcon:     17   // default size of Icon (whole shell)
     // The status bar's own text and glyphs: kitty's font (Nerd Font icons).

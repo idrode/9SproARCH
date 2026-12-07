@@ -102,7 +102,7 @@ PanelWindow {
     Item {
         id: pullZone
         anchors { top: parent.top; left: parent.left }
-        width: parent.width * 0.38
+        width: Theme.islandLeft(parent.width)      // up to the island
         height: Theme.barHeight + 6
         visible: !Theme.appFullscreen
         DragHandler {

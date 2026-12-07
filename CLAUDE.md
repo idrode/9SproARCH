@@ -57,10 +57,10 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 
 ### 2026-12-07: iPhone-like island with the laptop's system view; taller bar
 
-- `Island.qml`: capsule black, no border, 210 x 34 (was ~92 x 22); open: black card, radius 40. Its content is now the laptop island's SysInfo pill (the one under the player in the intermediate menu): `SysHtopView.qml` (CPU / memory `MiniGraph`s on the left, htop-like header on the right: a bar per core + total, Mem / Swp, Tasks / Load, Uptime, top 3 processes; labels mint, colours by threshold `Theme.cpuLine/cpuFill/memLine/memFill`). Font 14, graphs 150 px wide (the island is wider than the laptop's).
+- `Island.qml`: capsule black, no border, 210 x 60 (was ~92 x 22), 20 px left of the centre while closed (`Theme.islandWidth/Height/Shift`; the app drawer and quick settings pull zones now end at its edges, `Theme.islandLeft/Right`), compact icon 24 / text 18; open: black card, radius 40. Its content is now the laptop island's SysInfo pill (the one under the player in the intermediate menu): `SysHtopView.qml` (CPU / memory `MiniGraph`s on the left, htop-like header on the right: a bar per core + total, Mem / Swp, Tasks / Load, Uptime, top 3 processes; labels mint, colours by threshold `Theme.cpuLine/cpuFill/memLine/memFill`). Font 14, graphs 150 px wide (the island is wider than the laptop's).
 - `SysInfo.qml`: the laptop's backend, polling only while the island is open (1 s `/proc/stat` + meminfo + loadavg + uptime, 2 s `top -bn2` for the processes); total CPU from `/proc/stat` (the laptop takes `top`'s user %). History kept between openings.
 - The old card (Meter rows, temperatures, battery watts) and `nx769j-sysmon` are gone (`Meter.qml`, `shell/nx769j-sysmon` removed; `/usr/local/bin/nx769j-sysmon` is still on the phone, unused).
-- `Theme.qml`: `barHeight` 36 -> 46 (more room for the island), `barFontSize` 16, `barGlyph` 19. Everything else follows `Theme.barHeight`.
+- `Theme.qml`: `barHeight` 36 -> 72 (room for the 60 px island; apps lose 36 px of height), `barFontSize` 16, `barGlyph` 19. Everything else follows `Theme.barHeight`.
 - Planned: the island as a control centre for the open apps.
 
 ### 2026-12-07: quick settings restyled after the laptop's island

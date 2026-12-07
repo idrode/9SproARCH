@@ -405,7 +405,7 @@ PanelWindow {
                             delegate: QuickTile {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: 62 + panel.tileStretch
+                                implicitHeight: 76 + panel.tileStretch
                                 alwaysWhite: true
                                 danger: panel.confirmKey === modelData.key
                                 icon: modelData.icon

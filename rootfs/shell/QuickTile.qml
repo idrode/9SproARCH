@@ -19,8 +19,8 @@ Rectangle {
     readonly property bool lit: active || alwaysWhite
     readonly property color ink: lit && !danger ? Theme.btnOnText : Theme.fg
 
-    implicitHeight: 70 + stretch
-    radius: 22
+    implicitHeight: Math.max(70, width) + stretch   // square (width set by the grid)
+    radius: 26
     color: danger ? Theme.accent : lit ? Theme.btnOn : Theme.tile
     Behavior on color { ColorAnimation { duration: Theme.animNormal } }
     opacity: available ? 1 : 0.45
@@ -29,12 +29,12 @@ Rectangle {
 
     Column {
         anchors.centerIn: parent
-        spacing: 4
+        spacing: 8
         Icon {
             visible: !tile.dots
             anchors.horizontalCenter: parent.horizontalCenter
             text: tile.icon
-            font.pixelSize: 24
+            font.pixelSize: 30
             color: tile.ink
             Behavior on color { ColorAnimation { duration: Theme.animNormal } }
         }
@@ -46,7 +46,7 @@ Rectangle {
                 model: [0, 0, 0, 1, 1, 1, 0, 1, 0]
                 Rectangle {
                     required property int modelData
-                    width: 6; height: 6; radius: 3
+                    width: 7; height: 7; radius: 3.5
                     color: tile.ink
                     opacity: modelData ? 1 : 0.35
                 }
@@ -58,7 +58,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: tile.label
-            font.pixelSize: 11
+            font.pixelSize: 12
             font.weight: Font.DemiBold
             color: tile.ink
             Behavior on color { ColorAnimation { duration: Theme.animNormal } }

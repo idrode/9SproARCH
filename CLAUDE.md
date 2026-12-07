@@ -54,6 +54,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: square quick settings buttons
+
+- `QuickTile.qml`: square (`implicitHeight` = its width from the grid),
+  radius 26, icon 30 px, label 12 px. Power buttons (`QuickPanel.qml`)
+  stay wide, 76 px tall.
+
 ### 2026-12-07: quick settings in two stages
 
 - `QuickPanel.qml` rewritten. `progress` now goes 0 (hidden) -> 1 (stage

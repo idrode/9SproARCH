@@ -54,6 +54,17 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-07: quick settings: more blur, buttons spring in
+
+- `QuickPanel.qml`: background blur `blurMax` 64, `blurMultiplier` 0.6,
+  near full already in stage 1 (`0.8 * p1 + 0.2 * e`); dim 0.3 + 0.2.
+- `QuickTile.qml`: `shownIn` / `order` / `pop`. When its row appears
+  (stage 1 tiles at `p1 > 0.3`, stage 2 tiles and power buttons at
+  `e > 0.3`) each tile pops in with a `SpringAnimation` (scale 0.55 -> 1
+  past and back, small drop from above, fade), staggered 28 ms per
+  `order`, so each stage unfolds as a wave; it pops out in 140 ms. Done
+  with `transform` (Scale + Translate), so it never relayouts.
+
 ### 2026-12-07: gap above the power buttons
 
 - `QuickPanel.qml`: the Bloquear / Reiniciar / Apagar row has

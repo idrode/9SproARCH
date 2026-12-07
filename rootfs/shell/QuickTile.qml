@@ -31,7 +31,35 @@ Rectangle {
     Behavior on radius { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
     color: danger ? Theme.accent : lit ? Theme.btnOn : Theme.tile
     Behavior on color { ColorAnimation { duration: Theme.animNormal } }
-    opacity: available ? 1 : 0.45
+    opacity: (available ? 1 : 0.45) * Math.min(1, pop * 1.6)
+
+    // Unfolding: when its row appears (shownIn), it pops in with a spring
+    // (grows past its size and settles), each tile a little after the one
+    // before (order), so a stage unfolds as a wave.
+    property bool shownIn: true
+    property int order: 0
+    property real pop: shownIn ? 1 : 0
+    onShownInChanged: {
+        if (shownIn) { popOut.stop(); popIn.restart() }
+        else { popIn.stop(); popOut.restart() }
+    }
+    SequentialAnimation {
+        id: popIn
+        PropertyAction { target: tile; property: "pop"; value: 0 }
+        PauseAnimation { duration: tile.order * 28 }
+        SpringAnimation { target: tile; property: "pop"; to: 1
+                          spring: 4.5; damping: 0.22; mass: 1; epsilon: 0.002 }
+    }
+    NumberAnimation { id: popOut; target: tile; property: "pop"; to: 0
+                      duration: 140; easing.type: Easing.InCubic }
+    transform: [
+        Scale {
+            origin.x: tile.width / 2; origin.y: tile.height / 2
+            xScale: 0.55 + 0.45 * tile.pop
+            yScale: 0.55 + 0.45 * tile.pop
+        },
+        Translate { y: (1 - tile.pop) * -18 }
+    ]
     scale: tap.pressed ? 0.93 : 1
     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 

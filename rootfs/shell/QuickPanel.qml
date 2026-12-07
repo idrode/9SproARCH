@@ -163,13 +163,14 @@ PanelWindow {
             visible: panel.snapReady && panel.shown > 0
             autoPaddingEnabled: false
             blurEnabled: true
-            blurMax: 48
-            blur: Math.min(1, 0.55 * panel.p1 + 0.45 * panel.e)
+            blurMax: 64
+            blurMultiplier: 0.6
+            blur: Math.min(1, 0.8 * panel.p1 + 0.2 * panel.e)
         }
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: 0.25 * panel.p1 + 0.2 * panel.e
+            opacity: 0.3 * panel.p1 + 0.2 * panel.e
         }
     }
 
@@ -277,6 +278,8 @@ PanelWindow {
                 uniformCellWidths: true
 
                 QuickTile {
+                    shownIn: panel.p1 > 0.3
+                    order: 0
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: "usb"
@@ -285,6 +288,8 @@ PanelWindow {
                     onTapped: if (Status.usbLinked) Status.copyUsbSsh()   // "ssh user@addr" for the laptop
                 }
                 QuickTile {
+                    shownIn: panel.p1 > 0.3
+                    order: 1
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: Status.wifiIcon()
@@ -294,6 +299,8 @@ PanelWindow {
                     onTapped: Status.setWifi(!Status.wifiPowered)
                 }
                 QuickTile {
+                    shownIn: panel.p1 > 0.3
+                    order: 2
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: Status.cellIcon()
@@ -302,6 +309,8 @@ PanelWindow {
                     // on/off needs a switch in nx769j-mobile-data (root): shows state only
                 }
                 QuickTile {
+                    shownIn: panel.p1 > 0.3
+                    order: 3
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     dots: true
@@ -311,6 +320,8 @@ PanelWindow {
                     onTapped: Status.setTailscale(!Status.tailscaleUp)
                 }
                 QuickTile {
+                    shownIn: panel.p1 > 0.3
+                    order: 4
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: "flashlight_on"
@@ -318,6 +329,8 @@ PanelWindow {
                     available: false        // no torch LED exposed by the kernel yet
                 }
                 QuickTile {
+                    shownIn: panel.p1 > 0.3
+                    order: 5
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: Status.btDevice ? "bluetooth_connected" : (Status.btOn ? "bluetooth" : "bluetooth_disabled")
@@ -326,6 +339,8 @@ PanelWindow {
                     onTapped: Status.setBluetooth(!Status.btOn)
                 }
                 QuickTile {
+                    shownIn: panel.p1 > 0.3
+                    order: 6
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: "translate"
@@ -333,6 +348,8 @@ PanelWindow {
                     available: false        // no translator app yet
                 }
                 QuickTile {
+                    shownIn: panel.p1 > 0.3
+                    order: 7
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     icon: Status.rotationLocked ? "screen_lock_portrait" : "screen_rotation"
@@ -362,18 +379,24 @@ PanelWindow {
                         rowSpacing: 10
                         uniformCellWidths: true
                         QuickTile {
+                            shownIn: panel.e > 0.3
+                            order: 0
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
                             icon: "alarm"; label: "Alarma"
                             available: false
                         }
                         QuickTile {
+                            shownIn: panel.e > 0.3
+                            order: 1
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
                             icon: "screen_record"; label: "Grabar"
                             available: false    // no screen recorder installed yet
                         }
                         QuickTile {
+                            shownIn: panel.e > 0.3
+                            order: 2
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
                             icon: Status.micMuted ? "mic_off" : "mic"
@@ -383,6 +406,8 @@ PanelWindow {
                             onTapped: Status.setMicMuted(!Status.micMuted)
                         }
                         QuickTile {
+                            shownIn: panel.e > 0.3
+                            order: 3
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
                             icon: "qr_code_scanner"; label: "QR"
@@ -406,6 +431,9 @@ PanelWindow {
                             ]
                             delegate: QuickTile {
                                 required property var modelData
+                                required property int index
+                                shownIn: panel.e > 0.3
+                                order: 4 + index
                                 Layout.fillWidth: true
                                 implicitHeight: 76 + panel.tileStretch
                                 alwaysWhite: true

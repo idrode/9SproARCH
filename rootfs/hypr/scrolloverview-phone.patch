@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..985c14b
+index 0000000..f816739
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,819 @@
+@@ -0,0 +1,865 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -76,6 +76,10 @@ index 0000000..985c14b
 +#include <array>
 +#include <cstdlib>
 +#include <cstdio>
++#include <csignal>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
 +#include <linux/input-event-codes.h>
 +
 +#include <hyprland/src/Compositor.hpp>
@@ -365,6 +369,39 @@ index 0000000..985c14b
 +        stopTimer();
 +        S.timer = makeShared<CEventLoopTimer>(std::chrono::milliseconds(HOLD_MS), [fn](SP<CEventLoopTimer>, void*) { fn(); }, nullptr);
 +        g_pEventLoopManager->addTimer(S.timer);
++    }
++
++    // A short tap on a window: tell the keyboard (wvkbd --auto, patched:
++    // SIGRTMIN+1). A text field stays active while its app is focused, so
++    // tapping it again sends wvkbd no new activate: this shows it again.
++    // Late enough for an app that only now enables its text field (Firefox):
++    // wvkbd then has the activate already.
++    constexpr int KBD_TAP_DELAY_MS = 150;
++    SP<CEventLoopTimer> g_kbdTapTimer;
++
++    void signalKeyboard() {
++        std::error_code ec;
++        for (const auto& d : std::filesystem::directory_iterator("/proc", ec)) {
++            const auto NAME = d.path().filename().string();
++            if (NAME.empty() || NAME.find_first_not_of("0123456789") != std::string::npos)
++                continue;
++            std::ifstream comm(d.path() / "comm");
++            std::string   c;
++            if (std::getline(comm, c) && c == "wvkbd-mobintl")
++                kill(std::stoi(NAME), SIGRTMIN + 1);
++        }
++    }
++
++    void kbdTap() {
++        if (!g_pEventLoopManager)
++            return;
++        if (g_kbdTapTimer) {
++            g_kbdTapTimer->cancel();
++            g_pEventLoopManager->removeTimer(g_kbdTapTimer);
++        }
++        g_kbdTapTimer = makeShared<CEventLoopTimer>(
++            std::chrono::milliseconds(KBD_TAP_DELAY_MS), [](SP<CEventLoopTimer>, void*) { signalKeyboard(); }, nullptr);
++        g_pEventLoopManager->addTimer(g_kbdTapTimer);
 +    }
 +
 +    // The app had the touch so far: take it back.
@@ -731,6 +768,10 @@ index 0000000..985c14b
 +            default: break;
 +        }
 +
++        // one finger, short and still (the hold timer has not fired): a tap
++        if (MODE == eMode::PASS && S.down == 1 && S.timer && f->window && (f->last - f->start).size() <= SLOP_PX)
++            kbdTap();
++
 +        *f = {};
 +        S.down--;
 +        if (MODE == eMode::PASS)
@@ -824,6 +865,11 @@ index 0000000..985c14b
 +
 +void PhoneTouch::exit() {
 +    reset();
++    if (g_kbdTapTimer && g_pEventLoopManager) {
++        g_kbdTapTimer->cancel();
++        g_pEventLoopManager->removeTimer(g_kbdTapTimer);
++    }
++    g_kbdTapTimer.reset();
 +    if (g_touchCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_touchCmd);
 +    g_touchCmd.reset();

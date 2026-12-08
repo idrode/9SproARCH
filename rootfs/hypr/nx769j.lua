@@ -31,6 +31,16 @@ hl.config({
     general = {
         -- Same as the laptop: windows in scrolling columns.
         layout = "scrolling",
+        -- Border: hyprland.lua's default (2 px, cyan-to-green gradient on
+        -- the focused window, grey on the others).
+        -- Small gaps: the windows use more of the screen (hyprland.lua: 20 / 5).
+        gaps_out = 6,
+        gaps_in  = 4,
+    },
+    decoration = {
+        -- rounder corners (hyprland.lua: 12)
+        rounding = 30,
+        shadow = { enabled = false },
     },
     scrolling = {
         -- A new column fills the screen (portrait); resize it from a corner.

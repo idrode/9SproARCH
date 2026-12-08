@@ -1,0 +1,139 @@
+// Volume, Android style: the hardware keys (Hyprland binds
+// XF86AudioRaiseVolume / LowerVolume to wpctl, 5 % a press) change the
+// volume and this bar slides in on the right edge. While it shows, drag on
+// it (or tap) to set the volume; a tap on the speaker icon (its bottom end)
+// mutes / unmutes. A black pill, the mint #00ffb7 level inside it with a
+// black border all round (white when muted). It hides 2.5 s after
+// the last change or touch.
+//
+// The speaker icon is the laptop island's (VolumeIcon.qml): its waves grow
+// one after another with the level, smoothed over 220 ms.
+//
+// Shown on any change of the default sink's volume or mute (keys, this
+// bar, another app), except in the first seconds after start (PipeWire
+// reporting the current value).
+import Quickshell
+import Quickshell.Wayland
+import QtQuick
+
+PanelWindow {
+    id: root
+
+    readonly property real vol: Status.volume
+    readonly property bool muted: Status.muted
+
+    property bool shown: false
+    property bool ready: false          // ignore the values PipeWire reports at start
+    Timer { running: true; interval: 3000; onTriggered: root.ready = true }
+    function poke() { if (!ready) return; shown = true; hideTimer.restart() }
+    onVolChanged: poke()
+    onMutedChanged: poke()
+    Timer { id: hideTimer; interval: 2500; onTriggered: if (!drag.active) root.shown = false }
+
+    // the smoothed level for the icon (the laptop's animLevel)
+    property real animLevel: vol * 100
+    Behavior on animLevel { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+    anchors { right: true; top: true; bottom: true }
+    implicitWidth: 92
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "nx769j-volume"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    visible: shown || slide.x < width
+    mask: Region { item: root.shown ? slide : none }
+    Item { id: none; width: 0; height: 0 }
+
+    readonly property color mint: "#00ffb7"
+
+    // everything slides in from the right edge
+    Item {
+        id: slide
+        width: track.width
+        height: track.height
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -40
+        x: root.shown ? parent.width - width - 14 : parent.width + 8
+        opacity: root.shown ? 1 : 0
+        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+        // ── The bar: black all round like a border, the mint level inside ─
+        Item {
+            id: track
+            width: 60; height: 300
+            readonly property real inset: 8             // the black border around the level
+            readonly property real iconZone: width      // the round bottom end, where the icon is
+
+            Rectangle {     // the black body
+                anchors.fill: parent
+                radius: width / 2
+                color: "#e6000000"
+                border.width: 1
+                border.color: "#333333"
+            }
+
+            // the level, from the bottom, inside the black; never below its
+            // round end, which holds the icon
+            Rectangle {
+                id: fill
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: track.inset }
+                width: parent.width - 2 * track.inset
+                height: Math.max(width, (parent.height - 2 * track.inset) * root.vol)
+                radius: width / 2
+                color: root.muted ? "#ffffff" : root.mint
+                opacity: root.muted ? 0.4 : 1
+                Behavior on height { enabled: !drag.active; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                Behavior on color { ColorAnimation { duration: 200 } }
+                Behavior on opacity { NumberAnimation { duration: 200 } }
+            }
+
+            // percentage at the top
+            Text {
+                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 16 }
+                text: Math.round(root.vol * 100)
+                color: fill.height > parent.height - 2 * track.inset - 34 && !root.muted ? "#000000" : "#ffffff"
+                font { family: Theme.barFont; pixelSize: 15; bold: true }
+            }
+
+            // the speaker (the laptop's icon and animation); tap it: mute
+            VolumeIcon {
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom
+                          bottomMargin: (track.iconZone - height) / 2 }
+                width: 22; height: 14
+                scale: 1.6
+                level: root.animLevel
+                muted: root.muted
+                tintOnMute: false
+                iconColor: "#000000"
+                muteColor: "#000000"
+            }
+
+            // drag anywhere on it: the volume follows the finger; a tap on
+            // the icon mutes / unmutes, a tap elsewhere sets the volume
+            DragHandler {
+                id: drag
+                target: null
+                xAxis.enabled: false
+                dragThreshold: 6
+                onActiveChanged: active ? hideTimer.stop() : hideTimer.restart()
+                onCentroidChanged: if (active) root.setFrom(centroid.position.y)
+            }
+            TapHandler {
+                onTapped: eventPoint => {
+                    if (eventPoint.position.y > track.height - track.iconZone) Status.toggleMute()
+                    else root.setFrom(eventPoint.position.y)
+                    hideTimer.restart()
+                }
+            }
+        }
+    }
+
+    function setFrom(y) {
+        const h = track.height - 2 * track.inset     // the level's travel, inside the border
+        Status.setVolume(Math.max(0, Math.min(1, (track.height - track.inset - y) / h)))
+        hideTimer.restart()
+    }
+
+}

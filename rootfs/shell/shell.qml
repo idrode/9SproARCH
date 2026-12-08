@@ -13,7 +13,7 @@ ShellRoot {
             StatusBar { screen: perScreen.modelData }
             Wallpaper { screen: perScreen.modelData }   // at the bottom, under everything
             Island { id: island; screen: perScreen.modelData }
-            QuickPanel { id: panel; screen: perScreen.modelData; island: island }
+            QuickPanel { id: panel; screen: perScreen.modelData }
             AppDrawer { id: drawer; screen: perScreen.modelData }
             SelectionMenu { screen: perScreen.modelData }
             SelectionHandles { screen: perScreen.modelData }
@@ -23,6 +23,10 @@ ShellRoot {
             Recents { id: recents; screen: perScreen.modelData }
             // Last: on top of the other overlays (only its edge strips take input).
             Gestures { id: gestures; screen: perScreen.modelData; island: island; panel: panel; drawer: drawer; recents: recents; dock: floatingDock }
+            // the volume bar on the right edge (hardware keys)
+            VolumeOsd { screen: perScreen.modelData }
+            // a calendar alarm ringing (Events.qml): over everything
+            AlarmRinger { screen: perScreen.modelData }
 
             // qs ipc call gestures home|back|recents|overview|dock
             IpcHandler {
@@ -40,7 +44,6 @@ ShellRoot {
                 function toggle() { panel.toggle() }
                 function open()   { panel.open() }
                 function full()   { panel.openFull() }
-                function gifs()   { panel.openFull(); panel.gifPicking = true }   // GIF picker
                 function close()  { panel.close() }
             }
 

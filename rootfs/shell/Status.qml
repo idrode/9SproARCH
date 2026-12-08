@@ -16,6 +16,9 @@ Singleton {
     // How far the quick settings are pulled down (0..1, QuickPanel.qml):
     // the status bar and the island fade out as it comes, not to overlap.
     property real quickPanel: 0
+    // the island is open: the bar's pull zones step aside (its card reaches
+    // into the bar's height, e.g. the calendar's month arrows)
+    property bool islandOpen: false
     property real appDrawer: 0      // AppDrawer.qml coming down
     readonly property real barOpacity: 1 - Math.min(1, Math.max(quickPanel, appDrawer) / 0.4)
 
@@ -84,6 +87,7 @@ Singleton {
         sink.audio.muted = false
         sink.audio.volume = Math.max(0, Math.min(1, v))
     }
+    function toggleMute() { if (sink && sink.audio) sink.audio.muted = !sink.audio.muted }
 
     // ── Microphone (PipeWire default source) ───────────────────────────
     readonly property var source: Pipewire.defaultAudioSource
@@ -172,22 +176,6 @@ Singleton {
         watchChanges: true
         onFileChanged: reload()
         onLoaded: keyboardShown = text().trim() === "1"
-    }
-
-    // ── GIF next to the big clock (QuickPanel.qml) ──────────────────────
-    // A file name in ~/Pictures/gifs, "" = none; kept across reboots.
-    readonly property string gifDir: Quickshell.env("HOME") + "/Pictures/gifs"
-    property string clockGif: ""
-    FileView {
-        id: clockGifFile
-        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
-              + "/nx769j-clock-gif"
-        onLoaded: root.clockGif = text().trim()
-        onLoadFailed: root.clockGif = ""
-    }
-    function setClockGif(name) {
-        clockGif = name
-        clockGifFile.setText(name + "\n")
     }
 
     // ── Wallpaper (Wallpaper.qml, picker in the island) ─────────────────

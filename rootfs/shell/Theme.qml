@@ -63,7 +63,7 @@ Singleton {
     // The closed island (Island.qml): its size and how far left of the
     // centre it sits. The pull zones of the app drawer (left) and quick
     // settings (right) end at its edges.
-    readonly property int islandWidth:  210
+    readonly property int islandWidth:  180
     readonly property int islandHeight: 48
     readonly property int islandShift:  -20
     function islandLeft(screenW)  { return screenW / 2 + islandShift - islandWidth / 2 }

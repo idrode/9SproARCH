@@ -3,11 +3,15 @@
 // the bottom (WlrLayer.Background) with the image cropped to fill the
 // screen (like hyprpaper's `fit_mode = cover`). The file is
 // Status.wallpaper in ~/Pictures/wallpapers; chosen in the island
-// (WallpaperPicker.qml). Nothing chosen: black.
+// (WallpaperPage.qml). Nothing chosen: black.
 //
-// Two Images take turns: the new one loads under the old (asynchronous,
-// decoded at screen size), then fades in over it, so there is never a
-// black frame between two wallpapers.
+// Two Images take turns. Every change (another wallpaper, or the screen
+// rotating) loads into the hidden one: decoded asynchronously and
+// cropped to the screen's size in pixels, then it fades in over the one
+// on screen, and only then is the old one emptied. So there is never a
+// black frame, a stale wallpaper never shows through, and a rotation
+// cross-fades from the old crop (stretched for a moment) to the new one
+// instead of jumping.
 import Quickshell
 import Quickshell.Wayland
 import QtQuick
@@ -25,22 +29,47 @@ PanelWindow {
 
     readonly property string source: Status.wallpaper === "" ? ""
                                    : "file://" + Status.wallDir + "/" + Status.wallpaper
+    readonly property real dpr: (screen && screen.devicePixelRatio) ? screen.devicePixelRatio : 2
 
-    property int front: 0           // which of the two Images is on top
-    onSourceChanged: {
-        const next = front === 0 ? b : a
+    property int front: 0           // which Image is on screen
+    readonly property Image shown: front === 0 ? a : b
+    readonly property Image hidden: front === 0 ? b : a
+    property int fadeMs: 450
+
+    function load(ms) {
+        if (width <= 0 || height <= 0) return
+        if (fadeIn.running) {                      // finish the last change first
+            fadeIn.complete()
+            hidden.source = ""
+            hidden.opacity = 0
+        }
+        fadeMs = ms
+        const next = hidden
+        next.source = ""
         next.opacity = 0
+        next.z = 1
+        shown.z = 0
+        // decode straight to the screen's size: crisp, and no bigger than needed
+        next.sourceSize = Qt.size(Math.round(width * dpr), Math.round(height * dpr))
         next.source = source
-        if (source === "" || next.status === Image.Ready) swap()
+        if (source === "") swap()
     }
     function swap() {
-        const next = front === 0 ? b : a
-        next.z = 1
-        ;(front === 0 ? a : b).z = 0
-        fadeIn.target = next
-        fadeIn.restart()
+        fadeIn.target = hidden
+        fadeIn.duration = fadeMs
         front = 1 - front
+        fadeIn.restart()
     }
+    function ready(img) {
+        if (img === hidden && img.opacity === 0 && img.source !== "" &&
+            (img.status === Image.Ready || img.status === Image.Error)) swap()
+    }
+
+    onSourceChanged: load(450)
+    // rotation: width and height change one after the other, wait for both
+    onWidthChanged: resized.restart()
+    onHeightChanged: resized.restart()
+    Timer { id: resized; interval: 60; onTriggered: root.load(280) }
 
     Image {
         id: a
@@ -48,8 +77,8 @@ PanelWindow {
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: false
-        sourceSize.width: root.width * 2   // the phone's scale is 2
-        onStatusChanged: if (status === Image.Ready && root.front === 1 && opacity === 0) root.swap()
+        opacity: 0
+        onStatusChanged: root.ready(a)
     }
     Image {
         id: b
@@ -58,10 +87,15 @@ PanelWindow {
         asynchronous: true
         cache: false
         opacity: 0
-        sourceSize.width: root.width * 2
-        onStatusChanged: if (status === Image.Ready && root.front === 0 && opacity === 0) root.swap()
+        onStatusChanged: root.ready(b)
     }
-    NumberAnimation { id: fadeIn; property: "opacity"; to: 1; duration: 450; easing.type: Easing.OutCubic }
+    NumberAnimation {
+        id: fadeIn
+        property: "opacity"; to: 1
+        easing.type: Easing.OutCubic
+        // the old one is under the new one at full opacity: empty it now
+        onFinished: { root.hidden.source = ""; root.hidden.opacity = 0 }
+    }
 
-    Component.onCompleted: { a.source = source; a.opacity = 1 }
+    Component.onCompleted: load(0)
 }

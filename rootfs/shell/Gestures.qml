@@ -7,6 +7,11 @@
 //                                      the laptop's plugin; touch inside it:
 //                                      drag scrolls, tap opens, hold+drag moves)
 //   bottom-left corner, swipe up ..... new workspace (first empty one)
+//   bottom edge, up then sideways .... without letting go: every scrubStep
+//                                      px left / right focuses the window on
+//                                      that side (the columns scroll to show
+//                                      it); let go, you stay there (no
+//                                      overview, no dock)
 //   left edge, swipe in .............. back: closes the island / recents /
 //                                      keyboard, else sends XF86Back
 //   right edge, swipe in ............. forward: sends XF86Forward (the
@@ -83,27 +88,40 @@ PanelWindow {
     readonly property int homeDistance: 40      // px up to count as a swipe
     readonly property int overviewDistance: 160 // longer: overview; shorter: dock
     readonly property real cornerShare: 0.18    // left part = new workspace
+    readonly property int scrubStep: 80         // px sideways per window
 
     Item {
         id: bottomZone
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        // With an app fullscreen the bar reserves nothing and the app's own
+        // bottom toolbar (Firefox's menu button, bottom right) reaches the
+        // edge: only the middle 40 % is kept there, the corners go to the app.
+        readonly property real side: Theme.appFullscreen ? root.width * 0.3 : 0
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                  leftMargin: side; rightMargin: side }
         height: root.suspended ? 0 : Theme.navHeight
 
         property int corner: 0      // -1 left (new workspace), 0 elsewhere
         property real travel: 0     // px moved up (kept after release)
+        property real dx: 0         // px moved sideways
+        property bool scrubbing: false  // went up, then sideways: walking the windows
+        property int scrubbed: 0    // windows walked (net, + = right)
+        property real anchorX: 0    // dx of the last step
 
         DragHandler {
             id: up
             target: null
-            xAxis.enabled: false
             dragThreshold: 6
             onActiveChanged: {
                 if (active) {
                     const x = centroid.pressPosition.x
-                    bottomZone.corner = x < bottomZone.width * root.cornerShare ? -1 : 0
+                    bottomZone.corner = bottomZone.side === 0 && x < bottomZone.width * root.cornerShare ? -1 : 0
                     bottomZone.travel = 0
+                    bottomZone.dx = 0
+                    bottomZone.scrubbing = false
+                    bottomZone.scrubbed = 0
                     return
                 }
+                if (bottomZone.scrubbing) return    // stay on the window reached
                 const dy = bottomZone.travel
                 if (dy > root.homeDistance) {
                     if (bottomZone.corner === -1) root.home()
@@ -112,7 +130,30 @@ PanelWindow {
                 }
             }
             // (Qt 6.12: "translation" stays 0, activeTranslation is the live one)
-            onActiveTranslationChanged: if (active) bottomZone.travel = -activeTranslation.y
+            onActiveTranslationChanged: {
+                if (!active) return
+                bottomZone.travel = -activeTranslation.y
+                bottomZone.dx = activeTranslation.x
+                bottomZone.scrub()
+            }
+        }
+
+        // Up past homeDistance first, then each scrubStep px sideways moves
+        // the focus one window that way.
+        function scrub() {
+            if (corner !== 0) return
+            if (!scrubbing) {
+                if (travel < root.homeDistance || Math.abs(dx) < root.scrubStep / 2) return
+                scrubbing = true
+                anchorX = 0
+                root.dock.hide()
+            }
+            while (dx - anchorX >= root.scrubStep) { step(1); anchorX += root.scrubStep }
+            while (anchorX - dx >= root.scrubStep) { step(-1); anchorX -= root.scrubStep }
+        }
+        function step(dir) {
+            scrubbed += dir
+            Hyprland.dispatch('hl.dsp.focus({ direction = "' + (dir > 0 ? "right" : "left") + '" })')
         }
     }
 
@@ -121,21 +162,26 @@ PanelWindow {
         readonly property real lift: up.active ? Math.min(60, bottomZone.travel / 3) : 0
         // wider once the swipe is long enough for the overview
         width: bottomZone.corner !== 0 && up.active ? 40
+               : bottomZone.scrubbing && up.active ? 60
                : up.active && bottomZone.travel > root.overviewDistance ? 170 : 110
         height: 4
         radius: 2
         color: "#d0d0d0"
         opacity: root.suspended || Theme.appFullscreen ? 0 : 0.9
-        x: !up.active || bottomZone.corner === 0 ? (parent.width - width) / 2
+        // scrubbing: it slides with the finger, so the sideways move shows
+        x: bottomZone.scrubbing && up.active
+           ? Math.max(8, Math.min(parent.width - width - 8, (parent.width - width) / 2 + bottomZone.dx))
+           : !up.active || bottomZone.corner === 0 ? (parent.width - width) / 2
            : bottomZone.corner === 1 ? parent.width - width - 18 : 18
         y: parent.height - Theme.navHeight / 2 - height / 2 - Math.max(0, lift)
         Behavior on y { enabled: !up.active; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         Behavior on width { NumberAnimation { duration: Theme.animFast } }
-        Behavior on x { NumberAnimation { duration: Theme.animFast } }
+        Behavior on x { enabled: !(bottomZone.scrubbing && up.active); NumberAnimation { duration: Theme.animFast } }
     }
 
     // ── Side edges: back (left), forward (right) ─────────────────────────
     readonly property int backDistance: 60
+    readonly property int edgeClear: 80         // px above the bottom bar with no edge strip
 
     component BackEdge: Item {
         id: edge
@@ -144,7 +190,9 @@ PanelWindow {
         readonly property real fingerY: drag.centroid.position.y + y
         width: root.suspended ? 0 : Theme.edgeWidth
         anchors { top: parent.top; bottom: parent.bottom
-                  topMargin: Theme.barHeight; bottomMargin: Theme.navHeight }
+                  // ends well above the bottom: the bottom corners are the
+                  // apps' toolbar buttons (Firefox's menu)
+                  topMargin: Theme.barHeight; bottomMargin: Theme.navHeight + root.edgeClear }
         DragHandler {
             id: drag
             target: null

@@ -53,7 +53,7 @@ PanelWindow {
         "org.gnome.Calls",       // llamadas
         "sm.puri.Chatty",        // SMS
         "droidloom-36f590886c41d1c5d8c8dab319762dd3",   // Telegram para Android (Droidloom)
-        "droidloom-70e834d7a99062fa43a9f672aa62a7d8",   // Firefox para Android (Droidloom)
+        "droidloom-f4f9bb365ee1c8a24aa94a12a2b0354c",   // Firefox para Android (Droidloom)
         "kitty",
         "nx769j-github",         // GitHub CLI en kitty
     ]

@@ -55,6 +55,10 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-08: Firefox back in the dock (Droidloom id changed again)
+
+- Firefox for Android's desktop entry is now `droidloom-f4f9bb365ee1c8a24aa94a12a2b0354c` (launches `org.mozilla.firefox.App`, no longer `AppMinimal`); the old `70e834…` id had vanished, so the dock hid the icon. `Dock.qml` updated; `xdg-mime default` for http/https/text/html (and `~/.config/mimeapps.list`) point to the new id.
+
 ### 2026-12-08: keyboard as wide as the windows
 
 - **wvkbd** `main.c` (patch regenerated): `KBD_SIDE_MARGIN` 10. In full-width mode (no `-W`) `keyboard.w` = output width - 2 x 10 and the layer gets `set_margin(0, 10, 0, 10)`, so it spans x 10..548 like the tiled windows' frame (windows at x = 12, width 534, 2 px border outside). If gaps or border change in `nx769j.lua`, change the define. Backups: `~/src/wvkbd/main.c.bak-2026-12-08-width`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-08-width`.

@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..fdc8d02
+index 0000000..7e9a85b
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,893 @@
+@@ -0,0 +1,925 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -116,6 +116,8 @@ index 0000000..fdc8d02
 +namespace {
 +    Vector2D                          g_lastTouch;
 +    SP<IPC::Socket1::SCommand>        g_touchCmd;
++    SP<IPC::Socket1::SCommand>        g_touchStateCmd;
++    int                               g_heals = 0; // lost touch ups recovered (hyprctl touchstate)
 +    SP<IPC::Socket1::SCommand>        g_kselClearCmd;
 +    SP<IPC::Socket1::SCommand>        g_kselTestCmd;
 +    constexpr double CORNER_PX      = 28.0;  // logical px around a window corner = resize
@@ -507,6 +509,20 @@ index 0000000..fdc8d02
 +            reset();
 +            return;
 +        }
++        // A down with the id of a finger we still think is down: its up was
++        // lost (the panel's touch slot is reused). Without this the state
++        // stayed busy (CONSUME eats every touch, PASS / TWO skip the shell
++        // test), and the island, quick settings, etc. stopped answering
++        // until a plugin reload.
++        if (S.mode != eMode::IDLE && finger(e.touchID)) {
++            if (S.mode == eMode::RESIZE || S.mode == eMode::MOVE)
++                g_layoutManager->endDragTarget();
++            if (S.mode == eMode::SWIPE && g_pUnifiedWorkspaceSwipe->isGestureInProgress())
++                g_pUnifiedWorkspaceSwipe->cancel();
++            ++g_heals;
++            post("phonetouch", std::format("heal,{}", (int)S.mode));
++            reset();
++        }
 +        const auto G = toGlobal(e.pos);
 +
 +        if (S.mode == eMode::IDLE) {
@@ -843,6 +859,19 @@ index 0000000..fdc8d02
 +                                                             return std::format("{:.0f}, {:.0f}", g_lastTouch.x, g_lastTouch.y);
 +                                                         },
 +                                                     });
++    // hyprctl touchstate: the gesture state, to debug touches that stop
++    // reaching the shell (mode, fingers down and their ids, heals so far)
++    g_touchStateCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                          IPC::Socket1::SCommand{
++                                                              .name    = "touchstate",
++                                                              .match   = IPC::Socket1::COMMAND_MATCH_EXACT,
++                                                              .handler = [](const IPC::Socket1::SRequest&) -> IPC::Socket1::SResponse {
++                                                                  std::string ids;
++                                                                  for (const auto& f : S.f)
++                                                                      ids += std::format(" {}", f.id);
++                                                                  return std::format("mode {} down {} ids{} heals {}", (int)S.mode, S.down, ids, g_heals);
++                                                              },
++                                                          });
 +    // hyprctl kselclear: the shell copied / pasted: drop the kitty selection
 +    // and its handles
 +    g_kselClearCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
@@ -901,6 +930,9 @@ index 0000000..fdc8d02
 +    if (g_touchCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_touchCmd);
 +    g_touchCmd.reset();
++    if (g_touchStateCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_touchStateCmd);
++    g_touchStateCmd.reset();
 +    if (g_kselClearCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_kselClearCmd);
 +    g_kselClearCmd.reset();

@@ -2,8 +2,7 @@
 // input mask is only the edge strips, so the rest of the screen goes to the
 // windows; the feedback (pill, back membrane) is drawn anywhere on it.
 //
-//   bottom edge, short swipe up ...... dock over the apps (Dock floating)
-//   bottom edge, long swipe up ....... workspace overview (ScrollOverview,
+//   bottom edge, swipe up ............ workspace overview (ScrollOverview,
 //                                      the laptop's plugin; touch inside it:
 //                                      drag scrolls, tap opens, hold+drag moves)
 //   bottom-left corner, swipe up ..... new workspace (first empty one)
@@ -11,7 +10,10 @@
 //                                      px left / right focuses the window on
 //                                      that side (the columns scroll to show
 //                                      it); let go, you stay there (no
-//                                      overview, no dock)
+//                                      overview)
+//   (the dock is no longer on this edge: two fingers up in the lower half
+//   of the screen pin it, see Status.dockStep; the floating dock is only
+//   reachable over IPC now, `qs ipc call gestures dock`)
 //   left edge, swipe in .............. back: closes the island / recents /
 //                                      keyboard, else sends XF86Back
 //   right edge, swipe in ............. forward: sends XF86Forward (the
@@ -87,7 +89,6 @@ PanelWindow {
 
     // ── Bottom edge ─────────────────────────────────────────────────────
     readonly property int homeDistance: 40      // px up to count as a swipe
-    readonly property int overviewDistance: 160 // longer: overview; shorter: dock
     readonly property real cornerShare: 0.18    // left part = new workspace
     readonly property int scrubStep: 80         // px sideways per window
 
@@ -122,12 +123,12 @@ PanelWindow {
                     bottomZone.scrubbed = 0
                     return
                 }
+                console.log('DBGSWIPE travel', bottomZone.travel, 'dx', bottomZone.dx, 'scrub', bottomZone.scrubbing, 'corner', bottomZone.corner, 'side', bottomZone.side)
                 if (bottomZone.scrubbing) return    // stay on the window reached
                 const dy = bottomZone.travel
                 if (dy > root.homeDistance) {
                     if (bottomZone.corner === -1) root.home()
-                    else if (dy > root.overviewDistance) root.overview()
-                    else root.showDock()
+                    else root.overview()   // the short swipe the dock had
                 }
             }
             // (Qt 6.12: "translation" stays 0, activeTranslation is the live one)
@@ -164,7 +165,7 @@ PanelWindow {
         // wider once the swipe is long enough for the overview
         width: bottomZone.corner !== 0 && up.active ? 40
                : bottomZone.scrubbing && up.active ? 60
-               : up.active && bottomZone.travel > root.overviewDistance ? 170 : 110
+               : up.active && bottomZone.travel > root.homeDistance ? 170 : 110
         height: 4
         radius: 2
         color: "#d0d0d0"

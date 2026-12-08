@@ -55,6 +55,16 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-09: touches sometimes stop reaching the island / quick settings (plugin heal)
+
+- Symptom (intermittent, user): the island does not open and the quick settings do not come down by touch, while `qs ipc call island open` / `panel open` work (so Quickshell and its masks are fine; layers in `hyprctl layers` as expected). Likely cause: `PhoneTouch.cpp` lost a finger's up and stayed busy (`S.mode` != IDLE): in CONSUME every new touch is eaten; in PASS / TWO a new touch skips the `onLayerSurface()` test, so the shell's layers never get it. Only a plugin reload cleared it.
+- Fix (plugin, patch regenerated): in `onDown`, a down whose touch id is still held by a tracked finger means that finger's up was lost: end any drag / swipe, `reset()`, count it (`g_heals`) and post `phonetouch>>heal,<mode>`, then handle the touch fresh. New `hyprctl touchstate`: `mode <n> down <n> ids <ids> heals <n>` (mode = `eMode` index: 0 IDLE, 1 PASS, 4 TWO, 11 SWAPPED, 12 CONSUME). If it happens again: `hyprctl touchstate` while it is stuck. Backup: `~/src/hyprland-scroll-overview/PhoneTouch.cpp.bak-2026-12-09-heal`.
+- Follow-up, same night: it was **not** the plugin (`hyprctl touchstate` showed IDLE while it failed). Drags on the gestures layer (overview, back) and plugin gestures worked; taps / drags on the island, quick settings, app drawer and dock did not. `qs` had been running since the day before with dozens of hot reloads (each save of a QML file); a clean restart fixed it (user confirmed): `pkill -x qs; hyprctl dispatch 'hl.dsp.exec_cmd("qs")'`. So Quickshell's hot reload (windows reused across reloads) can leave those layers deaf to touch. Root cause not found yet. After a session of QML edits, restart `qs` instead of trusting the hot reload. The heal in the plugin stays (harmless, guards a real lost-up case).
+
+### 2026-12-09: bottom edge swipe up = overview only (no floating dock)
+
+- User request: the dock now comes with two fingers up in the lower half, so the bottom-edge gesture no longer shows the floating dock. `Gestures.qml`: a swipe up past `homeDistance` (40 px, the short swipe that used to show the dock) opens the overview; `overviewDistance` (160) is gone, the pill widens past `homeDistance`. Bottom-left corner (new workspace) and up-then-sideways scrubbing unchanged. `showDock()` and the floating `Dock` stay, reachable only over IPC (`qs ipc call gestures dock`). Backup: `~/.config/quickshell/Gestures.qml.bak-2026-12-09-nodock`.
+
 ### 2026-12-09: window no longer trails the island; status bar fades smoothly
 
 - grim frames showed the island and the dock already take the same time (gone by ~180 ms, same spring 5.0 / 220 ms); what made the island feel slower was the window starting to rise only once it was nearly gone. `Status.zoneLag` 45 -> 0: on hide the zone starts with the island / dock (Hyprland's window spring trails enough to keep a margin). Applies to the dock too.

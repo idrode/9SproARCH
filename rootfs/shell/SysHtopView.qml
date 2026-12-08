@@ -1,8 +1,7 @@
 // The island's system view, like the laptop island's SysInfo pill (its
-// SysHtopView + SysMiniGraphs): on the left the CPU (top) and memory
-// (bottom) history graphs; on the right, monospaced like htop's header, a
-// bar per core and the total, memory and swap, tasks and load, uptime and
-// the three processes using most CPU. Colours by threshold; the labels
+// SysHtopView), text only (no graphs or core bars, user request):
+// monospaced like htop's header, the total CPU, memory and swap, tasks and
+// load, uptime and the three processes using most CPU. Colours by threshold; the labels
 // (CPU, Mem, Swp...) in mint.
 import QtQuick
 
@@ -20,36 +19,13 @@ Row {
     readonly property int   fontSize:   14
     readonly property var   st: sysState
 
-    // CPU above, memory below
-    Column {
-        id: graphs
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 8
-        readonly property real gw: 150
-        readonly property real gh: (view.viewHeight - spacing) / 2
-        MiniGraph {
-            width: graphs.gw; height: graphs.gh
-            values: view.st ? view.st.cpuHistory : []
-            readonly property real v: view.st ? view.st.cpuPercent : 0
-            lineColor: Theme.cpuLine(v)
-            fillColor: Theme.cpuFill(v)
-        }
-        MiniGraph {
-            width: graphs.gw; height: graphs.gh
-            values: view.st ? view.st.ramHistory : []
-            readonly property real v: view.st ? view.st.ramPercent : 0
-            lineColor: Theme.memLine(v)
-            fillColor: Theme.memFill(v)
-        }
-    }
-
     Column {
         id: info
         anchors.verticalCenter: parent.verticalCenter
-        width: view.viewWidth - graphs.width - view.spacing
+        width: view.viewWidth
         spacing: 3
 
-        // CPU: a vertical bar per core, then the total
+        // CPU total
         Row {
             spacing: 8
             Text {
@@ -57,26 +33,6 @@ Row {
                 text: "CPU"
                 color: view.labelColor
                 font { pixelSize: view.fontSize; family: Theme.barFont; bold: true }
-            }
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 3
-                Repeater {
-                    model: view.st ? view.st.coreUsage : []
-                    Rectangle {
-                        required property var modelData
-                        width: 8; height: 16; radius: 2
-                        color: Theme.qsHairline
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            width: parent.width
-                            height: Math.max(1, parent.height * modelData / 100)
-                            radius: 2
-                            color: Theme.cpuLine(modelData)
-                            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                        }
-                    }
-                }
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter

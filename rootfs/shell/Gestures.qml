@@ -73,6 +73,7 @@ PanelWindow {
         // a second, floating one on top of it would just double it.
         const ws = Hyprland.focusedWorkspace
         if (ws && ws.toplevels && ws.toplevels.values.length === 0) return
+        if (Status.dockPinned) return   // the pinned home dock is already there
         dock.show()
     }
     function overview() {

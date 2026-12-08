@@ -8,7 +8,9 @@ import QtQuick
 PanelWindow {
     anchors { bottom: true; left: true; right: true }
     implicitHeight: Theme.navHeight
-    exclusiveZone: Theme.navHeight
+    // with the dock pinned (Dock.qml) it also reserves the dock's room, so
+    // the windows end above the dock and the dock sits right on this bar
+    exclusiveZone: Theme.navHeight + (Status.dockPinned ? Theme.dockHeight + Theme.dockMargin : 0)
     color: Theme.bg
     WlrLayershell.namespace: "nx769j-navbar"
     visible: !Theme.appFullscreen

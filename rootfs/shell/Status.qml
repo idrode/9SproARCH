@@ -19,6 +19,9 @@ Singleton {
     // the island is open: the bar's pull zones step aside (its card reaches
     // into the bar's height, e.g. the calendar's month arrows)
     property bool islandOpen: false
+    // two fingers down on an app: the home dock stays at the bottom and
+    // reserves its room, so the windows shrink above it (Dock.qml)
+    property bool dockPinned: false
     property real appDrawer: 0      // AppDrawer.qml coming down
     readonly property real barOpacity: 1 - Math.min(1, Math.max(quickPanel, appDrawer) / 0.4)
 

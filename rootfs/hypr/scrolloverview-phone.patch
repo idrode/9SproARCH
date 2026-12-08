@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..f816739
+index 0000000..b3f4579
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,865 @@
+@@ -0,0 +1,887 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -61,6 +61,12 @@ index 0000000..f816739
 +//                                         tape slides to it); from the last /
 +//                                         first column, next / previous
 +//                                         workspace instead, 1:1.
++//   two fingers dragged down / up ....... pin / unpin the home dock: the
++//                                         shell gets socket2
++//                                         phonetouch>>dock,down|up and
++//                                         reserves the dock's room, so the
++//                                         windows shrink above it (not on a
++//                                         fullscreen app).
 +//
 +// While the overview is open it handles touch itself (scrollOverview.cpp).
 +// A touch is passed to the app until a gesture is recognised; then the app
@@ -116,6 +122,7 @@ index 0000000..f816739
 +    constexpr int    HOLD_MS        = 450;   // long press
 +    constexpr double SWIPE_START_PX = 24.0;  // two fingers, horizontal, to start a workspace swipe
 +    constexpr double THREE_START_PX = 40.0;  // three fingers, vertical, to (un)fullscreen
++    constexpr double DOCK_START_PX  = 40.0;  // two fingers, vertical, to pin / unpin the dock
 +    constexpr double PINCH_IN       = 0.65;  // three fingers: spread shrunk to this = float
 +    constexpr double PINCH_OUT      = 1.40;  // grown to this = back to tiling
 +    constexpr double PINCH_MIN_PX   = 25.0;  // fingers closer than this to their centre: no pinch
@@ -636,6 +643,21 @@ index 0000000..f816739
 +                        S.mode = eMode::SWIPE;
 +                        g_pUnifiedWorkspaceSwipe->begin(touchMonitor());
 +                    }
++                    return;
++                }
++                // both fingers down / up together (a pinch moves them apart):
++                // pin / unpin the home dock (the shell reserves its room, the
++                // windows shrink above it). Not on a fullscreen app: it keeps
++                // its two finger scroll.
++                const bool VERTICAL = std::abs(DA.y) > DOCK_START_PX && std::abs(DB.y) > DOCK_START_PX && std::abs(DA.y) > 1.5 * std::abs(DA.x) &&
++                    std::abs(DB.y) > 1.5 * std::abs(DB.x) && (DA.y > 0) == (DB.y > 0);
++                const PHLWINDOW FSW = a.window ? a.window : Desktop::focusState()->window();
++                if (VERTICAL && !(FSW && Fullscreen::controller()->isFullscreen(FSW))) {
++                    stopTimer();
++                    cancelClientTouch();
++                    info.cancelled = true;
++                    S.mode         = eMode::SWAPPED; // done: wait for the fingers to lift
++                    post("phonetouch", DA.y > 0 ? "dock,down" : "dock,up");
 +                } else if ((DA.size() > SLOP_PX || DB.size() > SLOP_PX))
 +                    stopTimer(); // pinch / scroll for the app
 +                return;

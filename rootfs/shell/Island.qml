@@ -1,9 +1,9 @@
 // The island: a black capsule over the centre of the status bar, wide like
 // the iPhone's Dynamic Island. It is meant to become a control centre for
 // the open apps; for now it opens into a black card with the system view of
-// the laptop's island (SysHtopView: CPU / memory graphs and an htop-like
-// header). More panels go into the card's column; `mode` picks the one
-// shown: "sys" (the default) or "wallpaper" (WallpaperPicker.qml, opened
+// the laptop's island (SysHtopView: an htop-like header, text only) and the
+// calendar (DatePage). More panels go into the card's column; `mode` picks the one
+// shown: "sys" (the default) or "wallpaper" (WallpaperPage.qml, opened
 // from the quick settings or `qs ipc call island wallpapers`). Back to
 // "sys" once closed.
 //
@@ -24,6 +24,7 @@ import Quickshell
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
+import Qt.labs.folderlistmodel
 
 PanelWindow {
     id: root
@@ -41,10 +42,24 @@ PanelWindow {
                       spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
     NumberAnimation { id: easeClose; target: root; property: "progress"; to: 0
                       duration: Theme.animShrink; easing.type: Easing.OutCubic }
-    property string mode: "sys"
-    onExpandedChanged: if (!expanded) mode = "sys"
+    // pages, swiped sideways: date, system, then the wallpapers 8 by 8
+    property int page: 0                       // the last one seen: reopens there
+    readonly property var pages: {
+        const p = [{ k: "date" }, { k: "sys" }]
+        const n = Math.max(1, Math.ceil(wallFiles.count / 8))
+        for (let i = 0; i < n; i++) p.push({ k: "wall", start: i * 8 })
+        return p
+    }
+    FolderListModel {
+        id: wallFiles
+        folder: "file://" + Status.wallDir
+        nameFilters: ["*.png", "*.jpg", "*.jpeg", "*.webp"]
+        showDirs: false
+        sortField: FolderListModel.Name
+        caseSensitive: false
+    }
     function open()   { easeClose.stop(); springOpen.restart() }
-    function openWallpapers() { mode = "wallpaper"; open() }
+    function openWallpapers() { page = 2; pager.positionViewAtIndex(2, ListView.Beginning); pager.currentIndex = 2; open() }
     function close()  { springOpen.stop(); easeClose.restart() }
     function toggle() { progress > 0.5 ? close() : open() }
 
@@ -78,8 +93,13 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay       // over the on-screen keyboard
     WlrLayershell.namespace: "nx769j-island"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    // the date page's form types a title: keys only while it is open
+    WlrLayershell.keyboardFocus: Events.editing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region { item: root.expanded ? scrim : capsule }
+    onExpandedChanged: {
+        Status.islandOpen = expanded
+        if (!expanded) Events.editing = false
+    }
 
     // Dims the screen behind the open card; a tap here closes it, a drag
     // up here closes it too.
@@ -113,7 +133,7 @@ PanelWindow {
     // closed: size and place in Theme (islandWidth / Height / Shift)
     readonly property int compactHeight: Theme.islandHeight
     readonly property int compactShift: Theme.islandShift
-    readonly property int compactWidth: Math.max(Theme.islandWidth, compact.implicitWidth + 32)
+    readonly property int compactWidth: Theme.islandWidth
     readonly property real compactY: Theme.barTop + (Theme.barHeight - Theme.barTop - compactHeight) / 2
     readonly property real openHeight: card.implicitHeight + 36
     function mix(a, b) { return a + (b - a) * root.p }
@@ -141,28 +161,7 @@ PanelWindow {
             onActiveTranslationChanged: if (active) root.dragMove(activeTranslation.y)
         }
 
-        // ── Closed: what is going on, in one line ───────────────────────
-        Row {
-            id: compact
-            anchors.centerIn: parent
-            spacing: 8
-            opacity: Math.max(0, 1 - root.p * 3)     // gone in the first third
-            visible: opacity > 0
-
-            Icon {
-                text: Status.charging ? "bolt" : (Status.btDevice ? "headphones" : "calendar_today")
-                font.pixelSize: 21
-                color: Status.charging ? Theme.ok : Theme.fg
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                font.pixelSize: 16
-                text: Status.charging ? Status.batteryPct + "%"
-                    : Status.btDevice ? Status.btDevice.name
-                    : Status.now.toLocaleDateString(Qt.locale("es_ES"), "ddd d MMM")
-            }
-        }
+        // Closed: empty, just the black capsule (user request).
 
         // ── Open: the card (one panel after another, in a column) ───────
         ColumnLayout {
@@ -174,24 +173,50 @@ PanelWindow {
             opacity: Math.max(0, Math.min(1, (root.p - 0.35) / 0.65))   // in the last two thirds
             visible: opacity > 0
 
-            // The laptop island's system pill (graphs + htop-like header)
-            SysHtopView {
-                visible: root.mode === "sys"
-                sysState: sysInfo
-                viewWidth: card.width
-                viewHeight: 112
-            }
-
-            // Wallpapers (~/Pictures/wallpapers)
-            WallpaperPicker {
-                visible: root.mode === "wallpaper"
-                active: visible && root.expanded
-                viewWidth: card.width
+            ListView {
+                id: pager
                 Layout.preferredWidth: card.width
-                Layout.preferredHeight: implicitHeight
+                Layout.preferredHeight: currentItem && currentItem.item ? currentItem.item.implicitHeight : 112
+                Behavior on Layout.preferredHeight { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                orientation: ListView.Horizontal
+                snapMode: ListView.SnapOneItem
+                highlightRangeMode: ListView.StrictlyEnforceRange
+                highlightMoveDuration: 250
+                clip: true
+                interactive: !Events.editing        // no swiping away from the form
+                model: root.pages
+                currentIndex: root.page
+                onCurrentIndexChanged: root.page = currentIndex
+                delegate: Loader {
+                    required property var modelData
+                    required property int index
+                    width: card.width
+                    height: item ? item.implicitHeight : 0
+                    sourceComponent: modelData.k === "date" ? datePage
+                                   : modelData.k === "sys" ? sysPage : wallPage
+                    property int wallStart: modelData.start || 0
+                }
+            }
+            // which page: a dot each
+            Row {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 7
+                Repeater {
+                    model: root.pages.length
+                    Rectangle {
+                        required property int index
+                        width: index === pager.currentIndex ? 16 : 6; height: 6; radius: 3
+                        color: index === pager.currentIndex ? "#ffffff" : "#444444"
+                        Behavior on width { NumberAnimation { duration: 200 } }
+                    }
+                }
             }
         }
     }
+
+    Component { id: datePage; DatePage { viewWidth: card.width } }
+    Component { id: sysPage; SysHtopView { sysState: sysInfo; viewWidth: card.width; viewHeight: 112 } }
+    Component { id: wallPage; WallpaperPage { files: wallFiles; viewWidth: card.width; start: parent ? parent.wallStart : 0 } }
 
     // a drag whose "let go" got lost (touch grab taken away): never stay
     // half open
@@ -205,6 +230,6 @@ PanelWindow {
     // ── System state, polled only while the card is open ────────────────
     SysInfo {
         id: sysInfo
-        active: root.expanded && root.mode === "sys"
+        active: root.expanded && root.pages[root.page] !== undefined && root.pages[root.page].k === "sys"
     }
 }

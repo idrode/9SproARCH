@@ -66,6 +66,12 @@ window { background: #0d0f14; color: #e8eaf0; }
   min-width: 48px; min-height: 44px; }
 .link { background: transparent; border: none; box-shadow: none;
   color: #8ab4ff; font-size: 16px; }
+.alarm { background: #12211c; border-radius: 24px; padding: 14px; }
+.alarm label.alarm-time { font-size: 34px; font-weight: 300; color: #00ffb7; }
+.alarm label.alarm-title { font-size: 17px; }
+.alarm button { font-size: 17px; font-weight: 600; min-height: 52px; border-radius: 26px;
+  background: #242827; color: #e8eaf0; border: none; box-shadow: none; }
+.alarm button.stop { background: #00ffb7; color: #000000; }
 "#;
 
 type Action = Rc<dyn Fn()>;
@@ -97,6 +103,20 @@ impl Ctx {
 }
 
 // --- keys ----------------------------------------------------------------------
+
+/// Files shared with the phone shell's alarms (Events.qml), in the session's
+/// runtime directory.
+fn alarm_path(name: &str) -> String {
+    let dir = std::env::var("XDG_RUNTIME_DIR")
+        .unwrap_or_else(|_| format!("/run/user/{}", unsafe { libc::getuid() }));
+    format!("{dir}/{name}")
+}
+
+/// Tells the shell to stop or snooze the ringing alarm.
+fn alarm_command(cmd: &str) {
+    let _ = fs::write(alarm_path("nx769j-alarm-cmd"), format!("{cmd}\n"));
+    let _ = fs::write(alarm_path("nx769j-alarm-ringing"), "");
+}
 
 /// A key. It acts when the finger lands, as phone keyboards do: a
 /// Button "clicked" needs the release inside the key, and a finger that
@@ -281,6 +301,9 @@ struct Greeter {
     clock: gtk::Label,
     date: gtk::Label,
     status: gtk::Label,
+    alarm: gtk::Box,
+    alarm_time: gtk::Label,
+    alarm_title: gtk::Label,
     title: gtk::Label,
     subtitle: gtk::Label,
     dots: gtk::Label,
@@ -308,6 +331,20 @@ impl Greeter {
         root.append(&clock);
         root.append(&date);
         root.append(&status);
+
+        // A calendar alarm ringing (the phone shell's Events.qml): its time,
+        // title and the shell's two buttons, so it can be stopped locked.
+        let alarm = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6)
+            .css_classes(["alarm"]).margin_top(18).margin_start(18).margin_end(18).visible(false).build();
+        let (alarm_time, alarm_title) = (label("alarm-time"), wrapped("alarm-title"));
+        alarm.append(&alarm_time);
+        alarm.append(&alarm_title);
+        let alarm_buttons = gtk::Box::builder().spacing(10).homogeneous(true).margin_top(8).build();
+        for (text, cmd, class) in [("Posponer 5 min", "snooze", "snooze"), ("Detener", "stop", "stop")] {
+            alarm_buttons.append(&button(text, Rc::new(move || alarm_command(cmd)), &[class]));
+        }
+        alarm.append(&alarm_buttons);
+        root.append(&alarm);
         root.append(&gtk::Box::builder().vexpand(true).build());
 
         let (title, subtitle) = (wrapped("title"), wrapped("subtitle"));
@@ -325,7 +362,7 @@ impl Greeter {
         root.append(&link);
 
         let g = Rc::new(Greeter {
-            ctx, win, clock, date, status, title, subtitle, dots, eye, keys, link,
+            ctx, win, clock, date, status, alarm, alarm_time, alarm_title, title, subtitle, dots, eye, keys, link,
             link_action: RefCell::new(None),
             secret: RefCell::default(),
             busy: Cell::new(false),
@@ -388,6 +425,16 @@ impl Greeter {
             if let Ok(d) = now.format("%A, %-d de %B") {
                 self.date.set_text(&d);
             }
+        }
+        // "HH:MM<TAB>title" while an alarm rings, empty or missing otherwise
+        let ringing = fs::read_to_string(alarm_path("nx769j-alarm-ringing")).unwrap_or_default();
+        match ringing.trim_end().split_once('\t') {
+            Some((time, title)) => {
+                self.alarm_time.set_text(time);
+                self.alarm_title.set_text(title);
+                self.alarm.set_visible(true);
+            }
+            None => self.alarm.set_visible(false),
         }
     }
 

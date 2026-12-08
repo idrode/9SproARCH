@@ -1,0 +1,34 @@
+#!/bin/sh
+# nx769j-alarm-wake — wake the phone from suspend for the calendar alarms.
+#
+# The phone shell (Quickshell, Events.qml) writes every pending alarm time,
+# in seconds since the epoch, one per line, to ~/.local/state/nx769j-alarms.
+# Quickshell cannot run while the phone sleeps, so this (root, started by
+# nx769j-alarm-wake.path when the file changes, and once at boot) turns
+# each one into a transient systemd timer with WakeSystem=true: the kernel
+# arms the PMIC's RTC alarm (alarmtimer) on suspend and the phone wakes.
+# LEAD seconds early: the wake-up itself was seen ~10 s late, and Quickshell
+# then holds a sleep inhibitor until the alarm has rung.
+FILE=${1:-/home/ander/.local/state/nx769j-alarms}
+LEAD=45
+MAX=20
+
+# drop the old ones
+systemctl list-units --all --plain --no-legend 'nx769j-alarm-at-*.timer' 2>/dev/null |
+	while read -r unit _; do systemctl stop "$unit"; done
+
+[ -r "$FILE" ] || exit 0
+now=$(date +%s)
+n=0
+sort -n -u "$FILE" | while read -r t; do
+	case $t in '' | *[!0-9]*) continue ;; esac
+	w=$((t - LEAD))
+	[ "$w" -gt "$now" ] || w=$((now + 5))
+	[ "$t" -gt "$now" ] || continue
+	n=$((n + 1))
+	[ "$n" -le "$MAX" ] || break
+	systemd-run --quiet --unit="nx769j-alarm-at-$t" \
+		--on-calendar="$(date -d "@$w" '+%Y-%m-%d %H:%M:%S')" \
+		--timer-property=WakeSystem=true --timer-property=AccuracySec=1s \
+		/bin/true
+done

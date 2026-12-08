@@ -1,0 +1,9 @@
+[Unit]
+Description=Wake the phone for the calendar alarms (nx769j)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nx769j-alarm-wake
+
+[Install]
+WantedBy=multi-user.target

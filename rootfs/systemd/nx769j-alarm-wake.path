@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch the calendar alarm times (nx769j)
+
+[Path]
+PathChanged=/home/ander/.local/state/nx769j-alarms
+
+[Install]
+WantedBy=multi-user.target

@@ -55,6 +55,63 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-08: shorter island
+
+- `Theme.qml`: `islandWidth` 210 -> 180 (same centre, `islandShift` -20). The drawer / quick-settings pull zones follow it (`islandLeft` / `islandRight`).
+
+### 2026-12-08: default gradient border back; rounder corners
+
+- `nx769j.lua`: the `border_size = 0` override is gone, so `hyprland.lua`'s default applies again (2 px, `rgba(33ccffee)` -> `rgba(00ff99ee)` 45 deg on the focused window, `rgba(595959aa)` on the others). `decoration.rounding = 30` (was 12; 20 first). Shadow stays off.
+
+### 2026-12-08: smaller window gaps
+
+- `nx769j.lua`: `general.gaps_out = 6`, `gaps_in = 4` (were `hyprland.lua`'s 20 / 5): the windows use more of the screen. Fullscreen (`f[1]`) keeps 0.
+
+### 2026-12-08: volume bar on the right edge (hardware keys); no volume in quick settings
+
+- The volume keys already worked: `pmic_resin` = KEY_VOLUMEDOWN, `gpio-keys` = KEY_VOLUMEUP, bound in `hyprland.lua` to `wpctl set-volume` 5 % (repeating, also locked).
+- `VolumeOsd.qml` (new; in `shell.qml` before the alarm ringer): slides in from the right (260 ms OutCubic) on any change of the default sink's volume or mute (not in the first 3 s after start), hides 2.5 s after the last change / touch. A black pill (60 x 300) with the mint `#00ffb7` level inside it, 8 px of black all round like a border (white 40 % when muted), never shorter than a circle at the bottom, which holds the speaker icon; the percentage at the top. (Tried the other way round first: a slim track with the level wider than it.) Drag on it sets the volume (`Status.setVolume`, which also unmutes); a tap on the icon end mutes / unmutes (`Status.toggleMute()`, new), a tap elsewhere sets the volume. (First version, same night: a separate round white mute button below; dropped by the user.)
+- `VolumeIcon.qml` (new): the laptop island's speaker icon (`~/.config/quickshell/modules/VolumeIcon.qml`, the volume pill under the calendar button), copied as is (only default colours), with the laptop's animation: `level` smoothed 220 ms OutCubic, so the three waves fill one after another.
+- `QuickPanel.qml`: the volume `PillSlider` is gone (brightness stays).
+- Backup: `~/.config/quickshell.bak-2026-12-08-volumen.tgz`.
+
+### 2026-12-08: Droidloom (Android apps as Wayland windows), Firefox for Android
+
+- `/etc/pacman.conf`: repo `[droidloom]` (`SigLevel = Never`: upstream ships no pacman key; `Server = https://denialwm.github.io/droidloom/$arch`), backup `/etc/pacman.conf.bak-2026-12-08`. Installed `droidloom-runtime` / `droidloom-image` 0.1.0-63 (+ `droidloom-base`, `android-tools`), ~2.6 GB. No Google apps (user choice; adding them later needs the Android data reset).
+- First setup as root (no polkit agent in the session): `/usr/lib/droidloom/droidloom-package-helper setup --uid 1000 --data-home ~/.local/share --state-home ~/.local/state`. Renders natively on the Adreno (`msm`, renderD128, Mesa). `droidloomctl start` from the Hyprland session (needs its env); the user unit `droidloom.service` is enabled and hangs off `graphical-session.target` <- `hyprland-session.target`, so it starts with the session. Boot ~1 min.
+- Firefox for Android 161.0.1 (official `archive.mozilla.org/pub/fenix/releases/.../fenix-*.multi.android-arm64-v8a.apk`, kept in `~/Downloads/`): `droidloomctl install <apk>`, `droidloomctl launch org.mozilla.firefox`. Each app gets `~/.local/share/applications/droidloom-<hash>.desktop` (so it shows in the app drawer; the Linux Firefox is also called "Firefox").
+- The Linux Firefox is gone (user request): `make uninstall` of mobile-config-firefox (`~/src/mobile-config-firefox`), `pacman -Rns firefox`, `/usr/lib/firefox` leftovers removed. The old profile `~/.config/mozilla/` is kept (the user's data). `Dock.qml`: "firefox" -> `droidloom-f4f9bb365ee1c8a24aa94a12a2b0354c` (Firefox for Android). `xdg-mime` default for http / https / text/html -> that entry. `SelectionMenu.qml` already lists `org.mozilla.firefox` (the Android window's class) as having its own menu.
+- Useful: `droidloomctl stop|logs -n 500|crashes|applications|window-mode|dpi`. Text fields use the compositor's IME (`zwp_text_input_v3`, wvkbd); Android keyboard apps are not supported.
+
+### 2026-12-08: Firefox "minimal" tried and reverted
+
+- A `user.js` + `chrome/userChrome.css` in the profile (dark theme, one bottom bar: address pill, tab counter, menu). The user saw little difference and asked to undo it: both files removed and `prefs.js` restored from `prefs.js.bak-2026-12-08` (with Firefox closed). Note: closing the window leaves Firefox running; profile changes need the process to quit (`pkill -TERM -x firefox` saves the session).
+
+### 2026-12-08: touches lost to the shell's invisible strips
+
+- Calendar ‹ › did nothing: the bar's pull zones (app drawer left, quick settings right, `barHeight + 6` = 66 px tall, layers above the island) covered the island card's top row. `Status.islandOpen` (set by `Island.qml`); `QuickPanel.qml` / `AppDrawer.qml` pull zones are 0 px tall while it is true.
+- Firefox fullscreen, menu button (bottom right) did nothing: the NavBar reserves nothing in fullscreen, so the app's toolbar reached the bottom gesture strip and the right edge strip. `Gestures.qml`: side edge strips end `edgeClear` (80 px) above the bottom bar; in fullscreen the bottom strip is only the middle 40 % (no new-workspace corner there).
+- Backup: `~/.config/quickshell.bak-2026-12-08-toques.tgz`.
+
+### 2026-12-08: bottom bar: up, then sideways, walks the open windows
+
+- `Gestures.qml`: the bottom DragHandler now tracks both axes. Once the finger has gone up more than `homeDistance` (40 px) and then sideways half a `scrubStep` (80 px), it is "scrubbing": every 80 px left / right dispatches `hl.dsp.focus({ direction = "left"|"right" })`, so the scrolling layout slides to the next column's window; the floating dock is hidden. Let go while scrubbing: nothing else (no overview, no dock); you stay on the window reached. The pill shrinks to 60 px and slides with the finger meanwhile. Not in the bottom-left corner (new workspace). Backup: `~/.config/quickshell/Gestures.qml.bak-2026-12-08`.
+
+### 2026-12-08: no window border, no shadow
+
+- `nx769j.lua`: `general.border_size = 0`, `decoration.shadow` off. Tried before, the same night, and dropped by the user: a 2 px black border on the focused window (overrides `hyprland.lua`'s gradient border; `require("nx769j")` is at its end). Before that, the same night: a shadow only on the focused window (range 26, then 10), dropped by the user.
+- Tried first and dropped the same night: `FocusScale.cpp` in the plugin, a `Render::IWindowTransformer` drawing the unfocused tiled windows at 96 / 98 %. In the overview the shrunk windows showed a frame at their real size, and after a fix (off while `scrollOverviews()` is not empty) the long swipe stopped opening the overview. Removed from the plugin (`main.cpp` / `Makefile` back from `.bak-2026-12-08`); the code is kept on the phone in `~/src/focusscale-retirado/`.
+
+### 2026-12-08: island system view, text only
+
+- `SysHtopView.qml`: the CPU / memory `MiniGraph`s and the per-core bars are gone (user request); only the htop-like text is left (CPU total %, Mem / Swp, Tasks / Load, Uptime, top 3), full width. `MiniGraph.qml` and the history in `SysInfo.qml` are now unused. Backup: `~/.config/quickshell/SysHtopView.qml.bak-2026-12-08`.
+
+### 2026-12-07: wallpaper rotation without a jump; no GIF in quick settings
+
+- `Wallpaper.qml` rewritten: on rotation both `Image`s re-decoded (their `sourceSize` was bound to the width) and the hidden one still held the *previous* wallpaper, so it showed for a moment, then the current one jumped in. Now every change (new file or new size, debounced 60 ms) loads into the hidden `Image` with `sourceSize` = screen size in pixels (both axes + `PreserveAspectCrop`: decoded already cropped, sharp), fades it in (450 ms new file, 280 ms rotation) and only then empties the old one. Quickshell stays (no hyprpaper).
+- `QuickPanel.qml` / `Status.qml` / `shell.qml`: the GIF next to the big clock, its picker, `clockGif` and `qs ipc call panel gifs` are gone (user request). `~/Pictures/gifs` and `~/.local/state/nx769j-clock-gif` stay on the phone, unused.
+- Backup on the phone: `~/.config/quickshell.bak-2026-12-07-gif-rotacion.tgz`.
+
 ### 2026-12-07: wallpapers by Quickshell, picker in the island
 
 - No hyprpaper on the phone (until now Hyprland's default wallpaper showed): `Wallpaper.qml`, a `WlrLayer.Background` full-screen layer, image cropped to fill (`PreserveAspectCrop`, decoded at screen size), cross-fade 450 ms between two `Image`s, black when none. File name in `Status.wallpaper`, kept in `~/.local/state/nx769j-wallpaper` (`Status.setWallpaper()`), folder `~/Pictures/wallpapers` (the laptop's 21 copied there).

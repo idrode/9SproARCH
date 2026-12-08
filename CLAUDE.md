@@ -55,6 +55,34 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-09: window no longer trails the island; status bar fades smoothly
+
+- grim frames showed the island and the dock already take the same time (gone by ~180 ms, same spring 5.0 / 220 ms); what made the island feel slower was the window starting to rise only once it was nearly gone. `Status.zoneLag` 45 -> 0: on hide the zone starts with the island / dock (Hyprland's window spring trails enough to keep a margin). Applies to the dock too.
+- Status bar text: its own `Status.barFade` (0..1), `Easing.InOutSine`, 260 ms out / 320 ms in, started with the zone, instead of following the island's spring (`barShow`), which made the clock and icons drop abruptly. `StatusBar.qml` contents' opacity = `barOpacity * barFade`; mapped while `barFade` or `barZoneP` > 0.
+- Backups: `~/.config/quickshell/{Status,StatusBar}.qml.bak-2026-12-09-fade`.
+
+### 2026-12-09: island / dock show-hide animation a bit faster
+
+- User request. `Status.qml`: `barShow` spring 3.2 -> 5.0 (same damping 0.3, same bounce), hide 300 -> 220 ms, `zoneMs` 300 -> 220, `zoneLag` 60 -> 45, `showLag` 110 -> 80. `Dock.qml`: plate `openAnim` spring 3.2 -> 5.0, `closeAnim` 220 ms (was `Theme.animShrink`). The island's own card (widgets) keeps its spring 3.2. Backups: `~/.config/quickshell/{Status,Dock}.qml.bak-2026-12-09-fast`.
+
+### 2026-12-09: window moves together with the island / dock (animated exclusive zones)
+
+- User request: not one after the other (previous entry) but together, the window filling the room the island / dock leave, with a small margin. `Status.qml`: `barZoneP` / `dockZoneP` (0..1) are animated (OutCubic, `zoneMs` 300) and drive the exclusive zones every frame: `StatusBar.qml` `exclusiveZone: round(barHeight * barZoneP)`, `NavBar.qml` `navHeight + round((dockHeight + dockMargin) * dockZoneP)`; Hyprland re-tiles each step, so the window follows. Lead to keep them apart: hiding, the island / dock start at once and the zone `zoneLag` (60 ms) later; showing, the zone opens at once and the island (`barShow` spring) / dock (`dockShown`) come `showLag` (110 ms) later. `barZone` / `dockZone` and their timers are gone.
+- `StatusBar.qml` stays mapped while `barZoneP` > 0 (an unmapped layer drops its zone: the window would jump at the end).
+- Checked with grim frames: the window's top edge rises just below the shrinking island, no overlap. Backups: `~/.config/quickshell/{Status,NavBar,StatusBar}.qml.bak-2026-12-09-sync`.
+
+### 2026-12-09: window and island / dock animate one after the other
+
+- The window slid over the island (and over the dock) while they were still shrinking. `Status.qml` now sequences them. Hiding: the shell part animates out first (300 ms), then `barZone` / `dockZone` go false and the window grows into the room. Showing: the zone is reserved first (the window shrinks, Hyprland's `windows` spring), and after `showDelay` (200 ms) the island / dock spring in (`barShow` animation, `dockShown`). If the zone was still reserved (quick back and forth) it shows at once.
+- `StatusBar.qml` `exclusiveZone` uses `Status.barZone`; `NavBar.qml` uses `Status.dockZone`; `Dock.qml` `shown` uses `Status.dockShown` (not `dockPinned`). `dockPinned` / `barHidden` stay the intent (gestures, IPC, `Gestures.qml`).
+- Backups: `~/.config/quickshell/{Status,Dock,NavBar,StatusBar}.qml.bak-2026-12-09-seq`.
+
+### 2026-12-09: island hide animation fixed (smooth); status bar fades with it
+
+- Bug: `Island.qml` had `property real showP: Status.barHidden ? 0 : 1`, a binding, so on hide it jumped to 0 before the animation started (no visible shrink). Now the animated value is `Status.barShow` (plain property, 1 at start) with the dock's `SpringAnimation` / OutCubic 300 ms, started from `onBarHiddenChanged`; `Island.qml` reads it (`showP: Status.barShow`).
+- `StatusBar.qml`: stays mapped while `barShow` > 0.01 and its contents' opacity is multiplied by `min(1, barShow)`, so the clock and icons fade out / in with the island instead of vanishing. Its `exclusiveZone` still changes at once (the window starts growing at the same time, like the dock).
+- Backups: `~/.config/quickshell/{Status,Island,StatusBar}.qml.bak-2026-12-09-smooth`.
+
 ### 2026-12-09: island hides / shows with the dock's animation; kitty background black
 
 - `Island.qml`: `showP` (0 hidden .. 1 shown) follows `Status.barHidden` with the dock's animations: `SpringAnimation` (spring 3.2, damping 0.3, bounces past 1) to show, OutCubic `Theme.animShrink` to hide. The closed capsule gets a `Scale` from its top centre (x 0.35 -> 1, y 0.55 -> 1) and opacity `min(1, showP * 2.5)`; `showK` = 1 while the card is open, so the open card is never scaled. Input mask unchanged (empty while the bar is hidden). Backup: `~/.config/quickshell/Island.qml.bak-2026-12-09-anim`.

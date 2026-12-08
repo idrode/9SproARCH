@@ -61,16 +61,8 @@ PanelWindow {
     // Shown / hidden with the status bar (Status.barHidden): like the dock,
     // a spring from a small pill (bounces a little past full size) and
     // eased away, scaled from the top centre (Dock.qml's openAnim).
-    property real showP: Status.barHidden ? 0 : 1    // 0 hidden .. 1 shown
-    readonly property bool hiddenBar: Status.barHidden
-    SpringAnimation { id: showAnim; target: root; property: "showP"; to: 1
-                      spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
-    NumberAnimation { id: hideAnim; target: root; property: "showP"; to: 0
-                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
-    onHiddenBarChanged: {
-        if (hiddenBar) { showAnim.stop(); hideAnim.restart() }
-        else           { hideAnim.stop(); showAnim.restart() }
-    }
+    // The animated value lives in Status (barShow), shared with the bar.
+    readonly property real showP: Status.barShow
     // the open card is never scaled
     readonly property real showK: expanded ? 1 : showP
 

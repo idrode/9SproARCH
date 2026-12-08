@@ -36,7 +36,9 @@ PanelWindow {
         const ws = Hyprland.focusedWorkspace
         return !ws || !ws.toplevels || ws.toplevels.values.length === 0
     }
-    property bool shown: !floating && (workspaceEmpty || Status.dockPinned)
+    // dockShown, not dockPinned: shows once the window has made room,
+    // hides before the room is given back (Status.qml)
+    property bool shown: !floating && (workspaceEmpty || Status.dockShown)
 
     Connections {
         target: Hyprland
@@ -104,9 +106,9 @@ PanelWindow {
     // damping 0.3, so it bounces a little past full size), the icons coming
     // in one after another; closes eased (Island.qml's springOpen / close).
     SpringAnimation { id: openAnim; target: plate; property: "p"; to: 1
-                      spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
+                      spring: 5.0; damping: 0.3; mass: 1; epsilon: 0.002 }
     NumberAnimation { id: closeAnim; target: plate; property: "p"; to: 0
-                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
+                      duration: 220; easing.type: Easing.OutCubic }
     onShownChanged: {
         if (shown) { closeAnim.stop(); openAnim.start() }
         else       { openAnim.stop(); closeAnim.start() }

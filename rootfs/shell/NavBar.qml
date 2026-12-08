@@ -10,7 +10,7 @@ PanelWindow {
     implicitHeight: Theme.navHeight
     // with the dock pinned (Dock.qml) it also reserves the dock's room, so
     // the windows end above the dock and the dock sits right on this bar
-    exclusiveZone: Theme.navHeight + (Status.dockPinned ? Theme.dockHeight + Theme.dockMargin : 0)
+    exclusiveZone: Theme.navHeight + Math.round((Theme.dockHeight + Theme.dockMargin) * Status.dockZoneP)
     color: Theme.bg
     WlrLayershell.namespace: "nx769j-navbar"
     visible: !Theme.appFullscreen

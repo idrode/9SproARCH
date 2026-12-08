@@ -26,6 +26,77 @@ Singleton {
     // the island go away and the windows grow into their room
     // (StatusBar.qml, Island.qml). Independent of dockPinned.
     property bool barHidden: false
+    // 0 hidden .. 1 shown (past 1 while bouncing): the island's and the
+    // status bar's show / hide animation, the dock's (Dock.qml openAnim):
+    // a spring in, eased out. Not bound to barHidden: a binding would jump
+    // to the end before the animation starts.
+    property real barShow: 1
+    SpringAnimation { id: barShowAnim; target: root; property: "barShow"; to: 1
+                      spring: 5.0; damping: 0.3; mass: 1; epsilon: 0.002 }
+    NumberAnimation { id: barHideAnim; target: root; property: "barShow"; to: 0
+                      duration: 220; easing.type: Easing.OutCubic }   // a bit faster than Theme.animShrink (300)
+    // Together, not one after the other: the room the bar / dock reserve
+    // (barZoneP, dockZoneP: 0..1, the exclusive zones in StatusBar.qml and
+    // NavBar.qml) is animated too, so the window grows into the space the
+    // island / dock leave as they shrink, and shrinks as they grow. A small
+    // lead keeps them apart: hiding, the island / dock start first and the
+    // room follows zoneLag ms later; showing, the room opens first and they
+    // spring in showLag ms later.
+    // hiding: the window starts with the island / dock (Hyprland's window
+    // spring already trails a little: enough margin); 45 ms made it lag
+    readonly property int zoneLag: 0
+    readonly property int showLag: 80
+    readonly property int zoneMs: 220
+    property real barZoneP: 1
+    property real dockZoneP: 0
+    property bool dockShown: false          // Dock.qml draws it
+    SequentialAnimation {
+        id: barZoneHide
+        PauseAnimation { duration: root.zoneLag }
+        NumberAnimation { target: root; property: "barZoneP"; to: 0; duration: root.zoneMs; easing.type: Easing.OutCubic }
+    }
+    // The status bar's clock and icons fade on their own, eased in and out,
+    // over the time the window takes to move into / out of their place
+    // (StatusBar.qml); barShow (the island's spring) was too abrupt for text.
+    property real barFade: 1
+    NumberAnimation { id: barFadeOut; target: root; property: "barFade"; to: 0
+                      duration: 260; easing.type: Easing.InOutSine }
+    NumberAnimation { id: barFadeIn; target: root; property: "barFade"; to: 1
+                      duration: 320; easing.type: Easing.InOutSine }
+    NumberAnimation { id: barZoneShow; target: root; property: "barZoneP"; to: 1
+                      duration: root.zoneMs; easing.type: Easing.OutCubic }
+    Timer { id: barShowLater; interval: root.showLag
+            onTriggered: if (!root.barHidden) { barHideAnim.stop(); barShowAnim.restart() } }
+    onBarHiddenChanged: {
+        if (barHidden) {
+            barShowLater.stop(); barShowAnim.stop(); barZoneShow.stop()
+            barHideAnim.restart(); barZoneHide.restart()
+            barFadeIn.stop(); barFadeOut.restart()
+        } else {
+            barHideAnim.stop(); barZoneHide.stop()
+            barZoneShow.restart(); barShowLater.restart()
+            barFadeOut.stop(); barFadeIn.restart()
+        }
+    }
+
+    SequentialAnimation {
+        id: dockZoneHide
+        PauseAnimation { duration: root.zoneLag }
+        NumberAnimation { target: root; property: "dockZoneP"; to: 0; duration: root.zoneMs; easing.type: Easing.OutCubic }
+    }
+    NumberAnimation { id: dockZoneShow; target: root; property: "dockZoneP"; to: 1
+                      duration: root.zoneMs; easing.type: Easing.OutCubic }
+    Timer { id: dockShowLater; interval: root.showLag
+            onTriggered: if (root.dockPinned) root.dockShown = true }
+    onDockPinnedChanged: {
+        if (!dockPinned) {
+            dockShowLater.stop(); dockZoneShow.stop()
+            dockShown = false; dockZoneHide.restart()
+        } else {
+            dockZoneHide.stop()
+            dockZoneShow.restart(); dockShowLater.restart()
+        }
+    }
     // Two fingers up / down (plugin event phonetouch>>dock,up|down,low|high;
     // low = started in the lower half of the screen). Each half acts on its
     // own edge of the window:

@@ -15,8 +15,10 @@ PanelWindow {
     anchors { top: true; left: true; right: true }
     implicitHeight: Theme.barHeight
     // Status.barHidden (two fingers up twice): gone, windows take its room
-    exclusiveZone: Status.barHidden ? 0 : Theme.barHeight
-    visible: !Status.barHidden
+    // animated with the island (Status.barZoneP): the window follows it
+    exclusiveZone: Math.round(Theme.barHeight * Status.barZoneP)
+    // stays mapped while its contents fade out with the island
+    visible: !Status.barHidden || Status.barFade > 0 || Status.barZoneP > 0
     color: "transparent"     // just the text over the wallpaper / apps
     WlrLayershell.namespace: "nx769j-statusbar"
 
@@ -41,14 +43,14 @@ PanelWindow {
 
     BarText {
         // with the quick settings coming down, their flying clock takes over
-        opacity: Status.quickPanel > 0 ? 0 : Status.barOpacity
+        opacity: Status.quickPanel > 0 ? 0 : Status.barOpacity * Status.barFade
         anchors { left: parent.left; leftMargin: Theme.barPad
                   verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.barTop / 2 }
         text: Qt.formatDateTime(Status.now, "HH:mm")
     }
 
     RowLayout {
-        opacity: Status.barOpacity
+        opacity: Status.barOpacity * Status.barFade
         anchors { right: parent.right; rightMargin: Theme.barPad
                   verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.barTop / 2 }
         spacing: 6

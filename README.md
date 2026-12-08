@@ -39,6 +39,7 @@ Other models, regions and firmware versions are **untested**.
 | Arch Linux ARM root filesystem | ✅ | installed in `userdata`, boots on its own |
 | Off-mode charging | ✅ | screen off, charge LED, powers off when unplugged, long power key press boots |
 | Graphical shell | 🟡 | Hyprland + Quickshell phone shell: status bar, quick settings, app drawer, dock, touch gestures, Termux-style text selection (handles, copy / paste menu); on-screen keyboard; touch login and lock screen (SIM PIN, lock PIN, password); notifications not started |
+| Android apps | ✅ | Droidloom (no Google services): Firefox and Telegram for Android as windows; `nx769j-apk-update` updates them from Linux |
 | Sensors and rotation | ✅ | through the ADSP (hexagonrpcd + iio-sensor-proxy) |
 | Suspend and power off | ✅ | idle suspend, back to sleep when woken with the screen off; power off really powers off (`nx769j-pshold`) |
 

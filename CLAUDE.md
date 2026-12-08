@@ -55,6 +55,49 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-08: keyboard as wide as the windows
+
+- **wvkbd** `main.c` (patch regenerated): `KBD_SIDE_MARGIN` 10. In full-width mode (no `-W`) `keyboard.w` = output width - 2 x 10 and the layer gets `set_margin(0, 10, 0, 10)`, so it spans x 10..548 like the tiled windows' frame (windows at x = 12, width 534, 2 px border outside). If gaps or border change in `nx769j.lua`, change the define. Backups: `~/src/wvkbd/main.c.bak-2026-12-08-width`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-08-width`.
+- Note: grim hangs while the screen is off (DPMS); check `hyprctl monitors` (`dpmsStatus`) first.
+
+### 2026-12-08: dock icons did not launch anything (home / pinned dock)
+
+- Two causes, found with a simulated touchscreen (`/root/touchsim.py` on the phone, python-evdev + uinput, copies the Goodix axes: `tap X Y`, `swipe X1 Y1 X2 Y2 [ms]`, `swipe2 ...` for two fingers; kept in the repo as `tools/touchsim.py`; run it as root, uinput):
+  1. `Dock.qml` input mask: `Region { item: plate }`. The plate's open animation is a `Scale` transform, which is not part of its geometry; the region was taken when the dock appeared (plate at 35 % x 55 %) and never updated, so only a small middle strip took taps. Now the mask uses `hitArea`, an invisible Item with the plate's untransformed geometry.
+  2. The home / pinned dock lived on the Bottom layer: the plugin's `onLayerSurface()` only treats Top / Overlay layers as the shell's (and Hyprland's touch focus follows the same order), so it is now on `WlrLayer.Top` (hidden: no input region, draws nothing).
+- The floating dock already worked (its mask is the whole screen while shown). DesktopEntry `execute()` itself was fine (tested over IPC).
+
+### 2026-12-08: Telegram for Android (Droidloom) instead of telegram-desktop
+
+- Official APK `https://telegram.org/dl/android/apk` (standalone, 98 MB; package `org.telegram.messenger.web` 13.4.6, the website build: it updates itself in the app, so it is not in `nx769j-apk-update`'s list), kept in `~/Downloads/Telegram.apk`, `droidloomctl install`. Desktop entry `droidloom-36f590886c41d1c5d8c8dab319762dd3`.
+- `pacman -R telegram-desktop` (only the package: `-Rs` would also take ffmpeg, qt6-imageformats and ~40 libraries; they stay, orphaned). The libjxl 0.12 workaround is gone (`~/.local/opt/libjxl-0.12`, `~/.local/bin/telegram-libjxl012`, the `.desktop` and D-Bus overrides in `~/.local/share`). The Linux client's data `~/.local/share/TelegramDesktop` (75 MB) is kept.
+- The Firefox for Android entry had changed id (now `droidloom-70e834d7a99062fa43a9f672aa62a7d8`, launches `org.mozilla.firefox.AppMinimal`), so it had vanished from the dock and http/https/text/html had no default. `Dock.qml` and `xdg-mime default` updated. Droidloom can regenerate these ids: if an Android app disappears from the dock, check `grep ^Name= ~/.local/share/applications/droidloom-*.desktop`.
+
+### 2026-12-08: keyboard corners transparent again
+
+- **wvkbd** `main.c`: the `drw_corner_fill = schemes[0].fg` line (2026-12-07, white corners) is commented out (user request), so `drw_corner_fill` stays transparent and the code it gates (`kbd_draw_layout` full white fill, `drw_fill_rounded_clipped` white clip) does nothing: the desktop shows beside the rounded top corners again. To bring the white back: uncomment that line. Backups: `~/src/wvkbd/main.c.bak-2026-12-08-corners`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-08-corners`.
+
+### 2026-12-08: two fingers up / down pin the dock (apps and dock side by side)
+
+- Plugin (`PhoneTouch.cpp`, patch regenerated): in the TWO state, both fingers moving vertically the same way (> `DOCK_START_PX` 40 px each, 1.5x more vertical than horizontal; a pinch moves them apart, so it still goes to the app) on a window that is not fullscreen: the app gets a touch cancel and socket2 `phonetouch>>dock,down|up` is posted. Two fingers left / right (columns / workspaces) unchanged. Before, two fingers vertical went to the app (a plain scroll).
+- `Status.qml`: `dockPinned`. `Dock.qml`: the home (non-floating) dock listens for `phonetouch>>dock`; pinned = shown on every workspace, sitting on the bottom bar (`margins.bottom` = `navHeight`); `NavBar.qml` then reserves `navHeight` + the dock's height, so Hyprland shrinks the tiled windows above it. (First try: the dock's own exclusive zone; Hyprland then stacked the black NavBar above the dock, a black line between app and dock.) The home dock has no `exclusiveZone` line at all, only `exclusionMode: Ignore` and `margins.bottom: navHeight`: in Quickshell setting `exclusiveZone` (even 0) switches the mode back to Normal, and the pinned dock was pushed above the whole reserved zone, hidden behind the windows.
+- Direction (user request, after trying it): **two fingers up = pin (show), down = unpin (hide)**; decided in `Dock.qml` (`d[1] === "up"`), the plugin just reports the direction. Test without a finger: `qs ipc call gestures pin|unpin` (`shell.qml`). unpinned as before (only on an empty workspace, below the windows). `Gestures.qml` `showDock()`: no floating dock while pinned.
+- The state lives in the shell only: after a `qs` restart the dock is unpinned.
+- Dock look (user request): plate `#000000` with no border, like the island (`Theme.dockBg` is now unused). It opens like the island's card: `plate.p` 0 -> 1 with the island's `SpringAnimation` (spring 3.2, damping 0.3, bounces past 1), as a `Scale` from the bottom centre (x 0.35 -> 1, y 0.55 -> 1) with opacity; each icon fades in and drops 10 px, 0.07 of `p` later than the one before; closes with OutCubic `animShrink`. Same for the home, pinned and floating dock (the floating one no longer slides up). Backup: `~/.config/quickshell/Dock.qml.bak-2026-12-08-anim`.
+- Backups: `~/src/hyprland-scroll-overview/PhoneTouch.cpp.bak-2026-12-08-dock`, `~/.config/quickshell/{Status,Dock,Gestures,NavBar,shell}.qml.bak-2026-12-08-dock`.
+
+### 2026-12-08: keyboard: symbols, digits and accents as text (Droidloom apps)
+
+- In Android apps (Droidloom) only letters typed: wvkbd sends every character that has no key of its own (symbols layer `Copy` keys, the iPad layout's drag-down digits / symbols, accent alts) by uploading a temporary keymap with that character on keycode 127 and pressing it; Droidloom maps keys to Android through its own layout and drops them.
+- **wvkbd** (`keyboard.c`, `keyboard.h`, `main.c`; patch regenerated): with `--auto` it keeps the `zwp_input_method_v2` (`kb->im`) and whether a text field is active (`im_active`, updated on each `done`, which also counts `im_serial`). While a field is active, `kbd_type_unicode` and `Copy` keys send the character with `commit_string` + `commit(serial)` (Droidloom's `HostInputMethod` gets it as text). No active field, or Ctrl / Alt / Super / AltGr held: the old keymap trick. Letters, digits on their own keys, Enter, Backspace, arrows stay key events.
+- Backups: `~/src/wvkbd/{main,keyboard}.c.bak-2026-12-08-im`, `keyboard.h.bak-2026-12-08-im`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-08-im`.
+
+### 2026-12-08: APK updater for Droidloom; Quickshell rebuilt against Qt 6.12.1
+
+- `rust/nx769j-apk-update` (new, in `~/.local/bin`): reads `~/.config/nx769j-apk-update/apps.conf` (`<package> <source> [filter]`; created with Firefox on first run), sources `mozilla` (product-details `mobile_versions.json` -> archive.mozilla.org fenix arm64 APK), `fdroid` (`f-droid.org/api/v1/packages/<pkg>`, compares versionCode), `github:owner/repo` (latest release, APK asset with the filter text, else arm64 / universal / any). Installed version from Android over adb (`10.177.0.2:5555`, the Droidloom cell; `dumpsys package`), install with `droidloomctl install` (keeps data; Android refuses another signing key). HTTP via `curl --proto =https`, downloads in `~/.cache/nx769j-apk-update/`. Commands `update` (default), `check`, `list`, `install <apk|https-url>`.
+- `rootfs/bin/nx769j-apk-update-window` + `nx769j-apk-update.desktop` + `nx769j-apk-update.svg` (our robot penguin): the updater in a kitty window from the app drawer.
+- Quickshell: ALARM's 0.3.2-1 was built against Qt 6.12.0 (warning in the log, panels sometimes stopped taking touches). Rebuilt on the phone from Arch's PKGBUILD (`~/src/quickshell-pkg`, pkgrel 1.1; source switched to the GitHub mirror `quickshell-mirror/quickshell#tag=v0.3.2` because git.outfoxxed.me answered 500), installed with `pacman -U`. A new ALARM release (pkgrel 2+) replaces it normally. Rebuild again when Qt changes and ALARM lags: `makepkg -sf` there.
+
 ### 2026-12-08: shorter island
 
 - `Theme.qml`: `islandWidth` 210 -> 180 (same centre, `islandShift` -20). The drawer / quick-settings pull zones follow it (`islandLeft` / `islandRight`).
@@ -80,7 +123,7 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - `/etc/pacman.conf`: repo `[droidloom]` (`SigLevel = Never`: upstream ships no pacman key; `Server = https://denialwm.github.io/droidloom/$arch`), backup `/etc/pacman.conf.bak-2026-12-08`. Installed `droidloom-runtime` / `droidloom-image` 0.1.0-63 (+ `droidloom-base`, `android-tools`), ~2.6 GB. No Google apps (user choice; adding them later needs the Android data reset).
 - First setup as root (no polkit agent in the session): `/usr/lib/droidloom/droidloom-package-helper setup --uid 1000 --data-home ~/.local/share --state-home ~/.local/state`. Renders natively on the Adreno (`msm`, renderD128, Mesa). `droidloomctl start` from the Hyprland session (needs its env); the user unit `droidloom.service` is enabled and hangs off `graphical-session.target` <- `hyprland-session.target`, so it starts with the session. Boot ~1 min.
 - Firefox for Android 161.0.1 (official `archive.mozilla.org/pub/fenix/releases/.../fenix-*.multi.android-arm64-v8a.apk`, kept in `~/Downloads/`): `droidloomctl install <apk>`, `droidloomctl launch org.mozilla.firefox`. Each app gets `~/.local/share/applications/droidloom-<hash>.desktop` (so it shows in the app drawer; the Linux Firefox is also called "Firefox").
-- The Linux Firefox is gone (user request): `make uninstall` of mobile-config-firefox (`~/src/mobile-config-firefox`), `pacman -Rns firefox`, `/usr/lib/firefox` leftovers removed. The old profile `~/.config/mozilla/` is kept (the user's data). `Dock.qml`: "firefox" -> `droidloom-f4f9bb365ee1c8a24aa94a12a2b0354c` (Firefox for Android). `xdg-mime` default for http / https / text/html -> that entry. `SelectionMenu.qml` already lists `org.mozilla.firefox` (the Android window's class) as having its own menu.
+- The Linux Firefox is gone (user request): `make uninstall` of mobile-config-firefox (`~/src/mobile-config-firefox`), `pacman -Rns firefox`, `/usr/lib/firefox` leftovers removed. The old profile `~/.config/mozilla/` is kept (the user's data). `Dock.qml`: "firefox" -> `droidloom-f4f9bb365ee1c8a24aa94a12a2b0354c` (Firefox for Android; id changed later the same day, see above). `xdg-mime` default for http / https / text/html -> that entry. `SelectionMenu.qml` already lists `org.mozilla.firefox` (the Android window's class) as having its own menu.
 - Useful: `droidloomctl stop|logs -n 500|crashes|applications|window-mode|dpi`. Text fields use the compositor's IME (`zwp_text_input_v3`, wvkbd); Android keyboard apps are not supported.
 
 ### 2026-12-08: Firefox "minimal" tried and reverted

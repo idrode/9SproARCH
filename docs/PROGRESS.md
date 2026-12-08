@@ -2,6 +2,16 @@
 
 Newest first. / Lo más reciente primero.
 
+## 2026-12-08
+- **EN:** Android apps through Droidloom (no Google services): Firefox and Telegram for Android run as normal windows; the Linux Firefox and Telegram are gone. `nx769j-apk-update` (Rust) keeps the Android apps up to date from Linux: it reads the installed version over adb and installs newer APKs from Mozilla, F-Droid or GitHub releases, from a terminal or from its launcher icon (a robot penguin).
+- **ES:** Apps Android con Droidloom (sin servicios de Google): Firefox y Telegram para Android funcionan como ventanas normales; fuera Firefox y Telegram de Linux. `nx769j-apk-update` (Rust) mantiene al día las apps Android desde Linux: lee la versión instalada por adb e instala los APK nuevos de Mozilla, F-Droid o releases de GitHub, desde la terminal o desde su icono del lanzador (un pingüino robot).
+- **EN:** On-screen keyboard: symbols, drag-down digits and accents now type in Android apps too (sent as text through the input method instead of a temporary keymap); rounded corners transparent again; as wide as the windows.
+- **ES:** Teclado en pantalla: los símbolos, los números al arrastrar y los acentos ya escriben también en las apps Android (se envían como texto por el método de entrada en vez de con un mapa de teclas temporal); esquinas redondeadas otra vez transparentes; tan ancho como las ventanas.
+- **EN:** Two fingers up on an app pin the dock: the windows shrink above it, so apps and dock are side by side; two fingers down hide it again. The dock is black like the island and springs open like it. Dock icons launch again (input region and layer fixed). Calendar with events and alarms in the island (they wake the phone from suspend), Android-style volume bar on the hardware keys, swipe up then sideways on the bottom bar to walk the open apps.
+- **ES:** Dos dedos hacia arriba sobre una app fijan el dock: las ventanas se encogen encima y quedan apps y dock juntos; dos dedos hacia abajo lo ocultan. El dock es negro como la isla y se abre con su mismo rebote. Los iconos del dock vuelven a abrir las apps (arreglada su zona de toque y su capa). Calendario con eventos y alarmas en la isla (despiertan el teléfono de la suspensión), barra de volumen tipo Android con las teclas físicas, deslizar arriba y luego de lado en la barra inferior para recorrer las apps abiertas.
+- **EN:** Quickshell rebuilt against the installed Qt (6.12.1): the shell's panels sometimes stopped taking touches.
+- **ES:** Quickshell recompilado contra la Qt instalada (6.12.1): los paneles de la shell a veces dejaban de responder a los toques.
+
 ## 2026-12-07
 - **EN:** Wallpapers drawn by the phone shell itself (no extra program), with a cross-fade; a picker in the island, like the laptop's, opened from the quick settings.
 - **ES:** Fondos de pantalla pintados por la propia shell del teléfono (sin otro programa), con fundido; selector en la isla, como el del portátil, que se abre desde los ajustes rápidos.

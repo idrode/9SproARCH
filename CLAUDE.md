@@ -55,6 +55,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-08: keyboard full width over fullscreen apps
+
+- **wvkbd** `main.c` (patch regenerated): the side margin is now `side_margin`, set on every `show()`: 0 when Hyprland's focused window is fullscreen (`j/activewindow` over `.socket.sock`, `"fullscreen"` >= 1; the three-finger app fullscreen is mode 1), else `KBD_SIDE_MARGIN` (10). So over a fullscreen app the keyboard covers the whole width (x 0..558) and no wallpaper shows beside it; tiled windows keep the 10 px margins. wvkbd also listens on `.socket2.sock` (third poll fd; `fullscreen>>` / `workspacev2>>`): if the keyboard is shown and the margin no longer matches, it re-creates the layer (keeping `im_shown`). No Hyprland: margins as before. Tested with `hyprctl dispatch` maximized on/off: 538 px at x 10 -> 558 px at x 0 -> back.
+- Backups: `~/src/wvkbd/main.c.bak-2026-12-08-fsmargin`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-08-fsmargin`.
+
 ### 2026-12-08: Firefox back in the dock (Droidloom id changed again)
 
 - Firefox for Android's desktop entry is now `droidloom-f4f9bb365ee1c8a24aa94a12a2b0354c` (launches `org.mozilla.firefox.App`, no longer `AppMinimal`); the old `70e834…` id had vanished, so the dock hid the icon. `Dock.qml` updated; `xdg-mime default` for http/https/text/html (and `~/.config/mimeapps.list`) point to the new id.

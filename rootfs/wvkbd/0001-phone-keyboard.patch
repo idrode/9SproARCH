@@ -1702,10 +1702,21 @@ index d42c19f..6f9662f 100644
    {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
    {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
 diff --git a/main.c b/main.c
-index 221fecc..7261e40 100644
+index 221fecc..8c4d303 100644
 --- a/main.c
 +++ b/main.c
-@@ -52,6 +52,10 @@ static bool popup_xdg_surface_configured;
+@@ -11,6 +11,10 @@
+ #include <string.h>
+ #include <sys/mman.h>
+ #include <sys/signalfd.h>
++#include <fcntl.h>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <sys/time.h>
+ #include <poll.h>
+ #include <unistd.h>
+ #include <wayland-client-protocol.h>
+@@ -52,6 +56,19 @@ static bool popup_xdg_surface_configured;
  static bool layer_surface_configured;
  
  static uint32_t available_width, available_height = 0;
@@ -1713,10 +1724,19 @@ index 221fecc..7261e40 100644
 + * tiled windows' frame (Hyprland gaps_out 6 + border 2 + the layout's
 + * inset: windows at x = 12, their 2 px border from x = 10). */
 +#define KBD_SIDE_MARGIN 10
++/* Side margin in use: KBD_SIDE_MARGIN, or 0 when the focused window is
++ * fullscreen (Hyprland "fullscreen" >= 1: the three-finger app fullscreen
++ * is mode 1, maximized), so the keyboard covers the whole width and no
++ * wallpaper shows beside it. Checked on every show() and on Hyprland's
++ * fullscreen / workspace events. */
++static uint32_t side_margin = KBD_SIDE_MARGIN;
++static bool hypr_active_fullscreen(void);
++static int hypr_events_connect(void);
++static void hypr_events_read(int fd);
  static void refresh_available_dimension();
  
  /* drawing */
-@@ -74,6 +78,25 @@ static uint32_t height, normal_height, landscape_height;
+@@ -74,6 +91,25 @@ static uint32_t height, normal_height, landscape_height;
  static int rounding = DEFAULT_ROUNDING;
  static bool hidden = false;
  static bool im_auto = false;
@@ -1742,7 +1762,7 @@ index 221fecc..7261e40 100644
  static uint32_t custom_width = 0;
  static double width_ratio = 1.0;
  static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
-@@ -269,6 +292,8 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+@@ -269,6 +305,8 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
      kbd_unpress_key(&keyboard, time);
  
      next_key = kbd_get_key(&keyboard, touch_x, touch_y);
@@ -1751,7 +1771,7 @@ index 221fecc..7261e40 100644
      if (next_key) {
          kbd_press_key(&keyboard, next_key, time);
      } else if (keyboard.compose) {
-@@ -299,6 +324,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
+@@ -299,6 +337,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
  
      uint32_t touch_x, touch_y;
  
@@ -1762,7 +1782,7 @@ index 221fecc..7261e40 100644
      touch_x = wl_fixed_to_int(x);
      touch_y = wl_fixed_to_int(y);
  
-@@ -529,13 +558,13 @@ static const struct wp_fractional_scale_v1_listener
+@@ -529,13 +571,13 @@ static const struct wp_fractional_scale_v1_listener
  void
  im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
@@ -1778,7 +1798,7 @@ index 221fecc..7261e40 100644
  }
  
  void
-@@ -557,6 +586,18 @@ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2
+@@ -557,6 +599,18 @@ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2
  void
  im_done(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
@@ -1797,16 +1817,16 @@ index 221fecc..7261e40 100644
  }
  
  void
-@@ -582,6 +623,8 @@ redimension_keyboard()
+@@ -582,6 +636,8 @@ redimension_keyboard()
          keyboard.w = custom_width;
      } else if (dock_mode != DOCK_FULL) {
          keyboard.w = (uint32_t)((double)available_width * width_ratio);
-+    } else if (available_width > 2 * KBD_SIDE_MARGIN) {
-+        keyboard.w = available_width - 2 * KBD_SIDE_MARGIN;
++    } else if (side_margin && available_width > 2 * side_margin) {
++        keyboard.w = available_width - 2 * side_margin;
      } else {
          keyboard.w = available_width;
      }
-@@ -606,8 +649,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+@@ -606,8 +662,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
      // Not what we expected, or redimension, refresh and restart
      if (keyboard.w != w || keyboard.h != h) {
          zwlr_layer_surface_v1_ack_configure(surface, serial);
@@ -1817,7 +1837,7 @@ index 221fecc..7261e40 100644
          return;
      };
  
-@@ -793,6 +838,26 @@ hide()
+@@ -793,6 +851,26 @@ hide()
      draw_surf.attached = false;
  
      hidden = true;
@@ -1844,15 +1864,23 @@ index 221fecc..7261e40 100644
  }
  
  void
-@@ -836,13 +901,22 @@ show()
+@@ -803,6 +881,7 @@ show()
+     }
+ 
+     refresh_available_dimension();
++    side_margin = hypr_active_fullscreen() ? 0 : KBD_SIDE_MARGIN;
+     redimension_keyboard();
+ 
+     draw_surf.surf = wl_compositor_create_surface(compositor);
+@@ -836,13 +915,115 @@ show()
      }
      zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
      zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
-+    if (dock_mode == DOCK_FULL && custom_width == 0 &&
-+        available_width > 2 * KBD_SIDE_MARGIN)
++    if (dock_mode == DOCK_FULL && custom_width == 0 && side_margin &&
++        available_width > 2 * side_margin)
 +        // as wide as the windows: keyboard.w is the output minus both margins
-+        zwlr_layer_surface_v1_set_margin(layer_surface, 0, KBD_SIDE_MARGIN, 0,
-+                                         KBD_SIDE_MARGIN);
++        zwlr_layer_surface_v1_set_margin(layer_surface, 0, side_margin, 0,
++                                         side_margin);
      if (keyboard.exclusive) {
 +        // the top row (⌃ and its keys) is part of the board: windows
 +        // end above the whole keyboard
@@ -1864,10 +1892,103 @@ index 221fecc..7261e40 100644
      wl_surface_commit(draw_surf.surf);
 +    hidden = false;
 +    write_state();
++}
++
++/* Hyprland IPC: $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/<name> */
++static int
++hypr_socket(const char *name)
++{
++    const char *dir = getenv("XDG_RUNTIME_DIR");
++    const char *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
++    if (!dir || !sig)
++        return -1;
++    struct sockaddr_un addr = {.sun_family = AF_UNIX};
++    if (snprintf(addr.sun_path, sizeof addr.sun_path, "%s/hypr/%s/%s", dir,
++                 sig, name) >= (int)sizeof addr.sun_path)
++        return -1;
++    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
++    if (fd < 0)
++        return -1;
++    if (connect(fd, (struct sockaddr *)&addr, sizeof addr) < 0) {
++        close(fd);
++        return -1;
++    }
++    return fd;
++}
++
++/* Is the focused window fullscreen (any mode)? No Hyprland: false. */
++static bool
++hypr_active_fullscreen(void)
++{
++    int fd = hypr_socket(".socket.sock");
++    if (fd < 0)
++        return false;
++    struct timeval tv = {.tv_sec = 0, .tv_usec = 300000};
++    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
++    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
++    static const char req[] = "j/activewindow";
++    if (write(fd, req, sizeof req - 1) != sizeof req - 1) {
++        close(fd);
++        return false;
++    }
++    char buf[16384];
++    size_t len = 0;
++    ssize_t n;
++    while (len < sizeof buf - 1 &&
++           (n = read(fd, buf + len, sizeof buf - 1 - len)) > 0)
++        len += n;
++    close(fd);
++    buf[len] = 0;
++    char *p = strstr(buf, "\"fullscreen\":");
++    if (!p)
++        return false;
++    return atoi(p + strlen("\"fullscreen\":")) > 0;
++}
++
++static int
++hypr_events_connect(void)
++{
++    int fd = hypr_socket(".socket2.sock");
++    if (fd >= 0)
++        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
++    return fd;
++}
++
++/* socket2 lines: on a fullscreen or workspace change while shown, redo the
++ * layer surface if the side margin no longer matches. */
++static void
++hypr_events_read(int fd)
++{
++    static char line[4096];
++    static size_t len;
++    bool check = false;
++    char c;
++    ssize_t n;
++    while ((n = read(fd, &c, 1)) == 1) {
++        if (c != '\n') {
++            if (len < sizeof line - 1)
++                line[len++] = c;
++            continue;
++        }
++        line[len] = 0;
++        len = 0;
++        if (!strncmp(line, "fullscreen>>", 12) ||
++            !strncmp(line, "workspacev2>>", 13))
++            check = true;
++    }
++    if (!check || hidden || !layer_surface)
++        return;
++    uint32_t want = hypr_active_fullscreen() ? 0 : KBD_SIDE_MARGIN;
++    if (want == side_margin)
++        return;
++    bool auto_shown = im_shown; // a re-layout is not a hide
++    hide();
++    show();
++    im_shown = auto_shown;
  }
  
  void
-@@ -922,6 +996,7 @@ main(int argc, char **argv)
+@@ -922,6 +1103,7 @@ main(int argc, char **argv)
      keyboard.layers = (enum layout_id *)&layers;
      keyboard.landscape_layers = (enum layout_id *)&landscape_layers;
      keyboard.schemes = schemes;
@@ -1875,7 +1996,7 @@ index 221fecc..7261e40 100644
      keyboard.landscape = true;
      keyboard.layer_index = 0;
      keyboard.preferred_scale = 1;
-@@ -930,6 +1005,7 @@ main(int argc, char **argv)
+@@ -930,6 +1112,7 @@ main(int argc, char **argv)
      keyboard.corner_radius = 0;
      keyboard.show_popup = true;
      keyboard.show_highlight = true;
@@ -1883,7 +2004,7 @@ index 221fecc..7261e40 100644
  
      uint8_t alpha = 0;
      bool alpha_defined = false;
-@@ -1266,6 +1342,7 @@ main(int argc, char **argv)
+@@ -1266,6 +1449,7 @@ main(int argc, char **argv)
          struct zwp_input_method_v2 *input_method =
              zwp_input_method_manager_v2_get_input_method(im_mgr, seat);
          zwp_input_method_v2_add_listener(input_method, &input_method_listener, NULL);
@@ -1891,16 +2012,19 @@ index 221fecc..7261e40 100644
      }
  
      for (i = 0; i < countof(schemes); i++) {
-@@ -1275,6 +1352,8 @@ main(int argc, char **argv)
+@@ -1275,8 +1459,10 @@ main(int argc, char **argv)
  
      if (!hidden)
          show();
 +    else
 +        write_state();
  
-     struct pollfd fds[2];
+-    struct pollfd fds[2];
++    struct pollfd fds[3];
      int WAYLAND_FD = 0;
-@@ -1292,6 +1371,7 @@ main(int argc, char **argv)
+     int SIGNAL_FD = 1;
+     fds[WAYLAND_FD].events = POLLIN;
+@@ -1292,6 +1478,7 @@ main(int argc, char **argv)
      sigaddset(&signal_mask, SIGUSR1);
      sigaddset(&signal_mask, SIGUSR2);
      sigaddset(&signal_mask, SIGRTMIN);
@@ -1908,8 +2032,16 @@ index 221fecc..7261e40 100644
      sigaddset(&signal_mask, SIGPIPE);
      if (sigprocmask(SIG_BLOCK, &signal_mask, NULL) == -1) {
          die("Failed to disable handled signals: %d\n", errno);
-@@ -1304,7 +1384,41 @@ main(int argc, char **argv)
+@@ -1302,9 +1489,49 @@ main(int argc, char **argv)
+         die("Failed to get signalfd: %d\n", errno);
+     }
  
++    // Hyprland events (-1 if not running under Hyprland: poll skips it)
++    int HYPR_FD = 2;
++    fds[HYPR_FD].fd = hypr_events_connect();
++    fds[HYPR_FD].events = POLLIN;
++    fds[HYPR_FD].revents = 0;
++
      while (run_display) {
          wl_display_flush(display);
 -        poll(fds, 2, -1);
@@ -1929,7 +2061,7 @@ index 221fecc..7261e40 100644
 +            if (timeout < 0 || t < timeout)
 +                timeout = t;
 +        }
-+        int ready = poll(fds, 2, timeout);
++        int ready = poll(fds, 3, timeout);
 +        if (im_show_at && monotime() >= im_show_at) {
 +            im_show_at = 0;
 +            if (im_pending && hidden) {
@@ -1951,7 +2083,20 @@ index 221fecc..7261e40 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
-@@ -1320,12 +1434,31 @@ main(int argc, char **argv)
+@@ -1315,17 +1542,44 @@ main(int argc, char **argv)
+             die("Wayland socket has been disconnected.\n");
+         }
+ 
++        if (fds[HYPR_FD].fd >= 0 && (fds[HYPR_FD].revents & POLLIN))
++            hypr_events_read(fds[HYPR_FD].fd);
++        if (fds[HYPR_FD].fd >= 0 &&
++            (fds[HYPR_FD].revents & (POLLHUP | POLLERR))) {
++            close(fds[HYPR_FD].fd); // Hyprland gone: stop listening
++            fds[HYPR_FD].fd = -1;
++        }
++
+         if (fds[SIGNAL_FD].revents & POLLIN) {
+             struct signalfd_siginfo si;
  
              if (read(fds[SIGNAL_FD].fd, &si, sizeof(si)) != sizeof(si))
                  fprintf(stderr, "Signal read error: %d", errno);

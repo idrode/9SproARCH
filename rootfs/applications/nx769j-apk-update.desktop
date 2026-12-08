@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Actualizar apps Android
+GenericName=Actualizador de APKs
+Comment=Actualiza las apps Android de Droidloom (Mozilla, F-Droid, GitHub)
+Exec=/home/ander/.local/bin/nx769j-apk-update-window
+Icon=nx769j-apk-update
+Terminal=false
+Categories=System;
+Keywords=apk;android;droidloom;update;actualizar;

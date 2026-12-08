@@ -14,6 +14,9 @@ Cada uno explica en su cabecera qué hace. Destinos:
 | `bin/nx769j-mobile-data` | `/usr/local/bin/` | mobile data behind Wi-Fi / datos móviles detrás de la wifi |
 | `bin/nx769j-gh` | `~/.local/bin/` | GitHub CLI in a kitty window, logs in if needed (dock icon) / GitHub CLI en una ventana de kitty, inicia sesión si hace falta (icono del dock) |
 | `applications/nx769j-github.desktop`, `applications/nx769j-github.svg` | `~/.local/share/applications/`, `~/.local/share/icons/hicolor/scalable/apps/` | dock entry and icon for `nx769j-gh` / entrada e icono del dock para `nx769j-gh` |
+| `../rust/nx769j-apk-update` (binary) | `~/.local/bin/` | updates the Droidloom Android apps listed in `~/.config/nx769j-apk-update/apps.conf` (Mozilla, F-Droid, GitHub releases; `update`, `check`, `list`, `install <apk|url>`) / actualiza las apps Android de Droidloom de esa lista (Mozilla, F-Droid, releases de GitHub) |
+| `bin/nx769j-apk-update-window` | `~/.local/bin/` | runs the updater in a kitty window (launcher entry) / lanza el actualizador en una ventana de kitty (entrada del lanzador) |
+| `applications/nx769j-apk-update.desktop`, `applications/nx769j-apk-update.svg` | `~/.local/share/applications/`, `~/.local/share/icons/hicolor/scalable/apps/` | launcher entry and robot-penguin icon for the updater / entrada del lanzador e icono del pingüino robot |
 | `etc/nx769j-mobile-data.conf.example` | `/etc/nx769j-mobile-data.conf` (600) | your APN / tu APN |
 | `systemd/*.service`, `systemd/*.target` | `/etc/systemd/system/` | services; enable / servicios; activar: `nx769j-usb-gadget nx769j-tqftpserv nx769j-rmtfs nx769j-mobile-data` |
 | `systemd/ModemManager.service.d/nx769j.conf` | `/etc/systemd/system/ModemManager.service.d/` | ModemManager keeps the modem across suspend (`--test-quick-suspend-resume`) / ModemManager conserva el módem al suspender |

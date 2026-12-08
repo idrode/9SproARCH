@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["nx769j-auth", "nx769j-greeter", "nx769j-charger", "nx769j-wait-sns", "nx769j-radio-status", "nx769j-rotate", "nx769j-pin"]
+members = ["nx769j-auth", "nx769j-greeter", "nx769j-charger", "nx769j-wait-sns", "nx769j-radio-status", "nx769j-rotate", "nx769j-pin", "nx769j-apk-update"]
 
 [workspace.package]
 edition = "2024"

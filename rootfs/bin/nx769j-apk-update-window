@@ -1,0 +1,9 @@
+#!/bin/sh
+# Launcher entry for nx769j-apk-update: updates the Droidloom (Android)
+# apps listed in ~/.config/nx769j-apk-update/apps.conf in a kitty window.
+exec kitty --title "Actualizar apps Android" sh -c '
+"$HOME/.local/bin/nx769j-apk-update" update
+echo
+echo "Lista de apps: ~/.config/nx769j-apk-update/apps.conf"
+printf "Pulsa Intro para cerrar. "
+read _'

@@ -55,6 +55,29 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-09: island hides / shows with the dock's animation; kitty background black
+
+- `Island.qml`: `showP` (0 hidden .. 1 shown) follows `Status.barHidden` with the dock's animations: `SpringAnimation` (spring 3.2, damping 0.3, bounces past 1) to show, OutCubic `Theme.animShrink` to hide. The closed capsule gets a `Scale` from its top centre (x 0.35 -> 1, y 0.55 -> 1) and opacity `min(1, showP * 2.5)`; `showK` = 1 while the card is open, so the open card is never scaled. Input mask unchanged (empty while the bar is hidden). Backup: `~/.config/quickshell/Island.qml.bak-2026-12-09-anim`.
+- `kitty.conf`: `background #000000` and `active_tab_background #000000` after the theme include (noirblaze's is `#121212`), pure black like the island and the dock. Live reload: `pkill -USR1 -x kitty`. Backup: `~/.config/kitty/kitty.conf.bak-2026-12-09-black`.
+
+### 2026-12-08: each half of the screen drives its own edge (two fingers up / down)
+
+- User request, replaces the step-by-step levels of the two entries below: `Status.dockStep(up, low)` is now `low ? dockPinned = up : barHidden = up`. Two fingers in the **upper half**: up hides the status bar + island (window grows to the top), down brings them back. In the **lower half**: up shows the pinned dock (window shrinks above it), down hides it. The two are independent. Tested over IPC on kitty: 1146 -> upper up 1206 (y 8) -> lower up 1116 -> upper down 1056 (y 68) -> lower down 1146.
+- IPC: `qs ipc call gestures up|down` (upper half), `upLow|downLow` (lower half). Plugin unchanged (it already sends `,low|high`).
+- Backups: `~/.config/quickshell/{Status,Dock,shell}.qml.bak-2026-12-08-zones`.
+
+### 2026-12-08: two fingers down in the lower half hide only the dock
+
+- Plugin (`PhoneTouch.cpp`, patch regenerated): the two-finger vertical event has a third field, `phonetouch>>dock,up|down,low|high`; `low` = the fingers' start midpoint is in the lower half of the monitor. Backup: `~/src/hyprland-scroll-overview/PhoneTouch.cpp.bak-2026-12-08-half`.
+- `Status.qml`: `dockPinned` and `barHidden` are now independent (unpinning no longer brings the bar back). `dockStep(up, low)`: up = pin the dock, then hide the bar; down + low = hide the dock first (with the bar hidden the window then takes the whole screen: kitty y 8 h 1206), then bring the bar back; down + high = bring the bar back first, then hide the dock. An old plugin (no third field) behaves as `high`. IPC: `qs ipc call gestures up|down|downLow`.
+- Backups: `~/.config/quickshell/{Status,Dock,shell}.qml.bak-2026-12-08-half`.
+
+### 2026-12-08: second two fingers up hides the status bar and the island
+
+- `Status.qml`: `barHidden` and `dockStep(up)`, three levels: 0 nothing, 1 dock pinned, 2 dock pinned + no status bar / island. Two fingers up go one level up, down one level down (so from 2: down brings the bar back, down again hides the dock). Unpinning always clears `barHidden`. `Dock.qml` calls `Status.dockStep()` on `phonetouch>>dock`; the plugin is unchanged.
+- `StatusBar.qml`: `exclusiveZone` 0 and `visible: false` while hidden, so Hyprland lets the tiled windows grow to the top (kitty: y 68 h 1056 -> y 8 h 1116). `Island.qml`: capsule opacity 0 and an empty input mask (`noInput`) while hidden and closed (it still opens over IPC). `QuickPanel.qml` / `AppDrawer.qml`: their pull zones shrink to a 10 px strip at the top edge while hidden, so they do not cover the app but a pull from the very edge still works.
+- Test without a finger: `qs ipc call gestures up|down`. Backups: `~/.config/quickshell/{Status,Dock,StatusBar,Island,QuickPanel,AppDrawer,shell}.qml.bak-2026-12-08-barhide`.
+
 ### 2026-12-08: keyboard full width and square over fullscreen apps
 
 - **wvkbd** `main.c` (patch regenerated): the side margin is now `side_margin`, set on every `show()`: 0 when Hyprland's focused window is fullscreen (`j/activewindow` over `.socket.sock`, `"fullscreen"` >= 1; the three-finger app fullscreen is mode 1), else `KBD_SIDE_MARGIN` (10). So over a fullscreen app the keyboard covers the whole width (x 0..558) and no wallpaper shows beside it; tiled windows keep the 10 px margins. wvkbd also listens on `.socket2.sock` (third poll fd; `fullscreen>>` / `workspacev2>>`): if the keyboard is shown and the margin no longer matches, it re-creates the layer (keeping `im_shown`). No Hyprland: margins as before. Tested with `hyprctl dispatch` maximized on/off: 538 px at x 10 -> 558 px at x 0 -> back.

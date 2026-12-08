@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..b3f4579
+index 0000000..fdc8d02
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,887 @@
+@@ -0,0 +1,893 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -63,7 +63,8 @@ index 0000000..b3f4579
 +//                                         workspace instead, 1:1.
 +//   two fingers dragged down / up ....... pin / unpin the home dock: the
 +//                                         shell gets socket2
-+//                                         phonetouch>>dock,down|up and
++//                                         phonetouch>>dock,down|up,low|high
++//                                         (low: started in the lower half) and
 +//                                         reserves the dock's room, so the
 +//                                         windows shrink above it (not on a
 +//                                         fullscreen app).
@@ -657,7 +658,12 @@ index 0000000..b3f4579
 +                    cancelClientTouch();
 +                    info.cancelled = true;
 +                    S.mode         = eMode::SWAPPED; // done: wait for the fingers to lift
-+                    post("phonetouch", DA.y > 0 ? "dock,down" : "dock,up");
++                    // third field: where the fingers started, so the shell
++                    // can tell a swipe in the lower half from the upper one
++                    const auto   MON  = touchMonitor();
++                    const double MIDY = (a.start.y + b.start.y) / 2.0;
++                    const bool   LOW  = MON && MIDY > MON->m_position.y + MON->m_size.y / 2.0;
++                    post("phonetouch", std::string(DA.y > 0 ? "dock,down" : "dock,up") + (LOW ? ",low" : ",high"));
 +                } else if ((DA.size() > SLOP_PX || DB.size() > SLOP_PX))
 +                    stopTimer(); // pinch / scroll for the app
 +                return;

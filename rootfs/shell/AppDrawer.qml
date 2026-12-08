@@ -103,7 +103,8 @@ PanelWindow {
         id: pullZone
         anchors { top: parent.top; left: parent.left }
         width: Theme.islandLeft(parent.width)      // up to the island
-        height: Status.islandOpen ? 0 : Theme.barHeight + 6
+        // bar hidden: only a thin strip at the top edge, not to cover the app
+        height: Status.islandOpen ? 0 : Status.barHidden ? 10 : Theme.barHeight + 6
         visible: !Theme.appFullscreen
         DragHandler {
             target: null

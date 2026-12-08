@@ -22,6 +22,19 @@ Singleton {
     // two fingers down on an app: the home dock stays at the bottom and
     // reserves its room, so the windows shrink above it (Dock.qml)
     property bool dockPinned: false
+    // second two-finger swipe up with the dock pinned: the status bar and
+    // the island go away and the windows grow into their room
+    // (StatusBar.qml, Island.qml). Independent of dockPinned.
+    property bool barHidden: false
+    // Two fingers up / down (plugin event phonetouch>>dock,up|down,low|high;
+    // low = started in the lower half of the screen). Each half acts on its
+    // own edge of the window:
+    //   upper half: up hides the status bar + island, down brings them back
+    //   lower half: up shows the dock, down hides it
+    function dockStep(up, low) {
+        if (low) dockPinned = up
+        else barHidden = up
+    }
     property real appDrawer: 0      // AppDrawer.qml coming down
     readonly property real barOpacity: 1 - Math.min(1, Math.max(quickPanel, appDrawer) / 0.4)
 

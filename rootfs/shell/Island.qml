@@ -58,6 +58,22 @@ PanelWindow {
         sortField: FolderListModel.Name
         caseSensitive: false
     }
+    // Shown / hidden with the status bar (Status.barHidden): like the dock,
+    // a spring from a small pill (bounces a little past full size) and
+    // eased away, scaled from the top centre (Dock.qml's openAnim).
+    property real showP: Status.barHidden ? 0 : 1    // 0 hidden .. 1 shown
+    readonly property bool hiddenBar: Status.barHidden
+    SpringAnimation { id: showAnim; target: root; property: "showP"; to: 1
+                      spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
+    NumberAnimation { id: hideAnim; target: root; property: "showP"; to: 0
+                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
+    onHiddenBarChanged: {
+        if (hiddenBar) { showAnim.stop(); hideAnim.restart() }
+        else           { hideAnim.stop(); showAnim.restart() }
+    }
+    // the open card is never scaled
+    readonly property real showK: expanded ? 1 : showP
+
     function open()   { easeClose.stop(); springOpen.restart() }
     function openWallpapers() { page = 2; pager.positionViewAtIndex(2, ListView.Beginning); pager.currentIndex = 2; open() }
     function close()  { springOpen.stop(); easeClose.restart() }
@@ -95,7 +111,9 @@ PanelWindow {
     WlrLayershell.namespace: "nx769j-island"
     // the date page's form types a title: keys only while it is open
     WlrLayershell.keyboardFocus: Events.editing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-    mask: Region { item: root.expanded ? scrim : capsule }
+    // bar hidden (Status.barHidden): no capsule and no input while closed
+    mask: Region { item: root.expanded ? scrim : (Status.barHidden ? noInput : capsule) }
+    Item { id: noInput; width: 0; height: 0 }
     onExpandedChanged: {
         Status.islandOpen = expanded
         if (!expanded) Events.editing = false
@@ -149,7 +167,13 @@ PanelWindow {
         radius: root.mix(root.compactHeight / 2, 40)
         color: "#000000"            // black, no border (iPhone)
         visible: opacity > 0        // also with an app fullscreen (user request)
-        opacity: root.expanded ? 1 : Status.barOpacity   // quick settings coming down
+        opacity: root.expanded ? 1 : Math.min(1, root.showK * 2.5) * Status.barOpacity   // quick settings coming down
+        transform: Scale {
+            origin.x: capsule.width / 2
+            origin.y: 0               // grows down from the top edge
+            xScale: 0.35 + 0.65 * root.showK
+            yScale: 0.55 + 0.45 * root.showK
+        }
         clip: true
 
         TapHandler { enabled: !root.expanded; onTapped: root.open() }

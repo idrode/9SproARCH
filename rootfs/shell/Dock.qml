@@ -17,9 +17,14 @@ import QtQuick
 //                      workspace, on top of the bottom bar, which then also
 //                      reserves the dock's height (NavBar.qml), so the
 //                      tiled windows shrink above it instead of
-//                      covering it. Two fingers up on an app pin it, two
-//                      fingers down unpin it (plugin event phonetouch>>dock,
-//                      down|up; not with an app fullscreen).
+//                      covering it. Two fingers up on an app (lower half)
+//                      pin it, two fingers down unpin it (plugin event phonetouch>>dock,
+//                      down|up; not with an app fullscreen). A second
+//                      two fingers up hides the status bar and the island
+//                      Status.dockStep: the swipe acts on the half where
+//                      it starts: lower half up / down = dock shown /
+//                      hidden; upper half up / down = status bar and
+//                      island hidden / shown (Status.barHidden).
 PanelWindow {
     id: root
 
@@ -41,7 +46,7 @@ PanelWindow {
                 return
             const d = event.data.split(",")
             if (d[0] === "dock")
-                Status.dockPinned = d[1] === "up"   // up shows it, down hides it
+                Status.dockStep(d[1] === "up", d[2] === "low")   // see Status.dockStep
         }
     }
     function show() { shown = true; hideTimer.restart() }

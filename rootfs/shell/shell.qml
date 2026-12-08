@@ -28,7 +28,7 @@ ShellRoot {
             // a calendar alarm ringing (Events.qml): over everything
             AlarmRinger { screen: perScreen.modelData }
 
-            // qs ipc call gestures home|back|recents|overview|dock|pin|unpin
+            // qs ipc call gestures home|back|recents|overview|dock|pin|unpin|up|down|upLow|downLow
             IpcHandler {
                 target: "gestures"
                 function overview() { gestures.overview() }
@@ -38,6 +38,10 @@ ShellRoot {
                 function dock()    { gestures.showDock() }
                 function pin()     { Status.dockPinned = true }    // apps + dock side by side
                 function unpin()   { Status.dockPinned = false }
+                function up()      { Status.dockStep(true, false) }  // two fingers up, upper half: no bar
+                function down()    { Status.dockStep(false, false) } // two fingers down, upper half: bar back
+                function upLow()   { Status.dockStep(true, true) }   // two fingers up, lower half: dock
+                function downLow() { Status.dockStep(false, true) }  // two fingers down, lower half: no dock
             }
 
             // qs ipc call panel toggle|open|close  (quick settings)

@@ -14,7 +14,9 @@ PanelWindow {
 
     anchors { top: true; left: true; right: true }
     implicitHeight: Theme.barHeight
-    exclusiveZone: Theme.barHeight
+    // Status.barHidden (two fingers up twice): gone, windows take its room
+    exclusiveZone: Status.barHidden ? 0 : Theme.barHeight
+    visible: !Status.barHidden
     color: "transparent"     // just the text over the wallpaper / apps
     WlrLayershell.namespace: "nx769j-statusbar"
 

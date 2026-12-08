@@ -228,10 +228,16 @@ index 060cb00..3a179ed 100644
  
  #endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..4558a9e 100644
+index ea3be7e..c289e72 100644
 --- a/keyboard.c
 +++ b/keyboard.c
-@@ -107,6 +107,19 @@ kbd_next_layer(struct kbd *kb, struct key *k, bool invert)
+@@ -1,4 +1,5 @@
+ #include "proto/virtual-keyboard-unstable-v1-client-protocol.h"
++#include "proto/input-method-unstable-v2-protocol.h"
+ #include <linux/input-event-codes.h>
+ #include <stddef.h>
+ #include <stdio.h>
+@@ -107,6 +108,19 @@ kbd_next_layer(struct kbd *kb, struct key *k, bool invert)
      kbd_switch_layout(kb, &kb->layouts[layer], layer_index);
  }
  
@@ -251,7 +257,7 @@ index ea3be7e..4558a9e 100644
  uint8_t
  kbd_get_rows(struct layout *l)
  {
-@@ -204,13 +217,56 @@ kbd_init(struct kbd *kb, struct layout *layouts, char *layer_names_list,
+@@ -204,13 +218,56 @@ kbd_init(struct kbd *kb, struct layout *layouts, char *layer_names_list,
      create_and_upload_keymap(kb, kb->layout->keymap_name, 0);
  }
  
@@ -309,7 +315,7 @@ index ea3be7e..4558a9e 100644
  
      struct key *k = l->keys;
      double rowlength = kbd_get_row_length(k);
-@@ -218,15 +274,19 @@ kbd_init_layout(struct layout *l, uint32_t width, uint32_t height)
+@@ -218,15 +275,19 @@ kbd_init_layout(struct layout *l, uint32_t width, uint32_t height)
      while (k->type != Last) {
          if (k->type == EndRow) {
              y += l->keyheight;
@@ -334,7 +340,7 @@ index ea3be7e..4558a9e 100644
              if (x < (rowwidth / rowlength) * (double)width) {
                  k->w++;
                  x++;
-@@ -242,7 +302,7 @@ kbd_get_row_length(struct key *k)
+@@ -242,7 +303,7 @@ kbd_get_row_length(struct key *k)
  {
      double l = 0.0;
      while ((k->type != Last) && (k->type != EndRow)) {
@@ -343,7 +349,7 @@ index ea3be7e..4558a9e 100644
          k++;
      }
      return l;
-@@ -255,6 +315,12 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
+@@ -255,6 +316,12 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
      struct key *k = l->keys;
      if (kb->debug)
          fprintf(stderr, "get key: +%d+%d\n", x, y);
@@ -356,7 +362,7 @@ index ea3be7e..4558a9e 100644
      while (k->type != Last) {
          if ((k->type != EndRow) && (k->type != Pad) && (k->type != Pad) &&
              (x >= k->x) && (y >= k->y) && (x < k->x + k->w) &&
-@@ -294,9 +360,424 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
+@@ -294,9 +361,462 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
          zwp_virtual_keyboard_v1_key(vkbd, time, KEY_RIGHTALT, state);
  }
  
@@ -488,12 +494,50 @@ index ea3be7e..4558a9e 100644
 +    kbd_preview_draw(kb);
 +}
 +
-+/* Type one unicode character through a temporary keymap (as Copy keys do). */
++/* Send text to the active text field (input method commit_string). False
++ * when there is none, or with Ctrl / Alt / Super / AltGr held (shortcuts
++ * need key events): then the caller falls back to a key. */
++static bool
++kbd_commit_text(struct kbd *kb, const char *s)
++{
++    if (!kb->im || !kb->im_active || !s || !s[0])
++        return false;
++    if (kb->mods & (Ctrl | Alt | Super | AltGr))
++        return false;
++    zwp_input_method_v2_commit_string(kb->im, s);
++    zwp_input_method_v2_commit(kb->im, kb->im_serial);
++    return true;
++}
++
++static void
++utf8_encode(uint32_t c, char out[5])
++{
++    if (c < 0x80) {
++        out[0] = c; out[1] = 0;
++    } else if (c < 0x800) {
++        out[0] = 0xC0 | (c >> 6); out[1] = 0x80 | (c & 0x3F); out[2] = 0;
++    } else if (c < 0x10000) {
++        out[0] = 0xE0 | (c >> 12); out[1] = 0x80 | ((c >> 6) & 0x3F);
++        out[2] = 0x80 | (c & 0x3F); out[3] = 0;
++    } else {
++        out[0] = 0xF0 | (c >> 18); out[1] = 0x80 | ((c >> 12) & 0x3F);
++        out[2] = 0x80 | ((c >> 6) & 0x3F); out[3] = 0x80 | (c & 0x3F); out[4] = 0;
++    }
++}
++
++/* Type one unicode character: as text into the active field, else through
++ * a temporary keymap (as Copy keys do). */
 +static void
 +kbd_type_unicode(struct kbd *kb, const char *s, uint32_t time)
 +{
 +    uint32_t chr = utf8_first(s);
 +    kbd_preview_add(kb, s);
++    char one[5];
++    utf8_encode(chr, one);
++    if (kbd_commit_text(kb, one)) {
++        kbd_unlatch_mods(kb, time);
++        return;
++    }
 +    create_and_upload_keymap(kb, kb->layout->keymap_name, chr);
 +    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods & ~(Shift | CapsLock), 0, 0, 0);
 +    zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, WL_KEYBOARD_KEY_STATE_PRESSED);
@@ -781,7 +825,20 @@ index ea3be7e..4558a9e 100644
      bool unlatch_shift, unlatch_ctrl, unlatch_alt, unlatch_super, unlatch_altgr, unlatch_tab;
      unlatch_shift = unlatch_ctrl = unlatch_alt = unlatch_super = unlatch_altgr = unlatch_tab = false;
      if (kb->last_press) {
-@@ -356,6 +837,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -308,8 +828,10 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+ 
+         if (kb->last_press->type == Copy) {
+             if (kb->debug) fprintf(stderr, "release copy key (unlatch_shift=%d, mods=%d)\n", unlatch_shift, kb->mods);
+-            zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, // COMP key
+-                                        WL_KEYBOARD_KEY_STATE_RELEASED);
++            if (!kb->copy_committed) // sent as text: no key to release
++                zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, // COMP key
++                                            WL_KEYBOARD_KEY_STATE_RELEASED);
++            kb->copy_committed = false;
+         } else {
+             if (kb->debug) fprintf(stderr, "release key %d", kb->last_press->code);
+             if ((kb->shift_space_is_tab) && (kb->last_press->code == KEY_SPACE) && (unlatch_shift)) {
+@@ -356,6 +878,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
          if (kb->compose >= 2) {
              kb->compose = 0;
              kbd_switch_layout(kb, kb->last_abc_layout, kb->last_abc_index);
@@ -796,7 +853,7 @@ index ea3be7e..4558a9e 100644
          } else if (unlatch_shift||unlatch_ctrl||unlatch_alt||unlatch_super||unlatch_altgr||unlatch_tab) {
              kbd_draw_layout(kb);
          } else {
-@@ -379,6 +868,12 @@ kbd_release_key(struct kbd *kb, uint32_t time)
+@@ -379,6 +909,12 @@ kbd_release_key(struct kbd *kb, uint32_t time)
      }
  
      kbd_clear_last_popup(kb);
@@ -809,7 +866,7 @@ index ea3be7e..4558a9e 100644
  }
  
  void
-@@ -388,7 +883,8 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+@@ -388,7 +924,8 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
      intersect_key = kbd_get_key(kb, x, y);
  
      // Ignore keyboard motion until a new key is reached.
@@ -819,7 +876,7 @@ index ea3be7e..4558a9e 100644
          return;
      }
  
-@@ -416,6 +912,30 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+@@ -416,6 +953,30 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
  
  void
  kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
@@ -850,7 +907,7 @@ index ea3be7e..4558a9e 100644
  {
      if ((kb->compose == 1) && (k->type != Compose) && (k->type != Mod)) {
          if ((k->type == NextLayer) || (k->type == BackLayer) ||
-@@ -438,7 +958,31 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -438,7 +999,31 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
      }
  
      switch (k->type) {
@@ -882,7 +939,7 @@ index ea3be7e..4558a9e 100644
          if (k->code_mod) {
              zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, k->code_mod, WL_KEYBOARD_KEY_STATE_PRESSED);
              if (k->reset_mod) {
-@@ -474,6 +1018,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -474,6 +1059,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Mod:
@@ -895,7 +952,7 @@ index ea3be7e..4558a9e 100644
          kb->mods ^= k->code;
          if (kb->mods & k->code) {
              if (kb->debug)
-@@ -496,6 +1046,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -496,6 +1087,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
          break;
      case Layout:
@@ -906,15 +963,30 @@ index ea3be7e..4558a9e 100644
          // switch to the layout determined by the key
          kbd_switch_layout(kb, k->layout, kbd_get_layer_index(kb, k->layout));
          // reset previous layout to default/first so we don't get any weird
-@@ -540,6 +1094,7 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -540,10 +1135,21 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Copy:
+-        // copy code as unicode chr by setting a temporary keymap
 +        kbd_preview_add(kb, kbd_label(kb, k));
-         // copy code as unicode chr by setting a temporary keymap
          kb->last_swipe = kb->last_press = k;
          kb->last_press_offset = time - monotime();
-@@ -643,60 +1198,119 @@ kbd_clear_last_popup(struct kbd *kb)
+         kbd_draw_key(kb, k, Press);
++        {
++            char u[5];
++            utf8_encode((kb->mods & Shift) ? k->code_mod : k->code, u);
++            kb->copy_committed = kbd_commit_text(kb, u);
++            if (kb->copy_committed) {
++                if (kb->print || kb->print_intersect)
++                    kbd_print_key_stdout(kb, k);
++                break;
++            }
++        }
++        // copy code as unicode chr by setting a temporary keymap
+         if (kb->mods & Shift) {
+             if (kb->debug)
+                     fprintf(stderr, "Pressing copy key (with shift)\n");
+@@ -643,60 +1249,119 @@ kbd_clear_last_popup(struct kbd *kb)
  void
  kbd_draw_key(struct kbd *kb, struct key *k, enum key_draw_type type)
  {
@@ -1081,7 +1153,7 @@ index ea3be7e..4558a9e 100644
      }
  }
  
-@@ -708,15 +1322,18 @@ kbd_draw_layout(struct kbd *kb)
+@@ -708,15 +1373,18 @@ kbd_draw_layout(struct kbd *kb)
      if (kb->debug)
          fprintf(stderr, "Draw layout\n");
  
@@ -1108,7 +1180,7 @@ index ea3be7e..4558a9e 100644
              continue;
          }
 diff --git a/keyboard.h b/keyboard.h
-index f1cf4c0..48d5043 100644
+index f1cf4c0..597c905 100644
 --- a/keyboard.h
 +++ b/keyboard.h
 @@ -24,6 +24,9 @@ enum key_type {
@@ -1167,9 +1239,19 @@ index f1cf4c0..48d5043 100644
  	struct layout *layouts;
  	struct Output *output; //only used to keep track of landscape flipping, never dereferenced
  	enum layout_id *layers;
-@@ -130,6 +158,15 @@ struct kbd {
+@@ -129,7 +157,25 @@ struct kbd {
+ 	struct drwsurf *popup_surf;
  	struct zwp_virtual_keyboard_v1 *vkbd;
  
++	/* Text field input (zwp_input_method_v2, only with --auto). While a
++	 * field is active, characters that have no key of their own (symbols,
++	 * flick digits, accents) go as commit_string: Droidloom's Android apps
++	 * miss the temporary-keymap trick. */
++	struct zwp_input_method_v2 *im;
++	bool im_active;      // a text field is active (as of the last done)
++	uint32_t im_serial;  // done events received, for commit()
++	bool copy_committed; // the Copy key being held went as text
++
  	uint32_t last_popup_x, last_popup_y, last_popup_w, last_popup_h;
 +
 +	int32_t press_x, press_y;  // where the pending key was touched
@@ -1183,7 +1265,7 @@ index f1cf4c0..48d5043 100644
  };
  
  void draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
-@@ -158,6 +195,13 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
+@@ -158,6 +204,13 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
  void kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index);
  void create_and_upload_keymap(struct kbd *kb, const char *name, uint32_t comp_unichr);
  int64_t monotime();
@@ -1620,10 +1702,21 @@ index d42c19f..6f9662f 100644
    {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
    {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
 diff --git a/main.c b/main.c
-index 221fecc..a58cb3b 100644
+index 221fecc..7261e40 100644
 --- a/main.c
 +++ b/main.c
-@@ -74,6 +74,25 @@ static uint32_t height, normal_height, landscape_height;
+@@ -52,6 +52,10 @@ static bool popup_xdg_surface_configured;
+ static bool layer_surface_configured;
+ 
+ static uint32_t available_width, available_height = 0;
++/* Gap on each side of the full-width keyboard, so it lines up with the
++ * tiled windows' frame (Hyprland gaps_out 6 + border 2 + the layout's
++ * inset: windows at x = 12, their 2 px border from x = 10). */
++#define KBD_SIDE_MARGIN 10
+ static void refresh_available_dimension();
+ 
+ /* drawing */
+@@ -74,6 +78,25 @@ static uint32_t height, normal_height, landscape_height;
  static int rounding = DEFAULT_ROUNDING;
  static bool hidden = false;
  static bool im_auto = false;
@@ -1649,7 +1742,7 @@ index 221fecc..a58cb3b 100644
  static uint32_t custom_width = 0;
  static double width_ratio = 1.0;
  static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
-@@ -269,6 +288,8 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+@@ -269,6 +292,8 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
      kbd_unpress_key(&keyboard, time);
  
      next_key = kbd_get_key(&keyboard, touch_x, touch_y);
@@ -1658,7 +1751,7 @@ index 221fecc..a58cb3b 100644
      if (next_key) {
          kbd_press_key(&keyboard, next_key, time);
      } else if (keyboard.compose) {
-@@ -299,6 +320,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
+@@ -299,6 +324,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
  
      uint32_t touch_x, touch_y;
  
@@ -1669,7 +1762,7 @@ index 221fecc..a58cb3b 100644
      touch_x = wl_fixed_to_int(x);
      touch_y = wl_fixed_to_int(y);
  
-@@ -529,13 +554,13 @@ static const struct wp_fractional_scale_v1_listener
+@@ -529,13 +558,13 @@ static const struct wp_fractional_scale_v1_listener
  void
  im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
@@ -1685,10 +1778,12 @@ index 221fecc..a58cb3b 100644
  }
  
  void
-@@ -557,6 +582,16 @@ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2
+@@ -557,6 +586,18 @@ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2
  void
  im_done(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
++    keyboard.im_serial++;            // commit() echoes the done count
++    keyboard.im_active = im_pending; // characters go as text while true
 +    if (im_pending) {
 +        im_hide_at = 0;
 +        if (hidden && !im_show_at && im_tap_at &&
@@ -1702,7 +1797,16 @@ index 221fecc..a58cb3b 100644
  }
  
  void
-@@ -606,8 +641,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+@@ -582,6 +623,8 @@ redimension_keyboard()
+         keyboard.w = custom_width;
+     } else if (dock_mode != DOCK_FULL) {
+         keyboard.w = (uint32_t)((double)available_width * width_ratio);
++    } else if (available_width > 2 * KBD_SIDE_MARGIN) {
++        keyboard.w = available_width - 2 * KBD_SIDE_MARGIN;
+     } else {
+         keyboard.w = available_width;
+     }
+@@ -606,8 +649,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
      // Not what we expected, or redimension, refresh and restart
      if (keyboard.w != w || keyboard.h != h) {
          zwlr_layer_surface_v1_ack_configure(surface, serial);
@@ -1713,7 +1817,7 @@ index 221fecc..a58cb3b 100644
          return;
      };
  
-@@ -793,6 +830,26 @@ hide()
+@@ -793,6 +838,26 @@ hide()
      draw_surf.attached = false;
  
      hidden = true;
@@ -1740,9 +1844,15 @@ index 221fecc..a58cb3b 100644
  }
  
  void
-@@ -837,12 +894,16 @@ show()
+@@ -836,13 +901,22 @@ show()
+     }
      zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
      zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
++    if (dock_mode == DOCK_FULL && custom_width == 0 &&
++        available_width > 2 * KBD_SIDE_MARGIN)
++        // as wide as the windows: keyboard.w is the output minus both margins
++        zwlr_layer_surface_v1_set_margin(layer_surface, 0, KBD_SIDE_MARGIN, 0,
++                                         KBD_SIDE_MARGIN);
      if (keyboard.exclusive) {
 +        // the top row (⌃ and its keys) is part of the board: windows
 +        // end above the whole keyboard
@@ -1757,15 +1867,15 @@ index 221fecc..a58cb3b 100644
  }
  
  void
-@@ -922,6 +983,7 @@ main(int argc, char **argv)
+@@ -922,6 +996,7 @@ main(int argc, char **argv)
      keyboard.layers = (enum layout_id *)&layers;
      keyboard.landscape_layers = (enum layout_id *)&landscape_layers;
      keyboard.schemes = schemes;
-+    drw_corner_fill = schemes[0].fg;     // the space bar's white
++    // drw_corner_fill = schemes[0].fg; // white corners (2026-12-07), back to transparent on request
      keyboard.landscape = true;
      keyboard.layer_index = 0;
      keyboard.preferred_scale = 1;
-@@ -930,6 +992,7 @@ main(int argc, char **argv)
+@@ -930,6 +1005,7 @@ main(int argc, char **argv)
      keyboard.corner_radius = 0;
      keyboard.show_popup = true;
      keyboard.show_highlight = true;
@@ -1773,7 +1883,15 @@ index 221fecc..a58cb3b 100644
  
      uint8_t alpha = 0;
      bool alpha_defined = false;
-@@ -1275,6 +1338,8 @@ main(int argc, char **argv)
+@@ -1266,6 +1342,7 @@ main(int argc, char **argv)
+         struct zwp_input_method_v2 *input_method =
+             zwp_input_method_manager_v2_get_input_method(im_mgr, seat);
+         zwp_input_method_v2_add_listener(input_method, &input_method_listener, NULL);
++        keyboard.im = input_method;
+     }
+ 
+     for (i = 0; i < countof(schemes); i++) {
+@@ -1275,6 +1352,8 @@ main(int argc, char **argv)
  
      if (!hidden)
          show();
@@ -1782,7 +1900,7 @@ index 221fecc..a58cb3b 100644
  
      struct pollfd fds[2];
      int WAYLAND_FD = 0;
-@@ -1292,6 +1357,7 @@ main(int argc, char **argv)
+@@ -1292,6 +1371,7 @@ main(int argc, char **argv)
      sigaddset(&signal_mask, SIGUSR1);
      sigaddset(&signal_mask, SIGUSR2);
      sigaddset(&signal_mask, SIGRTMIN);
@@ -1790,7 +1908,7 @@ index 221fecc..a58cb3b 100644
      sigaddset(&signal_mask, SIGPIPE);
      if (sigprocmask(SIG_BLOCK, &signal_mask, NULL) == -1) {
          die("Failed to disable handled signals: %d\n", errno);
-@@ -1304,7 +1370,41 @@ main(int argc, char **argv)
+@@ -1304,7 +1384,41 @@ main(int argc, char **argv)
  
      while (run_display) {
          wl_display_flush(display);
@@ -1833,7 +1951,7 @@ index 221fecc..a58cb3b 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
-@@ -1320,12 +1420,31 @@ main(int argc, char **argv)
+@@ -1320,12 +1434,31 @@ main(int argc, char **argv)
  
              if (read(fds[SIGNAL_FD].fd, &si, sizeof(si)) != sizeof(si))
                  fprintf(stderr, "Signal read error: %d", errno);

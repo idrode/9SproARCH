@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..7e9a85b
+index 0000000..32da511
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,925 @@
+@@ -0,0 +1,1014 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -112,11 +112,16 @@ index 0000000..7e9a85b
 +#include <hyprland/src/output/Monitor.hpp>
 +#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 +#include <hyprland/protocols/wlr-layer-shell-unstable-v1.hpp>
++#include <hyprland/src/desktop/view/LayerSurface.hpp>
++#include <hyprland/src/protocols/LayerShell.hpp>
++#include <hyprland/src/protocols/core/Compositor.hpp>
++#include <ranges>
 +
 +namespace {
 +    Vector2D                          g_lastTouch;
 +    SP<IPC::Socket1::SCommand>        g_touchCmd;
 +    SP<IPC::Socket1::SCommand>        g_touchStateCmd;
++    SP<IPC::Socket1::SCommand>        g_layerHitCmd;
 +    int                               g_heals = 0; // lost touch ups recovered (hyprctl touchstate)
 +    SP<IPC::Socket1::SCommand>        g_kselClearCmd;
 +    SP<IPC::Socket1::SCommand>        g_kselTestCmd;
@@ -500,7 +505,34 @@ index 0000000..7e9a85b
 +        S.mode = eMode::KSEL;
 +    }
 +
++    // The panel reports its very last row / column (y = 1.0 -> 1240 on a
++    // 1240 px tall output), one pixel past the last one of a full-screen
++    // surface. Qt (Quickshell) takes such a touch for a window whose items
++    // never see it and keeps a stale touch point: from then on it hands
++    // every touch to that window (the gestures layer), whatever surface
++    // Hyprland sent it to, so the island, quick settings, app drawer and
++    // dock stop answering until qs restarts. Pull edge touches half a pixel
++    // inside and feed them to Hyprland again.
++    WP<ITouch> g_edgeDevice;
++    bool       clampToOutput(Vector2D& pos) {
++        const auto MON = touchMonitor();
++        if (!MON || MON->m_size.x <= 0 || MON->m_size.y <= 0)
++            return false;
++        const double MAXX = 1.0 - 0.5 / MON->m_size.x, MAXY = 1.0 - 0.5 / MON->m_size.y;
++        const auto   IN   = pos;
++        pos               = Vector2D(std::clamp(pos.x, 0.0, MAXX), std::clamp(pos.y, 0.0, MAXY));
++        return pos != IN;
++    }
++
 +    void onDown(ITouch::SDownEvent e, Event::SCallbackInfo& info) {
++        if (!info.cancelled && e.device) {
++            g_edgeDevice = e.device;
++            if (clampToOutput(e.pos)) {
++                info.cancelled = true;
++                g_pInputManager->onTouchDown(e); // comes back here, inside the output
++                return;
++            }
++        }
 +        g_lastTouch = toGlobal(e.pos);
 +        if (info.cancelled)
 +            return;
@@ -593,6 +625,12 @@ index 0000000..7e9a85b
 +    }
 +
 +    void onMotion(ITouch::SMotionEvent e, Event::SCallbackInfo& info) {
++        if (!info.cancelled)
++            if (const auto DEV = g_edgeDevice.lock(); DEV && clampToOutput(e.pos)) {
++                info.cancelled = true;
++                g_pInputManager->onTouchMove(e, DEV); // the same, for moves
++                return;
++            }
 +        g_lastTouch = toGlobal(e.pos);
 +        if (S.mode == eMode::IDLE || info.cancelled)
 +            return;
@@ -872,6 +910,54 @@ index 0000000..7e9a85b
 +                                                                  return std::format("mode {} down {} ids{} heals {}", (int)S.mode, S.down, ids, g_heals);
 +                                                              },
 +                                                          });
++    // hyprctl layerhit X Y: how Hyprland sees each overlay / top layer at a
++    // point (mapped, input blocked, input region), to debug shell widgets
++    // that stop getting touches
++    g_layerHitCmd = HyprlandAPI::registerHyprCtlCommand(
++        SCROLLOVERVIEW_HANDLE,
++        IPC::Socket1::SCommand{
++            .name    = "layerhit",
++            .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++            .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                double x = 0, y = 0;
++                if (std::sscanf(r.command.c_str(), "%*s %lf %lf", &x, &y) != 2)
++                    return "usage: layerhit X Y (global layout coords)";
++                const auto MON = touchMonitor();
++                if (!MON)
++                    return "no monitor";
++                const Vector2D G{x, y};
++                std::string    out;
++                for (auto lvl : {ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, ZWLR_LAYER_SHELL_V1_LAYER_TOP}) {
++                    for (const auto& ref : MON->m_layerSurfaceLayers[lvl] | std::views::reverse) {
++                        const auto ls = ref.lock();
++                        if (!ls)
++                            continue;
++                        std::string reg = "-";
++                        std::string hit = "-";
++                        if (ls->m_layerSurface && ls->m_layerSurface->m_surface) {
++                            auto& cur = ls->m_layerSurface->m_surface->m_current;
++                            const auto E = cur.input.getExtents();
++                            reg = cur.inputIsInfinite ? std::string("infinite")
++                                                      : std::format("{}{:.0f},{:.0f} {:.0f}x{:.0f}", cur.input.empty() ? "EMPTY " : "", E.x, E.y, E.w, E.h);
++                            auto [surf, local] = ls->m_layerSurface->m_surface->at(G - ls->m_geometry.pos(), true);
++                            hit = surf ? "HIT" : "miss";
++                        }
++                        out += std::format("{} {} mapped={} acceptsInput={} geo={:.0f},{:.0f} {:.0f}x{:.0f} input={} {}\n", (int)lvl, ls->m_namespace, ls->mapped(),
++                                           ls->acceptsInput(), ls->m_geometry.x, ls->m_geometry.y, ls->m_geometry.w, ls->m_geometry.h, reg, hit);
++                    }
++                }
++                // what Hyprland's mouseMoveUnified checks before the layers
++                if (auto* P = g_pInputManager->m_relay.popupFromCoords(G))
++                    out += "IME POPUP at point (wins over layers)\n";
++                if (auto W = Desktop::viewState()->hitTest().windowAt(G, Desktop::View::FOCUS_PRIORITY))
++                    out += "FOCUS_PRIORITY window (wins over layers)\n";
++                Vector2D pc;
++                PHLLS    pls;
++                if (Desktop::viewState()->hitTest().layerPopupSurfaceAt(G, MON, &pc, &pls))
++                    out += std::format("LAYER POPUP of {} (wins over layers)\n", pls ? pls->m_namespace : std::string("?"));
++                return out;
++            },
++        });
 +    // hyprctl kselclear: the shell copied / pasted: drop the kitty selection
 +    // and its handles
 +    g_kselClearCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
@@ -930,6 +1016,9 @@ index 0000000..7e9a85b
 +    if (g_touchCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_touchCmd);
 +    g_touchCmd.reset();
++    if (g_layerHitCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_layerHitCmd);
++    g_layerHitCmd.reset();
 +    if (g_touchStateCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_touchStateCmd);
 +    g_touchStateCmd.reset();

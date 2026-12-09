@@ -55,6 +55,15 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-09: shell widgets deaf to touch: root cause (Qt + touches on the last pixel row)
+
+- Symptom: now and then the island, quick settings, app drawer and dock stop answering touch (the bottom-edge gestures, plugin gestures and the keyboard still work); only a `qs` restart fixed it. **Not** hot reloads and **not** the input masks (see the two entries below, both wrong guesses).
+- Found with `WAYLAND_DEBUG=client` on qs (filtered to `wl_touch` / `get_layer_surface`) plus a QML `PointHandler` trace in every shell window: Hyprland always sent `wl_touch.down` to the right surface (island, dock...), but Qt delivered the touch to the **gestures** window. It started right after a series of touches at **y = 1240.0** on a 1240 px tall output (swipes starting on the panel's very last row): one pixel past the surface, no Qt item saw them, and Qt kept routing every later touch to that window.
+- Fix, plugin (`PhoneTouch.cpp`, patch regenerated): `clampToOutput()` at the top of `onDown` / `onMotion`: a touch at or past the output edge (normalized >= 1 - 0.5 px, or < 0) is cancelled and fed again to `g_pInputManager->onTouchDown()` / `onTouchMove()` (device from the last down) half a pixel inside. Backup: `PhoneTouch.cpp.bak-2026-12-09-edge`.
+- Debug tools kept in the plugin: `hyprctl touchstate` (gesture state) and `hyprctl layerhit X Y` (per overlay / top layer: mapped, acceptsInput, committed input region, hit; plus IME popup / focus-priority window / layer popup that would win). Hyprland's layer hit test was fine every time.
+- Kept from the wrong guesses: `Island.qml` mask uses `capsuleHit` (untransformed copy of the capsule's geometry): Quickshell's `Region` maps the item with its transforms but is not told when the Scale changes, so after the show animation the region stayed at 35 % x 55 % (same bug the dock had). Dropped: `MaskCommit.qml` (forced redraw after mask changes) and the debug traces.
+- If it ever happens again: restart qs (`pkill -x qs; hyprctl dispatch 'hl.dsp.exec_cmd("qs")'`) and check whether some other edge (x = 558?) still reaches Qt.
+
 ### 2026-12-09: touches sometimes stop reaching the island / quick settings (plugin heal)
 
 - Symptom (intermittent, user): the island does not open and the quick settings do not come down by touch, while `qs ipc call island open` / `panel open` work (so Quickshell and its masks are fine; layers in `hyprctl layers` as expected). Likely cause: `PhoneTouch.cpp` lost a finger's up and stayed busy (`S.mode` != IDLE): in CONSUME every new touch is eaten; in PASS / TWO a new touch skips the `onLayerSurface()` test, so the shell's layers never get it. Only a plugin reload cleared it.

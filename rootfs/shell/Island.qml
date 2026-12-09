@@ -104,8 +104,12 @@ PanelWindow {
     // the date page's form types a title: keys only while it is open
     WlrLayershell.keyboardFocus: Events.editing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     // bar hidden (Status.barHidden): no capsule and no input while closed
-    mask: Region { item: root.expanded ? scrim : (Status.barHidden ? noInput : capsule) }
+    // capsuleHit, not capsule: Region maps the item to the scene with its
+    // transforms, and the capsule's show / hide Scale is not a geometry
+    // change, so the region taken while it was small stayed small.
+    mask: Region { item: root.expanded ? scrim : (Status.barHidden ? noInput : capsuleHit) }
     Item { id: noInput; width: 0; height: 0 }
+    Item { id: capsuleHit; x: capsule.x; y: capsule.y; width: capsule.width; height: capsule.height }
     onExpandedChanged: {
         Status.islandOpen = expanded
         if (!expanded) Events.editing = false

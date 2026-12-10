@@ -2,6 +2,20 @@
 
 Newest first. / Lo más reciente primero.
 
+## 2026-12-10
+- **EN:** ModemManager no longer crashes on suspend or on connecting (1.24.2 with seven upstream fixes, `rootfs/modemmanager/`). SMS with Chatty, kept in the background: sending works, receiving tested with the phone awake; not yet while suspended. No calls yet.
+- **ES:** ModemManager ya no se cae al suspender ni al conectar (1.24.2 con siete arreglos de upstream, `rootfs/modemmanager/`). SMS con Chatty, que queda en segundo plano: enviar funciona y recibir está probado con el móvil despierto; suspendido, todavía no. Sin llamadas aún.
+- **EN:** The dock is edited by dragging: long press to move an icon, drop it outside to remove it, bring apps from the drawer; five at most, saved. Quick settings without a background, over a blur that rises with the finger; Bluetooth panel on a long press; brightness moon. Material buttons on the keyboard.
+- **ES:** El dock se edita arrastrando: pulsación larga para mover un icono, soltarlo fuera para quitarlo, traer apps desde el cajón; cinco como máximo, se guarda. Ajustes rápidos sin fondo, sobre un difuminado que sube con el dedo; panel Bluetooth con pulsación larga; luna para el brillo. Botones Material en el teclado.
+
+## 2026-12-09
+- **EN:** Android notifications and incoming calls reach the phone shell (`nx769j-notif-bridge`): banner under the island, full-screen call, call card on the lock screen; the proximity sensor turns the screen off at the ear. Tested with a real Telegram call.
+- **ES:** Las notificaciones y llamadas de Android llegan a la shell del teléfono (`nx769j-notif-bridge`): aviso bajo la isla, llamada a pantalla completa, tarjeta de llamada en el bloqueo; el sensor de proximidad apaga la pantalla en la oreja. Probado con una llamada real de Telegram.
+- **EN:** Wi-Fi traffic wakes the phone from suspend (s2idle + WoWLAN), so calls arrive while it sleeps.
+- **ES:** El tráfico wifi despierta el teléfono de la suspensión (s2idle + WoWLAN), así que las llamadas llegan mientras duerme.
+- **EN:** Lock screen redesigned: wallpaper, glitch clock, swipe up for the PIN keys over a blurred backdrop, PIN checked at its last digit. Wi-Fi panel in the quick settings, with QR sharing. Optional Tailscale button and setup script.
+- **ES:** Pantalla de bloqueo rediseñada: fondo de pantalla, reloj con glitch, deslizar arriba para el teclado del PIN sobre un fondo desenfocado, PIN comprobado en su última cifra. Panel wifi en los ajustes rápidos, con QR para compartir. Botón opcional de Tailscale y su script de instalación.
+
 ## 2026-12-08
 - **EN:** Android apps through Droidloom (no Google services): Firefox and Telegram for Android run as normal windows; the Linux Firefox and Telegram are gone. `nx769j-apk-update` (Rust) keeps the Android apps up to date from Linux: it reads the installed version over adb and installs newer APKs from Mozilla, F-Droid or GitHub releases, from a terminal or from its launcher icon (a robot penguin).
 - **ES:** Apps Android con Droidloom (sin servicios de Google): Firefox y Telegram para Android funcionan como ventanas normales; fuera Firefox y Telegram de Linux. `nx769j-apk-update` (Rust) mantiene al día las apps Android desde Linux: lee la versión instalada por adb e instala los APK nuevos de Mozilla, F-Droid o releases de GitHub, desde la terminal o desde su icono del lanzador (un pingüino robot).

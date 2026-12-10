@@ -35,13 +35,14 @@ Other models, regions and firmware versions are **untested**.
 | LEDs | ✅ | new AW22127 driver |
 | Camera | ❌ | not started |
 | Modem: mobile data | ✅ | rmtfs (read only) + tqftpserv + IPA + ModemManager; data as a fallback behind Wi-Fi |
-| Modem: calls and SMS | ❌ | not started |
+| Modem: SMS | 🟡 | Chatty with a patched ModemManager; sending and receiving work with the phone awake, not tested while suspended |
+| Modem: calls | ❌ | not started; the kernel has no voice-call audio driver enabled |
 | Arch Linux ARM root filesystem | ✅ | installed in `userdata`, boots on its own |
 | Off-mode charging | ✅ | screen off, charge LED, powers off when unplugged, long power key press boots |
-| Graphical shell | 🟡 | Hyprland + Quickshell phone shell: status bar, quick settings, app drawer, dock, touch gestures, Termux-style text selection (handles, copy / paste menu); on-screen keyboard; touch login and lock screen (SIM PIN, lock PIN, password); notifications not started |
+| Graphical shell | 🟡 | Hyprland + Quickshell phone shell: status bar, quick settings, app drawer, dock, touch gestures, Termux-style text selection (handles, copy / paste menu); on-screen keyboard; touch login and lock screen (SIM PIN, lock PIN, password); notifications and incoming call screen |
 | Android apps | ✅ | Droidloom (no Google services): Firefox and Telegram for Android as windows; `nx769j-apk-update` updates them from Linux |
 | Sensors and rotation | ✅ | through the ADSP (hexagonrpcd + iio-sensor-proxy) |
-| Suspend and power off | ✅ | idle suspend, back to sleep when woken with the screen off; power off really powers off (`nx769j-pshold`) |
+| Suspend and power off | ✅ | idle suspend, Wi-Fi traffic wakes it (WoWLAN), back to sleep when woken with the screen off; power off really powers off (`nx769j-pshold`) |
 
 The hardware was first tested in the test userspace and now works on the installed Arch system.
 

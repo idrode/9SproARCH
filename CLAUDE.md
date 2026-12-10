@@ -55,6 +55,230 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-10 (02:50): lock screen: translucent PIN keys (from the laptop)
+
+- `rust/nx769j-greeter/src/main.rs`: in lock mode (class `lock` on the layers) the PIN pad's keys are white at 55 %, so the blurred wallpaper shows through; digits stay black, pressed keys mint. The login screen keeps them solid (it has no wallpaper).
+- Checked off screen (`--preview` in a headless cage). Installed; backup `/usr/local/bin/nx769j-greeter.bak-2026-12-10-glass`.
+
+### 2026-12-10 (02:40): dock: no messages while dragging (from the laptop)
+
+- `DockDragLayer.qml`: the "Quitar" / "Dock lleno" label is gone (user request); only the icon is drawn. What a drop does is unchanged. Backup `*.bak-2026-12-10-nomsg`.
+
+### 2026-12-10 (02:35): dock: at most 5 apps (from the laptop)
+
+- `DockApps.qml`: `max` 8 -> 5 (a sixth is refused with "Dock lleno"); GitHub, the sixth, left the dock and stays in the app drawer. `Theme.qml`: `dockPitch` 88 -> 103, so five icons keep the plate as wide as six did. Backups `*.bak-2026-12-10-max5`.
+
+### 2026-12-10 (02:20): dock: wider, bigger icons, editable by dragging (from the laptop)
+
+- `DockApps.qml` (new singleton): the dock's list, no longer fixed in `Dock.qml`, kept in `~/.local/state/nx769j-dock.json` (id + name; at most 8). A Droidloom app whose id changed is found again by its name: Firefox was missing for that reason (`f4f9bb…` is gone, it is `70e834…` again).
+- Long press (380 ms) an icon of the dock: drag along it to move it, drop it outside to remove it ("Quitar"). Long press an app in the drawer and drag it to the dock to add it; the drawer fades out and the dock comes up, also over an open app. Dropped anywhere else, nothing changes. An app already in the dock just moves.
+- The touch stays with the window where it began; `DockDragLayer.qml` (new) draws the icon under the finger in an overlay without input.
+- `Theme.qml`: `dockIcon` 52 -> 60, `dockHeight` 76 -> 86, `dockPitch` 88 (less when they do not fit), `dockMaxWidth` 534; `dockSpacing` is gone; `appIcon` 52 is the drawer's. The pinned dock reserves 10 px more.
+- `tools/touchsim.py`: `drag X1 Y1 HOLDms X2 Y2 ms [X3 Y3 ms ...]`.
+- Checked with touchsim: tap, reorder, remove, add over kitty, drop outside. Not checked: a real finger, the dock full, the floating dock, landscape, an id that changes. Backups `*.bak-2026-12-10-dockdrag`.
+
+### 2026-12-10 (02:05): quick settings: rising blur, bar icons with the battery's number (from the laptop)
+
+- `QuickPanel.qml`: the blur starts at the status bar's lower edge and that edge rises with the pull until it has the whole screen at stage 1.
+- Stage 1 keeps Wi-Fi, mobile network and battery, sharp on the blur; the battery shows its percentage in black inside (no sign; Oswald, the lock screen clock's font). They fade as stage 2 begins.
+- `BarIcons.qml` (new): the bar's right side, shared by `StatusBar.qml` and `QuickPanel.qml`; `BatteryGlyph.qml`: `numberK`.
+- The big clock is Regular instead of ExtraLight.
+
+### 2026-12-10 (01:55): quick settings: blur over the whole screen from the start, one clock font (from the laptop)
+
+- `QuickPanel.qml`: the blur and the dimming cover the whole screen, status bar included, and grow from the first pixel of the pull; full at stage 1 (before, stage 1 left the bar sharp). The island and the bar's icons go; the clock stays and grows in stage 2.
+- The big clock is CaskaydiaCove again, like the bar's (ExtraLight 56 px, 1.4x tall): same letters all the way, only thinner. Oswald is the lock screen's only.
+- `StatusBar.qml`: `contentOpacity`: the bar hides only once the panel is down (the panel's picture covers it), no more missing clock for a frame.
+
+### 2026-12-10 (01:45): quick settings without background, thin tall clock (from the laptop)
+
+- `QuickPanel.qml`, `SectionCard.qml`: the black card, the sections' black and their shadows are gone: the buttons sit on the blurred, dimmed screen. The Wi-Fi and Bluetooth panels (long press) keep their own black card (`Theme.qsPanel`).
+- The big clock: Oswald ExtraLight 64 px stretched 1.4x upwards (`bigPx`, `bigTall`); its place in the layout is only as tall as the digits.
+
+### 2026-12-10 (01:30): quick settings: lock screen clock font, moon for the brightness (from the laptop)
+
+- `QuickPanel.qml`: the big clock is Oswald Bold, as on the lock screen (needs `/usr/local/share/fonts/oswald`). The clock that flies from the bar shares baseline and width between its two fonts while they cross-fade.
+- `PillSlider.qml`: no percentage, the track takes its room; its icon is the new `MoonIcon.qml`, the Touch Bar's (barux, `circle_fill = "moon"`): a white ring and a moon whose lit area is the brightness; follows the finger at once, other changes in 150 ms.
+
+### 2026-12-10 (01:05): Chatty in the background (from the laptop)
+
+- `rootfs/systemd/user/nx769j-chatty.service` (new, `~/.config/systemd/user/`, enabled, `graphical-session.target`): `chatty --gapplication-service`, so SMS are received and notified with the window closed. The unit Chatty ships requires gnome-session and never started here. Closing the window leaves the service running (tested).
+- "Load secrets error" in its log: there is no secret service installed; Chatty reports it for its Matrix part.
+- SMS tested, roaming on LTE, screen on: sending to another phone works; one sent to the phone's own number came back in 1 s and Chatty showed it. SMS from one other line never reached the modem (nothing in ModemManager's debug log): cause not established. Still to test: an SMS from another sender, and one while suspended.
+- To debug SMS: `mmcli -G DEBUG`, look for `Got transfer-route MT message` in the journal, then `mmcli -G INFO` (the debug log holds message texts).
+
+### 2026-12-10 (00:50): ModemManager no longer crashes on suspend / connect (from the laptop)
+
+- It had 361 core dumps: 309 aborts on suspend with a multiplexed data connection (`mm_iface_modem_count_bearers: max >= ctx.count`) and 52 segfaults on connecting (a function pointer read after free in `mm-netlink.c`). Both are fixed in upstream's main branch, in no stable release yet.
+- **`rootfs/modemmanager/`** (new; built in `~/src/modemmanager`): `PKGBUILD` + 7 upstream patches on 1.24.2, package `modemmanager 1.24.2-2.1` (its 31 tests pass). `0003` matters as well: without it authorization over D-Bus (connect, send SMS, call) breaks after the first suspend, which the abort used to hide. Build dependency added: `glib2-devel`. `libmm-glib` stays Arch's. No bash completion for `mmcli`.
+- Tested: 11 suspends connected and 20 disconnect / connect cycles, same PID, `NRestarts=0`, ping over `qmapmux` fine. The suspends were short (under 1 s to ~20 s, USB cable plugged in, woken early; cause not established): a long sleep on battery is still to be checked.
+- **A `pacman -Syu` to Arch's 1.24.2-3 or a 1.24.x without these fixes brings the crashes back**: rebuild then (`makepkg -f`, `pacman -U`). Back to Arch's: `pacman -U /var/cache/pacman/pkg/modemmanager-1.24.2-2-*.pkg.tar.xz`.
+- SMS / calls, state: creating an SMS is authorized from the graphical session, not over SSH (polkit: active session only). No SMS or call tried yet. The LTE network tested reports "IMS voice support: no", so a call would need fallback to 3G / 2G. The kernel has no voice-call audio driver enabled (no `Q6VOICE`): call audio is the open question.
+
+### 2026-12-10 (00:25): volume bar hides on a touch outside
+
+- `VolumeOsd.qml`: besides the 2.5 s timer, a touch anywhere outside the bar hides it. While it shows it asks `hyprctl touchpos` every 120 ms (the first answer is the baseline), so it sees touches on apps, the keyboard and the shell's own windows (`phonetouch>>down` is not posted for layers) and the touch still reaches its target. A `Socket` to `Hyprland.requestSocketPath` worked too but logs a PeerClosedError per request. Checked with `tools/touchsim.py`.
+- Backup: `VolumeOsd.qml.bak-2026-12-10-outside`.
+
+### 2026-12-10 (00:17): Bluetooth panel (long press on the Bluetooth button)
+
+- `BtPanel.qml` (new, child of `QuickPanel`): same card, morph and spring as `WifiPanel.qml`, black / white / mint. My devices (connected = white pill, with battery; tap = connect / disconnect; `⋯` = Desemparejar, armed mint, second tap within 3 s), nearby devices (tap = pair, trust, connect; three and an arrow), switch, search-again button. Searches 30 s when opened, only named devices, in the order found. Uses `Quickshell.Bluetooth`; logic from the laptop's `BluetoothPanel.qml`.
+- `BtAgent.qml` (new, ported from the laptop): a `bluetoothctl` alive while the panel is open (or a pairing runs), as BlueZ's default agent; without one the bond is not kept. Codes / PINs are asked in a mint-edged card on top of the panel.
+- `QuickPanel.qml`: `btTile` holdable, `subShown` / `subE` (either panel up), `openBluetooth()`; `shell.qml`: `qs ipc call panel bluetooth`.
+- Checked with `tools/touchsim.py`: long press, connect, `⋯`, first tap of Desemparejar, disconnect, Hecho. Not checked: a real pairing, the code / PIN card, unpairing.
+- Backups: `{QuickPanel,shell}.qml.bak-2026-12-10-btpanel`.
+
+### 2026-12-10 (00:09): keyboard: ⇧ and the layer keys as Material buttons
+
+- **wvkbd** (`keyboard.c`, `layout.mobintl.h`; patch regenerated), looks only: ⇧ (Material `shift`; blue while on, `shift_lock` with caps lock) and ?123 / #+= / 123 / ABC (text, `KBD_KEY_TEXT_FONT`) have `.icon` too, so every key around the letters is drawn by `kbd_draw_button`.
+- Backups: `*.bak-2026-12-10-shift`, same places.
+
+### 2026-12-10 (00:07): keyboard: space and delete as Material buttons too
+
+- **wvkbd** (`keyboard.c`, `keyboard.h`, `layout.mobintl.h`; patch regenerated), looks only: the space bar (`.icon = ""`, keeps its ⌄ hide sign, "Tab" with shift) and delete (× inside) are drawn by `kbd_draw_button` like ❖ and ⏎. `.flat` and `KBD_FLAT_ICON_FONT` of the entry below are gone, and so is the old white space key code in `kbd_draw_key`.
+- Backups: `*.bak-2026-12-10-space`, same places.
+
+### 2026-12-10 (00:03): keyboard: ❖ and ⏎ as Material buttons, small × for delete
+
+- **wvkbd** (`keyboard.c`, `keyboard.h`, `layout.mobintl.h`; patch regenerated), looks only: ❖ and ⏎ now have `.icon`, so `kbd_draw_button` draws them like the strip (❖ latched = blue; its small "…" hint is gone, the long press is not). Delete is a small × (`.flat = true`: no button behind it until pressed). Sizes: `KBD_KEY_ICON_FONT`, `KBD_FLAT_ICON_FONT`.
+- Backups: `*.bak-2026-12-10-enter`, same places.
+
+### 2026-12-10 (00:01): keyboard: Material buttons, shadow under the pressed key
+
+- **wvkbd** (`drw.c`, `drw.h`, `keyboard.c`, `keyboard.h`, `layout.mobintl.h`; patch regenerated), looks only. Keys with the new `.icon` field (the strip: toggle, Esc, Tab, Ctrl, Alt, arrows; and the tiles of the long press on ❖) are drawn by `kbd_draw_button` as flat tonal Material 3 buttons: Material Symbols Rounded glyph (or short text in Roboto Medium), icon over label in the tiles. Pressed: lighter, corners from pill to squircle. Ctrl / Alt latched: blue. `.tone = 1` (Cerrar) = red. Colours, fonts and radii: the `KBD_BTN_*` / `KBD_TILE_*` defines.
+- Any pressed key lifts on a small soft shadow (`drw_soft_shadow`, `KBD_PRESS_SHADOW`); letters, ⇧, ⌫ get a white key under them while pressed. `kbd_draw_key` now repaints the whole cell (`kbd_clear_cell`), and the shadow is clipped to it, so nothing is left behind on release.
+- Backups: `~/src/wvkbd/*.bak-2026-12-10-material`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-10-material`.
+
+### 2026-12-10 (00:02): lock screen fades out over the session
+
+- `rust/nx769j-greeter/src/main.rs`, `Greeter::leave()`: after a right PIN or password in lock mode the window's opacity goes to 0 in 350 ms (`FADE`), then it unlocks (by time, whatever the frames). To see the session under it and not black, `hyprctl eval` turns `misc:session_lock_xray` on only then, once authenticated, and off again after unlocking and when a lock starts. It must stay off otherwise: it would draw the session under a lock screen.
+- Checked off screen (40 fps, surface no longer opaque while fading); the xray part only by setting the option. Not installed when this was written: `sudo sh ~/bloqueo.sh`, backup `nx769j-greeter.bak-2026-12-10-fade`.
+
+### 2026-12-09 (23:56): lock screen: Oswald clock, shell's icons, PIN without OK, SOS button
+
+- `icons.rs` (new): wifi, signal and battery as the shell's `WifiIcon` / `CellIcon` / `BatteryGlyph` (same thresholds). `clock.rs` (new, replaces `Glitch`): Oswald Bold 140 px drawn in cells of fixed width, so the glitch does not move the digits. Date against the right margin (`DATE_MARGIN` 28).
+- PIN pad: white keys with black Oswald digits, pressed `#00ffb7` with white ones; no eye, no OK. The PIN is checked at its last digit; a wrong one clears everything. The eye stays on the password keyboard, the OK on the SIM PIN (3 tries only).
+- `nx769j-auth`: PIN length in `~/.local/state/nx769j/pin-len` (0600, `len$salt`, void when the PIN changes), learnt at the first right PIN; until then the PIN is checked 1.2 s after the last digit (4 or more).
+- "SOS" button, bottom left: **placeholder**, `Greeter::emergency()` only says it is not set up. To do: the real call (needs call audio).
+- Font: `rootfs/fonts/oswald/` (OFL) -> `/usr/local/share/fonts/oswald/`.
+- Checked off screen with a test PIN (wrong, right, known and unknown length). Not installed when this was written: `sudo sh ~/bloqueo.sh` on the phone; backup `nx769j-greeter.bak-2026-12-09-oswald`.
+
+### 2026-12-09 (23:04): lock screen: Arch's logo glitches into Hyprland's, in a loop
+
+- `rust/nx769j-greeter/src/logos.rs` (new), under the date, lock mode only: slices pushed sideways, mint / white copies, stray blocks; 25 steps of 45 ms, then 3.5 s still (no redraws). Back to Arch when the screen turns on (SIGUSR1). Both logos are glyphs of CaskaydiaCove NF (U+F303, U+F359) taken as cairo paths; Arch's "TM" is dropped. Hidden while an alarm or call card shows.
+- `nx769j-greeter --preview` (new): the lock screen in an ordinary window, locks nothing. Off screen: `WLR_BACKENDS=headless WLR_RENDERER=pixman cage -- sh script` with `wlr-randr --output HEADLESS-1 --custom-mode 1116x2480 --scale 2` and `grim` in the script. Checked that way: animation, PIN pad, password keyboard.
+- **Rust now builds on the phone too**: rustup in `~/.cargo` (not in PATH): `CARGO_TARGET_DIR=~/.cache/nx769j-rust ~/.cargo/bin/cargo build --release -p nx769j-greeter` in `rust/` (45 s from scratch, 5 s after). `Cargo.lock` updated by the build.
+- Not installed when this was written (needs sudo); backup name `nx769j-greeter.bak-2026-12-09-logos`.
+
+### 2026-12-09 (22:54): quick settings: all buttons in the bold style; Tailscale animation and setup
+
+- New drawings `icons/{usb,flashlight,translate,alarm,record,qr}-bold.svg` (GPL-2.0). `MicIcon.qml` (slash; the capsule fills on unmute), `RotateIcon.qml` (dimmed with a slash when locked, like `BtIcon`; half turn on unlock).
+- `TailscaleIcon.qml`: while connecting, the dots play the Android app's animation (frames and 300 ms step of `TailscaleLogoView.kt`, BSD-3), starting where they light up into the T; at least one pass, then the logo. `QuickTile.qml` lost `dots`.
+- `Status.qml`: `setTailscale` runs `tailscale up --timeout=15s` / `down` and waits for it (`tailscaleConnecting`); if it fails or nobody is logged in the button goes off again.
+- `rootfs/tailscale-setup.sh` (needs sudo: **not run yet when this was written**): package, `tailscaled.service.d/nx769j.conf` (`TS_DEBUG_FIREWALL_MODE=nftables`, the kernel has no `NFT_COMPAT`), service enabled, the user as operator. Then `tailscale login`.
+- Backups: `{QuickPanel,QuickTile,Status}.qml.bak-2026-12-09-bold`.
+
+### 2026-12-09 (22:48): quick settings: Bluetooth, data, lock, restart and power off in the same bold style
+
+- `BtIcon.qml` (new): thick round rune; off = dimmed with a slash, turned on = the rune is traced in one stroke. Datos button: `CellIcon.qml`, like the bar (`cellSym()` gone from `QuickPanel.qml`). Power buttons: own drawings `icons/{lock,reboot,shutdown}-bold.svg` (GPL-2.0 like `wifi-bold-N`).
+- `slash.js` (new): the slash shared by `WifiIcon`, `CellIcon` and `BtIcon`; `gap = false` for Bluetooth, whose rune has a diagonal right under the slash.
+- Backups: `{QuickPanel,WifiIcon,CellIcon}.qml.bak-2026-12-09-btpower`.
+
+### 2026-12-09 (22:44): status bar: wifi, signal and battery in the Wi-Fi button's style
+
+- `StatusBar.qml`: wifi = `WifiIcon.qml`, mobile signal = `CellIcon.qml` (new: four thick rounded bars, empty ones dim, slash when there is no radio, animated fill), instead of the Nerd Font glyphs. `BatteryGlyph.qml` redrawn: solid rounded body, dim where empty (no outline). Bluetooth and the charging bolt are still font glyphs.
+- `Status.qml`: `wifiBars()` (0-3, -60 / -70 dBm, moved from `QuickPanel.qml`; bar and button now agree), `cellOn`, `cellBars()` (0-4, quality 70 / 45 / 25, as the Datos button).
+- The lock screen (`rust/nx769j-greeter`) still draws the old glyphs and battery. Backups: `{StatusBar,BatteryGlyph,QuickPanel,Status}.qml.bak-2026-12-09-baricons`.
+
+### 2026-12-09 (22:41): Wi-Fi button: slashed when off, bands fill when turned on
+
+- `WifiIcon.qml` (new): `wifi-bold-N.svg` redrawn on a Canvas (same dot and arcs) so it can move. Off = the same icon with a slash drawn across it (replaces `network-wireless-disabled`). On = the slash retracts and the bands fill one after another (750 ms, opening from the middle, like `VolumeIcon.qml`); it stays full until a network is known (8 s at most), then settles on the real signal.
+- `QuickTile.qml`: new `glyph` (Component), an icon that draws itself instead of `icon`. `QuickPanel.qml`: the Wi-Fi tile uses it; `wifiSym()` became `wifiBars()` (same -60 / -70 dBm thresholds). `WifiPanel.qml` still uses the SVGs.
+- Checked with an offscreen render of every phase and grim of the live panel with Wi-Fi on; the real radio was not toggled. Backups: `{QuickTile,QuickPanel}.qml.bak-2026-12-09-wifiicon`.
+
+### 2026-12-09 (12:05): shell widgets deaf again: a second finger's lift never reached Qt (plugin: cancel sweep)
+
+- Symptom again at 11:59 (widgets deaf, qs restart fixed it). `TouchLog` showed the last shell touch as `nx769j-gestures press id 1 546,687` with **no release**: a second finger on the right edge strip (gestures layer) while the first was on an app. From then on Qt routed every touch to that window (same mechanism as the y = 1240 case). Log saved on the phone: `/root/qslog-stuck-2026-12-09-1159.txt`.
+- Why it can happen: Hyprland sends each `wl_touch` event to the client of the **last** down only (`CSeatManager` keeps one `touchFocusResource`; `sendTouchCancel()` also goes only there), and the plugin eats ups once a gesture took the touch. With fingers on two clients one of them can miss its finger's up and its cancel.
+- Fix, plugin (`PhoneTouch.cpp`, patch regenerated): `onDown` / `onUp` are now wrappers around `onDownImpl` / `onUpImpl` that track the sequence (`STouchSeq T`: finger ids, the seat resource that had the touch focus after each down, recorded in `doLater`, down count, whether an up was eaten). When the last finger lifts, if the sequence had more than one down, more than one client or an eaten up, a `doLater` sends `wl_touch.cancel` to every touch resource of every client it touched (skipped if a new touch began meanwhile). A client that thinks a finger is still down drops it; for the others it is a no-op. `hyprctl touchstate` now ends with `sweeps <n>`. Backup: `~/src/hyprland-scroll-overview/PhoneTouch.cpp.bak-2026-12-09-sweep`.
+- If it happens again: before restarting qs, `qs log | grep TOUCH | tail -40` and `hyprctl touchstate`.
+
+### 2026-12-09 (11:45): lock screen redesigned: wallpaper, glitch clock, swipe up for the keypad (from the laptop)
+
+- `rust/nx769j-greeter` (`main.rs`, `modem.rs`), lock mode: layers = the shell's wallpaper (`~/.local/state/nx769j-wallpaper` in `~/Pictures/wallpapers`, scaled to cover in a thread, `MemoryTexture`) + a 22 % black shade + a blurred copy (1/14 size, 3 box blur passes, scaled up) with 45 % black, faded in (CSS `opacity` 320 ms, class `open`) when the keypad shows. Blur made once: the lock runs with `GSK_RENDERER=cairo` (software), a live CSS blur would be slow.
+- Status bar like `StatusBar.qml`: operator left; Wi-Fi (`/proc/net/wireless` dBm), tech + signal glyph + R (`modem::cell()`, new; `radio()` and its text bars are gone), battery drawn like `BatteryGlyph.qml` (cairo `DrawingArea`), charging bolt. Same nf-md codepoints and thresholds.
+- Clock: CaskaydiaCove NF 116 px weight 200. `Glitch`: forms from random characters left to right (45 ms frames, ~0.6 s) with a mint and a white copy jittering behind (overlay labels moved by margins, monospaced so widths match); on start, on SIGUSR1 (screen on), on each new minute; a short flicker about every 9 s.
+- Keypad hidden in a `Revealer` (slide up 380 ms); hint "Desliza hacia arriba para desbloquear" (mint chevron, breathing). Swipe up > 90 px anywhere (capture-phase `GestureDrag`) or tap on the hint opens it (keys shuffled again each time), swipe down > 180 px or 30 s untouched with nothing typed hides it, screen on hides it. Contestar on the call card opens it. Keys: translucent white circles 84 px with a thin border, mint on press, ✓ mint with black text; password keyboard the same; cards (alarm, call) black 62 % radius 28, main buttons mint.
+- Login mode (greetd) keeps the keypad shown and no wallpaper (the greeter user cannot read the home).
+- Installed `/usr/local/bin/nx769j-greeter`; backup `nx769j-greeter.bak-2026-12-09-look`. Built on the laptop as before (gtk4-layer-shell from the phone in a temporary prefix).
+- Never `pkill -f "nx769j-greeter --lock"` over `ssh ... '...'`: the pattern is in the ssh shell's own command line and kills it (use `^/usr/local/bin/nx769j-greeter --lock`). Simulated touch for tests: `/root/touchsim.py`, logical coordinates (558 x 1240).
+
+### 2026-12-09 (11:35): Wi-Fi wakes the phone from suspend (WoWLAN + s2idle); autosleep fixed (from the laptop)
+
+- Goal: Telegram (Droidloom) calls and messages while the phone sleeps. Tested: with a Telegram call from another number, the locked, suspended phone woke, rang and the call was answered.
+- With `mem_sleep` **deep** and WoWLAN on, the phone woke 1-2 s after every suspend (ath12k: "wow wakeup host reason -1 WOW_REASON_UNSPECIFIED"); with WoWLAN off it slept. With **s2idle** it sleeps and wakes in under a second on the packet. (While plugged in, every suspend undoes itself in 1-2 s anyway: USB; test unplugged.)
+- `rootfs/bin/nx769j-wowlan` + `rootfs/systemd/nx769j-wowlan.service` (enabled): at boot `echo s2idle > /sys/power/mem_sleep` and `iw phy <wlan0's phy> wowlan enable magic-packet disconnect patterns 12+08:00:-:-:-:-:-:-:-:-:-:06 12+86:dd:-:-:-:-:-:-:06` (any TCP for us over IPv4 / IPv6, no address in the pattern: works on any network; the firmware answers ARP / NS itself). Undo: `echo deep > /sys/power/mem_sleep; iw phy phy0 wowlan disable`.
+- `nx769j-autosleep` (`/usr/local/bin`, backup `.bak-2026-12-09`): counted 10 s ticks of `sleep`, which stops during suspend, so a wake carried the old count and it suspended again 0.9 s after a Wi-Fi wake (the first Telegram call only got through on the server's retry). Now wall-clock: a gap > 15 s between ticks = just woke, the wait restarts; every wake gets the full 30 s.
+- `rootfs/bin/nx769j-sleeplog` -> `/usr/lib/systemd/system-sleep/`: logs `<time> pre|post <charge_counter uAh> <capacity> <usb>` to `/var/log/nx769j-sleep.log` around each suspend, to measure the drain asleep during normal use (to do: read it after a night). Awake with the screen off it draws ~150 mA.
+- Researched first: linux-perpetua (RedMagic 11 Pro, OnePlus Pad 3) moved those to s2idle and patched PCIe / WCN7860 sleep (WAKE# storm, pwrctrl off when no endpoint wakes, PCIe GDSCs kept); no WoWLAN there. Useful if deep sleep with Wi-Fi is ever wanted.
+- Seen meanwhile: ModemManager crashes around suspends (`mm_iface_modem_count_bearers: assertion failed (max >= ctx.count)`, 90 restarts this boot). To look at with SMS / calls over the modem.
+
+### 2026-12-09 (10:50): calls: lock screen card, answer really opens the call screen, proximity at the ear (from the laptop)
+
+- **Lock screen** (`rust/nx769j-greeter`, `/usr/local/bin`, backup `nx769j-greeter.bak-2026-12-09-call`): a call card like the alarm's, from `$XDG_RUNTIME_DIR/nx769j-call-ringing` (`app<TAB>who`, read every second in `tick()`): "Llamada de <app>", who, Silenciar / Contestar -> `nx769j-call-cmd` (`silence` / `answer`, read by `Notifs.qml`). Contestar shows "Desbloquea para contestar en la app": Telegram exports no receiver for its answer / decline actions (only `CallReceiver` for PHONE_STATE), so answering is in its own call screen, opened behind the lock. A running greeter keeps the old binary: kill it and run `nx769j-lock` again (session lock restore). Built on the laptop without `gtk4-layer-shell` installed: its headers, `.pc` and `.so` copied from the phone into a prefix and `PKG_CONFIG_PATH=<prefix>/usr/lib/pkgconfig RUSTFLAGS="-L <prefix>/usr/lib" cargo build --release -p nx769j-greeter`.
+- **Answer** (`nx769j-notif-bridge`): the first `am start ... -a voip` opened Telegram's call screen, but Droidloom resizes the new window at once, Android relaunches the activity and the call layer is lost (`WindowLeaked` in logcat), so Telegram stayed in the chat. Now the same intent is sent again 2.5 s later (singleTask -> onNewIntent on the settled window) and the call screen stays. Tested by the user: answered, both ways audio fine.
+- **`InCall.qml`** (new singleton, referenced from `shell.qml` as `inCall`): a call = an uncorked PipeWire source output other than `nx769j_mic.capture` (`pactl subscribe` + `pactl -f json list source-outputs`; any app: Telegram via droidloom-audio, later Calls; a voice note counts too). While active: `systemd-inhibit --what=sleep:idle` (the 50/60/65/90 s idle chain would dim, lock and suspend in the middle of a call) and `monitor-sensor --proximity`: near -> `nx769j-screen off` (panel and touchscreen off: the ear pressed the island), far or call over -> `nx769j-screen on`. Tested by the user (screen off at the ear). IPC: `qs ipc call incall state | near | far | test true|false`.
+- Telegram's ongoing call notification is `ONGOING_EVENT|FOREGROUND_SERVICE` on channel `Other3` with no category, so the bridge skips it (fine: InCall does not need it).
+- Android cell time zone was GMT (Telegram showed 09:33 at 10:33): `settings put global auto_time_zone 0; cmd alarm set-timezone <Area/City>`.
+- Still missing (layer 3): calls do not arrive while the phone is in deep suspend (90 s idle); seen today: suspended at 10:28:56, calls at 10:30 never reached Telegram.
+- Backup: `~/.config/quickshell/shell.qml.bak-2026-12-09-incall`.
+
+### 2026-12-09 (10:10): Android notifications and incoming calls in the shell (from the laptop)
+
+- Goal (user): phone-like background behaviour, without Google and without microG (the Droidloom cell is plain AOSP `aosp_cf_arm64_only_phone-user` 17, no signature spoofing permission, so microG cannot pose as Play Services). Plan: layer 1 = the app stays alive and connected in the background; layer 2 = its notifications / calls reach the shell (this entry); layer 3 = deep suspend (WoWLAN, modem wake, `nx769j-autosleep`); later UnifiedPush (ntfy) for other apps.
+- **Layer 1, Telegram for Android** (over `adb -s 10.177.0.2:5555 shell`): `cmd deviceidle whitelist +org.telegram.messenger.web`, appops `RUN_ANY_IN_BACKGROUND` / `RUN_IN_BACKGROUND` / `SYSTEM_ALERT_WINDOW` allow, `am set-standby-bucket ... active`, `pm grant ... RECORD_AUDIO` (was denied: calls had no mic). The user turned on Telegram's own "keep alive" / "background connection" (Ajustes > Notificaciones y sonidos > Otros). Closing the window (Droidloom = Android "remove task") now kills only the `:widgets` helper; the main process stays (its `NotificationsService` is sticky) and gets calls: logcat showed the call arriving and Telegram posting its `incoming_calls40` notification (`category=call`) and ringtone, which Android 17 muted (`AudioHardening background playback muted ... USAGE_NOTIFICATION_RINGTONE`) and nobody showed (Android's SystemUI is not visible from Linux).
+- **`rust/nx769j-notif-bridge`** (new, `~/.local/bin`, user unit `~/.config/systemd/user/nx769j-notif-bridge.service`, enabled, after `droidloom.service`): `adb logcat -b events` (`notification_enqueue` / `notification_canceled` / `notification_cancel_all`) -> title / text from `dumpsys notification --noredact` for that key -> `gdbus call ... Notify` (app name / icon / desktop-entry from the app's `droidloom-*.desktop`; hints `x-nx769j-android` = `pkg|id|tag`, calls `category` = `call.incoming` + urgency 2 + actions `default` "Abrir", `answer` "Contestar"); removal in Android -> `CloseNotification`. `gdbus monitor` -> `ActionInvoked`: `default` runs the app's launcher Exec, `answer` for Telegram `am start -n <pkg>/org.telegram.ui.LaunchActivity -a voip` (what its full-screen intent opens; not tested with a real call yet). Skips foreground-service / ongoing / group-summary notifications (except calls). Note: gdbus takes a bare `-1` for an option: the timeout is passed as `int32 -1`.
+- **Shell**: `Notifs.qml` (new singleton): Quickshell's `NotificationServer` (the session had no notification server at all), `extraHints` category / x-nx769j-android. A call (hint `category` = `call.incoming`): `call`, ringtone `phone-incoming-call.oga` in a `pw-play` loop, `nx769j-screen on`, `systemd-inhibit sleep:idle`, `$XDG_RUNTIME_DIR/nx769j-call-ringing` = `app<TAB>who` and commands from `nx769j-call-cmd` (`answer` / `silence`) for the lock screen (greeter side NOT done yet), ends alone after 2 min or when the app withdraws it. `NotifBanner.qml` (new): black card springing out of the island (same spring as the island / dock), 5 s, tap = default action, drag up = hide. `CallRinger.qml` (new): full screen like `AlarmRinger.qml`, app icon, "Llamada de <app>", caller, Silenciar / Contestar. `shell.qml`: both after `AlarmRinger`. Tested: Android notification posted with `cmd notification post` shows in the banner; `qs ipc call notifs testCall "Ana"` rings (user heard it) and the buttons answer to the finger. IPC: `qs ipc call notifs test T B | testCall WHO | answer | silence | end | count`.
+- Next: real Telegram call with Contestar; call card in `nx769j-greeter --lock`; notification list in the island; why Telegram posted no notification for a plain message (maybe the session open elsewhere).
+- Backups: `~/.config/quickshell/shell.qml.bak-2026-12-09-notifs`.
+
+### 2026-12-09 (09:35): permanent touch log in every shell window (TouchLog.qml)
+
+- To catch the next "widgets deaf to touch" with evidence (entry below): `TouchLog.qml` (new) is a full-window Item, z 100000, with a passive `PointHandler` (touchscreen only; it never takes the touch from the items below) that logs each press / release / cancel: `TOUCH hh:mm:ss.mmm <namespace> press|release|cancel id <n> x,y`.
+- Added as `TouchLog { name: ... }` right after the `WlrLayershell.namespace` line of every window: AlarmRinger, AppDrawer, Dock, Gestures, Island, NavBar, QuickPanel, Recents, SelectionHandles, SelectionMenu, StatusBar, VolumeOsd, Wallpaper. qs restarted clean; simulated taps log `nx769j-island press id 0 258,32` etc.
+- **When it happens again** (before restarting qs): `qs log | grep TOUCH | tail -40`. A tap on the island logged by `nx769j-gestures` (or no line at all) = Qt misrouting; look at the presses just before the first wrong one (a press with no release, a press just before a lock / suspend, an edge position) for the trigger.
+- To remove: delete the `TouchLog {` lines (`sed -i '/TouchLog {/d' ~/.config/quickshell/*.qml`) and `TouchLog.qml`. Backups: `~/.config/quickshell/*.qml.bak-2026-12-09-touchlog`.
+
+### 2026-12-09 (09:30): widgets deaf to touch AGAIN, with the edge clamp loaded
+
+- Recurred (user, from the laptop's session): island / quick settings / drawer / dock ignore taps, apps cannot be opened. qs had run since 02:21, no hot reloads since; plugin with `clampToOutput` loaded (built 01:10, Hyprland started 01:20). So the y = 1240 edge is **not the only trigger**.
+- State while broken: `hyprctl touchstate` = `mode 0 down 0` (IDLE); `hyprctl layerhit 258 32` = island HIT (Hyprland routes right); `qs ipc call island open` draws fine; no QML errors in `qs log`; qs 66 fds, no zombies.
+- Tried without effect: a simulated two-finger tap and a ten-finger tap (seat slots 0..9 down + up) on the gestures layer, to release a stale Qt touch point. So it is not a stale point with a low id that a new down / up clears.
+- Fixed by restarting qs (`pkill -x qs; hyprctl dispatch 'hl.dsp.exec_cmd("qs")'`); a simulated tap on the island then opened it.
+- Suspect next: the session lock / suspend taking touch focus while a finger is down on a qs surface (qs never gets up or cancel); the phone locked and suspended many times overnight. To catch it, keep a permanent, cheap press log per qs window (which window gets each press) so the next time shows the window without a hot reload.
+- Tool: `/root/touchmulti.py N X Y` (N fingers down at once, then up).
+
+### 2026-12-09: Wi-Fi panel: pills, icon with a dot (from the laptop)
+
+- User request. `icons/wifi-bold-{0..3}.svg` redrawn: a dot and two round arcs (centre 8,12; radii 4.6 / 8.4; stroke 2.4, round caps), was a wedge and two arcs; same 0..3 levels (dim parts = weaker).
+- `WifiPanel.qml`: the connected network is a white pill with black text (`Theme.qsWhite` / `qsWhiteInk`), the others grey pills (`#3a3a3c`, pressed `#55555a`) with white text; radius = half the height. Bottom: the QR button shows only its icon (26 px, no "Compartir"; `arrow_back` only in QR mode), "Hecho" without the tick. `PanelButton` hides an empty label.
+- Done over ssh from the laptop; qs restarted clean, checked with `qs ipc call panel wifi` + grim. Backups: `~/.config/quickshell/WifiPanel.qml.bak-2026-12-09-pills`, `icons/.bak-2026-12-09-pills/`.
+- Second pass (user): no open / close animation (too quick to see: `t` jumps to 1 / 0, `openAnim` / `closeAnim` gone); protected networks show no "Protegida", only a lock on the right, now `icons/lock-min.svg` (own minimal padlock: rounded body + thin shackle, no keyhole) through `SymIcon` 18 px. Backup: `WifiPanel.qml.bak-2026-12-09-noanim`.
+- Third pass (user): the animation is back, now the same as the island's card and the dock: open = `SpringAnimation` spring 3.2 / damping 0.3 (bounce), close = OutCubic `Theme.animShrink` (300 ms); contents fade in over the last two thirds (`(e - 0.35) / 0.65`, like the island). Checked with grim frames. Backup: `WifiPanel.qml.bak-2026-12-09-spring`.
+- Fourth pass (user): the bottom buttons take the size and squircle of a quick settings button (`tileW` / `tileH`, passed by `QuickPanel.qml` from `wifiTile`; radius 0.4 of the short side): QR on the left, white, icon 32 px; "Hecho" on the right, mint `Theme.qsMint` (#00ffb7) with black text. `PanelButton` gets `tile` (and `mint` = primary + tile); the password field's "Conectar" / "Crear" are unchanged. Backups: `{WifiPanel,QuickPanel}.qml.bak-2026-12-09-tiles`.
+- Fifth pass (user): `targetH` changes (the `N más` arrow, switching to the QR view) use the island's spring (`SpringAnimation` 3.2 / 0.3) instead of OutCubic 260 ms, enabled while open and not opening. "Hecho" sits right after the QR button, the right side empty (spacer last). QR view asking for the password: only the field ("Contraseña" placeholder + "Crear"), the sentence above it is gone. Not seen on screen yet (phone locked): qs restarted clean, no QML errors. Backup: `WifiPanel.qml.bak-2026-12-09-more`.
+
+### 2026-12-09: quick settings: Wi-Fi panel on long press, rounder corners
+
+- User request: long press on Wi-Fi / Bluetooth / mobile data opens each one's own panel, grown out of the button pressed. Wi-Fi done first; Bluetooth and mobile data still to do (same pattern: `holdable: true` + `onHeld` on the `QuickTile`).
+- `QuickTile.qml`: `holdable` (long press 0.45 s) and signal `held()`. Corner radius 0.275 -> 0.4 of the short side; `QuickPanel.qml` sheet radius 28 -> 40 (user request).
+- `WifiPanel.qml` (new, child of `QuickPanel`): morphs from the tile (rect, radius, colour) to a panel 6 px outside the button grid (so the tiles' corners never peek out). Connected network (mint), then the 3 strongest others and an arrow (`N más`) unfolding the rest (scrolls past 5 rows), on/off switch, scan dot. Tap a saved/open network = join; a protected new one asks for the password in place (layer gets `OnDemand` keyboard focus while typing; `Status.setKeyboard`). Bottom: `Compartir` (QR) and `Hecho`. Tap outside closes only this panel; closing the quick settings dismisses it.
+- `scripts/nx769j-wifi` (Python + gi, iwd D-Bus, no root): `list` (JSON), `scan`, `connect PATH` (registers an iwd agent; passphrase via `$NX769J_PSK`, never argv), `disconnect`, `forget`, `psk SSID`, `savepsk SSID`. iwd keeps passphrases root-only in `/var/lib/iwd`, so the QR uses the ones typed in the panel (`~/.local/share/nx769j/wifi.json`, mode 600); for a network joined before, the panel asks for it once.
+- `qr.js`: QR encoder (byte mode, level M, versions 1-15). Checked bit for bit against npm `qrcode` 1.5.4 (344 cases, all 8 masks), and a screenshot of the panel decodes with jsQR to the right `WIFI:T:WPA;S:...;P:...;;` string.
+- `shell.qml`: `qs ipc call panel wifi` opens the quick settings and then the Wi-Fi panel (for testing).
+- Backups: `~/.config/quickshell/{QuickPanel,QuickTile}.qml.bak-2026-12-09-radius`, `shell.qml.bak-2026-12-09-wifi`.
+- Second pass (user feedback): the quick settings card itself turns into the Wi-Fi panel: the panel grows out of the button on a spring (`SpringAnimation` 3.6 / 0.36; bounce in the height only, x / width stop at the card) up to the card's own rect and 40 px radius, black (`Theme.qsPanel`, no border, no dimming); the card fades out (`opacity * (1 - min(1, e * 1.6))`). Bottom buttons white with black text. New icons `icons/wifi-bold-{0..3}.svg` (own drawing, iOS-like: a wedge and two thick arcs, dim bands = weaker; thresholds -60 / -70 dBm) used in the panel and on the Wi-Fi tile. Backups: `WifiPanel.qml.bak-2026-12-09-v1`, `QuickPanel.qml.bak-2026-12-09-wifi1`.
+
 ### 2026-12-09: shell widgets deaf to touch: root cause (Qt + touches on the last pixel row)
 
 - Symptom: now and then the island, quick settings, app drawer and dock stop answering touch (the bottom-edge gestures, plugin gestures and the keyboard still work); only a `qs` restart fixed it. **Not** hot reloads and **not** the input masks (see the two entries below, both wrong guesses).

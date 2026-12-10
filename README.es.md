@@ -35,13 +35,14 @@ Otros modelos, regiones y versiones de firmware están **sin probar**.
 | LEDs | ✅ | driver nuevo para el AW22127 |
 | Cámara | ❌ | sin empezar |
 | Módem: datos móviles | ✅ | rmtfs (solo lectura) + tqftpserv + IPA + ModemManager; datos como respaldo de la wifi |
-| Módem: llamadas y SMS | ❌ | sin empezar |
+| Módem: SMS | 🟡 | Chatty con un ModemManager parcheado; enviar y recibir funcionan con el teléfono despierto, sin probar suspendido |
+| Módem: llamadas | ❌ | sin empezar; el kernel no tiene activado un driver de audio de voz |
 | Sistema Arch Linux ARM | ✅ | instalado en `userdata`, arranca solo |
 | Carga con el teléfono apagado | ✅ | pantalla apagada, LED de carga, se apaga al desenchufar, pulsación larga del botón para arrancar |
-| Interfaz gráfica | 🟡 | Hyprland + capa de teléfono con Quickshell: barra de estado, ajustes rápidos, cajón de apps, dock, gestos táctiles, selección de texto estilo Termux (tiradores, menú copiar / pegar); teclado en pantalla; inicio de sesión y bloqueo táctiles (PIN de la SIM, PIN de bloqueo, contraseña); notificaciones sin empezar |
+| Interfaz gráfica | 🟡 | Hyprland + capa de teléfono con Quickshell: barra de estado, ajustes rápidos, cajón de apps, dock, gestos táctiles, selección de texto estilo Termux (tiradores, menú copiar / pegar); teclado en pantalla; inicio de sesión y bloqueo táctiles (PIN de la SIM, PIN de bloqueo, contraseña); notificaciones y pantalla de llamada entrante |
 | Apps Android | ✅ | Droidloom (sin servicios de Google): Firefox y Telegram para Android como ventanas; `nx769j-apk-update` las actualiza desde Linux |
 | Sensores y rotación | ✅ | por el ADSP (hexagonrpcd + iio-sensor-proxy) |
-| Suspensión y apagado | ✅ | suspensión por inactividad, vuelve a dormir si se despierta con la pantalla apagada; apagar apaga de verdad (`nx769j-pshold`) |
+| Suspensión y apagado | ✅ | suspensión por inactividad, el tráfico wifi lo despierta (WoWLAN), vuelve a dormir si se despierta con la pantalla apagada; apagar apaga de verdad (`nx769j-pshold`) |
 
 El hardware se probó primero en el sistema de pruebas y ahora funciona en el Arch instalado.
 

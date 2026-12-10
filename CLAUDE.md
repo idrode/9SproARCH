@@ -55,6 +55,16 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-10 (11:25): mobile data button turns data on and off (on the phone)
+
+- `nx769j-mobile-data`: a switch. `on` / `off` written to `/run/nx769j-mobile-data.ctl` (FIFO, group wheel) acts at once; kept across reboots in `/var/lib/nx769j-mobile-data/switch`. Off only disconnects the bearer: the modem stays registered, for calls. Also configures the interface 1 s after connecting, not 15.
+- `Status.qml` (`dataOn`, `setData`), `QuickPanel.qml`: a tap on the button uses it; with the old service it only shows the state, as before. Backups `*.bak-2026-12-10-mobiledata`.
+- Checked: the service against a fake `mmcli`; `mmcli --simple-disconnect` for real (stays registered on LTE / 5G). Installed by the user at 11:23; the button turned data off for real (bearer gone in 1 s, still registered, no reconnection). Back on with the button too: connected and routed in 2 s, ping over qmapmux0.0 works. Not checked yet: off across a reboot.
+
+### 2026-12-10 (11:00): Wi-Fi power save test: do not repeat (on the phone)
+
+- `iw dev wlan0 set power_save on` at 10:58; the first suspend after it (11:00:31) never resumed: forced restart. The 263 suspends of the last three boots with it off all resumed. Likely the cause, seen once. A reboot sets it back to off (udev rule 92).
+
 ### 2026-12-10 (02:50): lock screen: translucent PIN keys (from the laptop)
 
 - `rust/nx769j-greeter/src/main.rs`: in lock mode (class `lock` on the layers) the PIN pad's keys are white at 55 %, so the blurred wallpaper shows through; digits stay black, pressed keys mint. The login screen keeps them solid (it has no wallpaper).

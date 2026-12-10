@@ -147,6 +147,32 @@ Singleton {
         Quickshell.execDetached(["iwctl", "device", "wlan0", "set-property", "Powered", on ? "on" : "off"])
     }
 
+    // ── Mobile data switch (nx769j-mobile-data, root) ──────────────────
+    // "on" / "off" into its FIFO; it keeps the choice in the file read here.
+    // Off only drops the data connection: the modem stays on the network.
+    property bool dataSwitch: false      // the service has the switch
+    property bool dataOn: false
+    FileView {
+        id: dataState
+        path: "/var/lib/nx769j-mobile-data/switch"
+        onLoaded: { root.dataSwitch = true; root.dataOn = text().trim() !== "off" }
+        onLoadFailed: root.dataSwitch = false
+    }
+    function refreshData() { dataState.reload() }
+    Process {
+        id: dataSet
+        stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") console.warn("mobile data:", text.trim()) }
+        onExited: code => { if (code !== 0) root.refreshData() }
+    }
+    function setData(on) {
+        if (!dataSwitch || dataSet.running) return
+        root.dataOn = on
+        // timeout: opening the FIFO waits for ever with the service stopped
+        dataSet.command = ["timeout", "3", "sh", "-c",
+            "c=/run/nx769j-mobile-data.ctl; [ -p $c ] || { echo no switch >&2; exit 1; }; echo " + (on ? "on" : "off") + " > $c"]
+        dataSet.running = true
+    }
+
     // ── Battery ─────────────────────────────────────────────────────────
     readonly property var battery: UPower.displayDevice
     // Quickshell gives 0..1; be tolerant of 0..100.

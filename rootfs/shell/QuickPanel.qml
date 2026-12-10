@@ -61,7 +61,7 @@ PanelWindow {
 
     function refresh() {
         Status.refreshWifi(); Status.refreshBrightness(); Status.refreshRotation()
-        Status.refreshUsb(); Status.refreshTailscale()
+        Status.refreshUsb(); Status.refreshTailscale(); Status.refreshData()
     }
     function opening() {
         if (progress !== 0) return
@@ -341,8 +341,10 @@ PanelWindow {
                         }
                     }
                     label: Status.cell && Status.cell.tech ? "Datos " + Status.cell.tech : "Datos"
-                    active: Status.cell !== null && Status.cell.state === "connected"
-                    // on/off needs a switch in nx769j-mobile-data (root): shows state only
+                    // an older nx769j-mobile-data without the switch: shows state only
+                    active: Status.dataSwitch ? Status.dataOn
+                                              : Status.cell !== null && Status.cell.state === "connected"
+                    onTapped: Status.setData(!Status.dataOn)
                 }
                 QuickTile {
                     Layout.fillWidth: true

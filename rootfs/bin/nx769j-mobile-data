@@ -20,8 +20,14 @@
 #     the SIM "ps-invalid": it stays there, detached, until the radio is
 #     restarted; then the same network accepts LTE / 5G. Backs off
 #     (doubling up to an hour) while there is no LTE coverage at all.
+#
+# Switch (the quick settings button): write "on" or "off" to $CTL (group
+# wheel). Off disconnects the bearer only: the modem stays registered, for
+# calls. The choice is kept in $SWITCH, across reboots; no file = on.
 
 CONF=/etc/nx769j-mobile-data.conf
+CTL=/run/nx769j-mobile-data.ctl
+SWITCH=/var/lib/nx769j-mobile-data/switch
 METRIC=1000
 INTERVAL=15
 
@@ -129,15 +135,51 @@ connect() { # connect MODEM
 	timeout 90 mmcli -m "$1" --simple-connect="$args"
 }
 
+disconnect() { # disconnect MODEM
+	log "mobile data switched off: disconnecting"
+	timeout 30 mmcli -m "$1" --simple-disconnect
+	applied=
+}
+
+pause() { # pause SECONDS: wait, or less if the switch is used
+	local cmd rc
+	read -r -t "$1" cmd <&3
+	rc=$?
+	if [ $rc -gt 128 ]; then
+		return 0                # nothing came
+	elif [ $rc -ne 0 ]; then
+		sleep "$1"              # no FIFO: keep the pace anyway
+		return 0
+	fi
+	case $cmd in
+	on|off)
+		[ "$cmd" = "$data" ] && return 0
+		data=$cmd
+		log "switch: $data"
+		echo "$data" >"$SWITCH"
+		;;
+	esac
+}
+
 [ -n "$APN" ] || { log "no APN in $CONF"; exit 1; }
+
+install -d -m 755 "${SWITCH%/*}"
+data=$(cat "$SWITCH" 2>/dev/null)
+[ "$data" = off ] || data=on
+echo "$data" >"$SWITCH"
+chmod 644 "$SWITCH"
+rm -f "$CTL"
+mkfifo -m 620 "$CTL" && chgrp wheel "$CTL"
+exec 3<>"$CTL"
+
 waiting=
 while :; do
-	sleep "$INTERVAL" &
+	next=$INTERVAL
 	m=$(mmcli -L 2>/dev/null | grep -o '/Modem/[0-9]*' | head -1)
 	m=${m##*/}
 	if [ -z "$m" ]; then
 		applied=
-		wait
+		pause "$next"
 		continue
 	fi
 	out=$(mmcli -m "$m" --output-keyvalue 2>/dev/null)
@@ -158,6 +200,11 @@ while :; do
 		;;
 	connected)
 		waiting=
+		if [ "$data" = off ]; then
+			disconnect "$m"
+			pause "$next"
+			continue
+		fi
 		radio_check "$out"
 		b=$(kv 'modem.generic.bearers.value[1]' <<<"$out")
 		apply "${b##*/}" || log "bearer ${b##*/} has no usable IPv4 configuration"
@@ -167,11 +214,12 @@ while :; do
 		applied=
 		attach "$m" "$out"
 		radio_check "$out"
-		connect "$m"
+		# connected: come back at once to configure the interface
+		[ "$data" = off ] || { connect "$m" && next=1; }
 		;;
 	*)
 		applied=
 		;;
 	esac
-	wait
+	pause "$next"
 done

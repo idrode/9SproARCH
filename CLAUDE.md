@@ -65,6 +65,58 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 
 - `iw dev wlan0 set power_save on` at 10:58; the first suspend after it (11:00:31) never resumed: forced restart. The 263 suspends of the last three boots with it off all resumed. Likely the cause, seen once. A reboot sets it back to off (udev rule 92).
 
+### 2026-12-10 (11:00): battery overnight, measured (on the phone); tests pending
+
+- `/var/log/nx769j-sleep.log`, 02:45-09:00, s2idle: **208 mA asleep, 218 mA awake** (screen mostly off): suspend saves almost nothing, ~4 %/h. About 70 wakes, many after exactly 390 s asleep (source not found), ~144 mAh awake in all.
+- From the journal, hours mostly asleep: `deep` ~2.9 %/h (7 h), s2idle ~3.7 %/h (15 h).
+- Nothing changed. **To do**, unplugged, ~1 h asleep: mobile data off while on Wi-Fi (the modem stays connected to 5G). Wi-Fi power save was tried: do not repeat, see above.
+
+### 2026-12-10 (10:40): Tailscale panel: devices and exit node (on the phone)
+
+- `TailscalePanel.qml` (new): long press on the Tailscale button (let go without moving). On / off; exit node in use and choosing another; local network access while one is in use (turned on with it: otherwise an exit node cuts the laptop on usb0); this phone as an exit node (`--advertise-exit-node`, needs approval in the admin console); devices with their state, a tap copies the address. IPC: `qs ipc call panel tailscale`.
+- `tailscale-setup.sh` was run by the user (it was missing its execute bit): operator set, service enabled. The button's `down` / `up` work without root.
+- Checked off screen against a fake `tailscale` with exit nodes; `down` / `up` for real. Not checked: a real exit node (no device of the tailnet offers one yet), offering this phone for real. Backups `*.bak-2026-12-10-tspanel`.
+
+### 2026-12-10 (10:20): Tailscale button: why it did not turn off (on the phone)
+
+- Tailscale is installed and logged in, but `rootfs/tailscale-setup.sh` was never run: no operator, so `tailscale down` / `up` as the user answer "Access denied"; `tailscaled` is not enabled at boot and has no `nx769j.conf` drop-in either. Done later the same day, see above.
+- `Status.qml`: `timeout 15 tailscale up` without options (with one, `up` wants every non-default setting repeated); errors go to `qs log`. The dots' animation is unchanged: only while connecting (user request). Backup `*.bak-2026-12-10-tailscale`.
+
+### 2026-12-10 (10:10): Hyprland menu: one back button, below, and neutral colours (on the phone)
+
+- `HyprMenu.qml`: the arrow at the top did not answer: the touch went to the app drawer's window (its pull zone on the bar's left part lies over the quick settings). It is gone; "Hecho" is now a white button with an arrow: page -> menu -> quick settings. **Nothing to tap in the top-left of the quick settings' panels.**
+- Neutral greys instead of the green tints and the preview's gradient; white chosen option; mint only for sliders, switches and section titles.
+- Checked off screen with simulated taps; loaded live. Backup `*.bak-2026-12-10-white`.
+
+### 2026-12-10 (09:55): quick settings: buttons moved by dragging, Hyprland under the clock, its menu in DMS style (on the phone)
+
+- Order: lock / restart / power off alone in the last row again; the Hyprland button in its own row under the clock (right of the clock in landscape, where a row more did not fit).
+- `QuickOrder.qml` (new singleton): the order of the 13 buttons, in `~/.local/state/nx769j-quick.json`; `top` = how many go under the clock. `QuickSlot.qml` (new): a place that loads the button the order puts there. The buttons are Components in `QuickPanel.qml` (`tiles`): **a new button = a Component there and its id in `QuickOrder.defaults`**.
+- `QuickTile.qml`: a MouseArea instead of the TapHandler: hold 380 ms and drag = move it (as in the dock). The Wi-Fi / Bluetooth panels now open when the finger is let go without having moved.
+- `HyprPanel.qml` is now `HyprMenu.qml`, redrawn after Dank Material Shell's settings (sizes and curves from its source, MIT; none of its code): home page with categories, a page each, grouped rows, Material switches, sliders and joined buttons; mint palette, Roboto.
+- `Gestures.qml`: the back gesture goes page -> menu -> quick settings (`panel.back()`); the same for the Wi-Fi and Bluetooth panels.
+- Gotcha: a hot reload fails with "X is not a type" when an existing file gains a new `component X:` (Qt keeps the old file's types), although a fresh `qs` loads it. Rename the file, or restart qs.
+- Checked off screen (cage, the shell's copy in a FloatingWindow, touch events from QtTest): drags across rows and in stage 1, drop outside, pull from a button, taps, sliders, scroll, reset, back, landscape. Live: loads, both screens captured. Not checked: a real finger. Backups `*.bak-2026-12-10-dank`.
+
+### 2026-12-10 (09:35): quick settings: Hyprland button with an options menu; logo out of the bar (on the phone)
+
+- `StatusBar.qml`, `QuickPanel.qml`: the Hyprland logo right of the clock is gone (user request).
+- `QuickPanel.qml`: new button with that logo, first of the last row (stage 2, before lock / restart / power off). A tap grows it into `HyprPanel.qml` (new; same card as Wi-Fi / Bluetooth): preview, layout, column width, gaps, corners, border, animations, shadow, blur, opacity, overview, 60 / 90 / 120 Hz, external keyboard and mouse. IPC: `qs ipc call panel hyprland`.
+- `HyprSettings.qml` (new singleton): reads with `hyprctl getoption`, applies live with `hyprctl eval 'hl.config(...)'` and keeps only what was changed in `~/.local/state/nx769j-hypr.conf` (`option.with.dots = Lua value`). **`nx769j.lua` applies that file last, so it wins over values edited in the config**; "Restablecer" empties it.
+- Checked: the panel off screen (copy of the shell in a headless cage): drawing, live changes, saving, reset; the Lua loader on the real Hyprland with bad lines in the file. The user opened it and changed the border colour with a finger. Not checked: sliders with a finger inside the scrolling list, the other layouts with the touch gestures, landscape. Backups `*.bak-2026-12-10-hyprpanel`.
+
+### 2026-12-10 (09:10): status bar: Hyprland's logo right of the clock (on the phone)
+
+- `StatusBar.qml`: `BarGlyph` U+F359 (nf-linux-hyprland, from the bar's own Nerd Font), 6 px after the clock. `QuickPanel.qml`: the same glyph in the same place over the blur, fading out with the bar's icons.
+- Checked: screenshot of the bar, qs reloaded clean. Not checked: the fade while pulling the quick settings. Backups `*.bak-2026-12-10-hyprlogo`.
+
+### 2026-12-10: swipe up also from the dock; no dead zone in the bottom gesture (on the phone)
+
+- Symptom (user): overview and walking the windows often failed since the dock grew. The dock does not cover the gesture strip (y 1222-1240); the log showed two other causes.
+- `Gestures.qml`: a swipe up that drifted 40-80 px sideways became a scrub with no step made, so letting go did nothing (4 of 6 real swipes). Now only a scrub that made a step (`walked`) skips the overview. The swipe's logic is in `bottomZone.begin / follow / finish`; `swipeBegin / swipeMove / swipeEnd / swipeCancel` are for the dock.
+- `Dock.qml`: a swipe up that starts on the dock (12 px up, `swipeStart`) is handed to `Gestures.qml` (new property `gestures`, set in `shell.qml`): overview or scrub, never opens the app; no new-workspace corner there. A moving finger no longer picks an icon up (the hold needs a still finger). The home dock's input area now reaches the bottom bar, so the 14 px gap under the plate swipes too.
+- Checked: the real code extracted into an offscreen `qmltestrunner` test with a simulated mouse (tap, hold, drag out, straight / slanted / slow swipe, scrub both ways, gap); qs restarted clean. Not checked: a real finger. Backups `*.bak-2026-12-10-dockswipe`.
+
 ### 2026-12-10 (02:50): lock screen: translucent PIN keys (from the laptop)
 
 - `rust/nx769j-greeter/src/main.rs`: in lock mode (class `lock` on the layers) the PIN pad's keys are white at 55 %, so the blurred wallpaper shows through; digits stay black, pressed keys mint. The login screen keeps them solid (it has no wallpaper).

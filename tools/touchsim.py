@@ -3,6 +3,7 @@
 # Copies the axes of the real Goodix touchscreen so Hyprland maps it the same.
 # Usage: touchsim.py tap X Y            (logical px, screen 558x1240)
 #        touchsim.py swipe X1 Y1 X2 Y2 [ms]
+#        touchsim.py drag X1 Y1 HOLDms X2 Y2 ms [X3 Y3 ms ...]   (long press, then along the points)
 #        touchsim.py swipe2 X1 Y1 X2 Y2 [ms] [gap]   (two fingers, gap px apart in x)
 import sys, time
 from evdev import UInput, InputDevice, ecodes as e, list_devices
@@ -65,6 +66,13 @@ if cmd == "tap":
 elif cmd == "swipe":
     ms = int(a[4]) if len(a) > 4 else 250
     press([(0, a[0], a[1])]); move(1, *a[:4], ms); release([0])
+elif cmd == "drag":
+    x, y = a[0], a[1]
+    press([(0, x, y)]); time.sleep(a[2] / 1000)
+    for i in range(3, len(a) - 2, 3):
+        move(1, x, y, a[i], a[i + 1], int(a[i + 2])); x, y = a[i], a[i + 1]
+        time.sleep(0.5)
+    release([0])
 elif cmd == "swipe2":
     ms = int(a[4]) if len(a) > 4 else 250
     gap = a[5] if len(a) > 5 else 120

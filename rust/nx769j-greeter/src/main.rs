@@ -14,19 +14,38 @@
 //! Lock (--lock): run in the user's Hyprland session. If the user set a
 //! short PIN (nx769j-pin), the numeric keypad asks for it first, with
 //! "Usar contraseña" as the other way in; after PIN_MAX_FAILS wrong PINs
-//! only the password works, until it is used once. Otherwise the same
+//! only the password works, until it is used once. The PIN has no OK key:
+//! it is checked when its last digit is typed. Otherwise the same
 //! password screen, shown through the ext-session-lock protocol
 //! (gtk4-session-lock): if this program dies, the session stays locked.
 //! The password is checked with PAM (service nx769j-lock). SIGUSR1 clears
 //! what was typed, sent when the screen turns on, since the touchscreen
 //! stays live while it is off. Needs LD_PRELOAD=libgtk4-layer-shell.so
 //! (see nx769j-lock).
+//!
+//! Look (lock): the shell's wallpaper (~/.local/state/nx769j-wallpaper),
+//! the status bar's icons (icons.rs), and a big clock (clock.rs) that forms out of glitching characters each time the screen turns
+//! on or the minute changes. The keypad is hidden: a swipe up (or a tap on
+//! the hint) slides it in over a blurred, darkened copy of the wallpaper; a
+//! swipe down or 30 s untouched hides it again. Black, white and the
+//! island's mint (#00ffb7), white PIN keys. The lock is drawn by cairo
+//! (software, see nx769j-lock), so the blur is made once, on a small copy
+//! of the wallpaper, and only faded in. Login mode keeps the keypad shown
+//! and has no wallpaper (the greeter user cannot read the user's home).
+//! Under the date, Arch's logo glitches into Hyprland's and back (logos.rs).
+//!
+//! --preview: the lock screen in an ordinary window, to look at it while
+//! working on it. It locks nothing; unlocking closes it.
 
+mod clock;
 mod greetd;
+mod icons;
+mod logos;
 mod modem;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
+use gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use gtk4_session_lock::Instance as SessionLock;
 use nx769j_auth::{PAM_SERVICE, PinStore, pam};
 use std::cell::{Cell, RefCell};
@@ -35,46 +54,87 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 const MODEM_WAIT: Duration = Duration::from_secs(25);
+/// Right margin of the date.
+const DATE_MARGIN: i32 = 28;
+/// PIN of unknown length (the first time after setting it): checked after
+/// this long without typing.
+const PIN_PAUSE: Duration = Duration::from_millis(1200);
+/// The lock screen fading out over the session.
+const FADE: Duration = Duration::from_millis(350);
+const SWIPE_HINT: &str = "Desliza hacia arriba para desbloquear";
 const SEARCHING: &str = "Buscando el módem…";
 const BATTERY: &str = "/sys/class/power_supply/qcom-battmgr-bat";
 
 const CSS: &str = r#"
-window { background: #0d0f14; color: #e8eaf0; }
-.clock { font-size: 64px; font-weight: 300; }
-.date { font-size: 17px; color: #9aa0b0; }
-.status { font-size: 15px; color: #9aa0b0; }
-.title { font-size: 21px; font-weight: 600; }
-.subtitle { font-size: 15px; color: #9aa0b0; }
-.subtitle.error { color: #ff7b72; }
-.secret { font-size: 30px; letter-spacing: 6px; min-height: 44px; }
-.pad button { font-size: 30px; min-width: 96px; min-height: 76px;
-  border-radius: 38px; background: #1b1f29; color: #e8eaf0;
-  border: none; box-shadow: none; }
-.pad button:active { background: #2d3445; }
-.pad button.action { background: #2f6fde; }
-.pad button.action:active { background: #3d7ff0; }
-.pad button.quiet { background: transparent; font-size: 22px; }
+window { background: #000000; color: #ffffff; }
+.shade { background: rgba(0, 0, 0, 0.22); }
+.frost { opacity: 0; transition: opacity 320ms ease-out; }
+.open .frost { opacity: 1; }
+.frost-dim { background: rgba(0, 0, 0, 0.45); }
+.sb { font-family: "CaskaydiaCove NF"; font-size: 19px; color: #ffffff; }
+.sb-text { font-family: "CaskaydiaCove NF"; font-size: 15px; color: #ffffff; }
+.sb-small { font-family: "CaskaydiaCove NF"; font-size: 12px; font-weight: bold; color: #ffffff; }
+.date { font-family: "CaskaydiaCove NF"; font-size: 18px; color: #ffffff; }
+.hint-arrow { font-family: "CaskaydiaCove NF"; font-size: 28px; color: #00ffb7; }
+.hint-text { font-size: 15px; color: rgba(255, 255, 255, 0.8); }
+.hint { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 0% { opacity: 0.45; } 50% { opacity: 1; } 100% { opacity: 0.45; } }
+.title { font-size: 19px; font-weight: 600; }
+.subtitle { font-size: 15px; color: rgba(255, 255, 255, 0.7); }
+.subtitle.error { color: #ff6b6b; }
+.secret { font-size: 26px; letter-spacing: 8px; min-height: 40px; color: #00ffb7; }
+.pad button { font-family: "Oswald"; font-size: 34px; font-weight: 500;
+  min-width: 84px; min-height: 84px; padding: 0; border-radius: 42px;
+  background: #ffffff; color: #000000; border: none; box-shadow: none;
+  transition: background 280ms ease-out, color 280ms ease-out; }
+/* lock screen: the blurred wallpaper shows through (login has none) */
+.lock .pad button { background: rgba(255, 255, 255, 0.55); }
+.pad button:active { background: #00ffb7; color: #ffffff; transition: none; }
+.pad button.action { background: #00ffb7; color: #000000; border: none; }
+.pad button.action:active { background: #7affda; }
+.pad button.quiet { font-family: "CaskaydiaCove NF"; background: transparent; color: #ffffff; font-size: 28px; }
+.pad button.quiet:active { color: #00ffb7; }
 .kbd button { font-size: 26px; min-height: 66px; min-width: 0;
-  padding: 0; border-radius: 10px; background: #1b1f29; color: #e8eaf0;
-  border: none; box-shadow: none; }
-.kbd button:active { background: #2d3445; }
-.kbd button.mod { background: #262b38; font-size: 19px; }
-.kbd button.mod.on { background: #3a4153; }
-.kbd button.action { background: #2f6fde; }
+  padding: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.10); color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: none; }
+.kbd button:active { background: rgba(0, 255, 183, 0.30); border-color: #00ffb7; }
+.kbd button.mod { background: rgba(255, 255, 255, 0.20); font-size: 19px; }
+.kbd button.mod.on { background: #ffffff; color: #000000; }
+.kbd button.action { background: #00ffb7; color: #000000; border: none; }
 .eye { background: transparent; border: none; box-shadow: none;
-  font-family: "Material Symbols Rounded"; font-size: 26px; color: #9aa0b0;
+  font-family: "Material Symbols Rounded"; font-size: 26px; color: rgba(255, 255, 255, 0.7);
   min-width: 48px; min-height: 44px; }
+.sos { font-family: "Oswald"; font-size: 17px; font-weight: 600; min-width: 54px; min-height: 54px;
+  padding: 0; border-radius: 27px; background: rgba(255, 255, 255, 0.14); color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28); box-shadow: none; }
+.sos:active { background: #00ffb7; color: #ffffff; }
 .link { background: transparent; border: none; box-shadow: none;
-  color: #8ab4ff; font-size: 16px; }
-.alarm { background: #12211c; border-radius: 24px; padding: 14px; }
-.alarm label.alarm-time { font-size: 34px; font-weight: 300; color: #00ffb7; }
+  color: #00ffb7; font-size: 16px; }
+.card { background: rgba(0, 0, 0, 0.62); border-radius: 28px; padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12); }
+.card button { font-size: 17px; font-weight: 600; min-height: 54px; border-radius: 27px;
+  background: rgba(255, 255, 255, 0.12); color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: none; }
+.card button.stop, .card button.answer { background: #00ffb7; color: #000000; border: none; }
+.alarm label.alarm-time { font-family: "CaskaydiaCove NF"; font-size: 34px; font-weight: 300; color: #00ffb7; }
 .alarm label.alarm-title { font-size: 17px; }
-.alarm button { font-size: 17px; font-weight: 600; min-height: 52px; border-radius: 26px;
-  background: #242827; color: #e8eaf0; border: none; box-shadow: none; }
-.alarm button.stop { background: #00ffb7; color: #000000; }
+.call label.call-app { font-size: 15px; color: rgba(255, 255, 255, 0.7); }
+.call label.call-who { font-size: 30px; font-weight: 300; }
+.call label.call-hint { font-size: 14px; color: #00ffb7; }
 "#;
 
 type Action = Rc<dyn Fn()>;
+
+/// Hyprland draws the workspaces under the lock screen (on) or black (off,
+/// as it must be while locked). Only on for the fade once the PIN or the
+/// password was right.
+fn show_session_below(on: bool) {
+    let _ = std::process::Command::new("hyprctl")
+        .args(["eval", &format!("hl.config({{ misc = {{ session_lock_xray = {on} }} }})")])
+        .env_remove("LD_PRELOAD")
+        .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .spawn();
+}
 
 /// What every window shares.
 struct Ctx {
@@ -118,6 +178,13 @@ fn alarm_command(cmd: &str) {
     let _ = fs::write(alarm_path("nx769j-alarm-ringing"), "");
 }
 
+/// Tells the shell (Notifs.qml) what to do with the incoming call:
+/// "answer" opens the app's call screen (behind the lock: unlock to take
+/// it), "silence" stops the ringtone.
+fn call_command(cmd: &str) {
+    let _ = fs::write(alarm_path("nx769j-call-cmd"), format!("{cmd}\n"));
+}
+
 /// A key. It acts when the finger lands, as phone keyboards do: a
 /// Button "clicked" needs the release inside the key, and a finger that
 /// slides a little while typing fast lost the key (2-dic: 2 of 8 letters
@@ -139,8 +206,9 @@ fn button(label: &str, cb: Action, classes: &[&str]) -> gtk::Button {
 }
 
 /// Digits 0-9, in a new random order when `shuffle` (lock PIN), so smudges
-/// or someone watching do not give the PIN away.
-fn num_pad(on_key: Rc<dyn Fn(&str)>, on_back: Action, on_ok: Action, shuffle: bool) -> gtk::Grid {
+/// or someone watching do not give the PIN away. Without `on_ok` there is no
+/// OK key and the delete key takes its place.
+fn num_pad(on_key: Rc<dyn Fn(&str)>, on_back: Action, on_ok: Option<Action>, shuffle: bool) -> gtk::Grid {
     let g = gtk::Grid::builder().row_spacing(18).column_spacing(26)
         .halign(gtk::Align::Center).build();
     g.add_css_class("pad");
@@ -155,9 +223,19 @@ fn num_pad(on_key: Rc<dyn Fn(&str)>, on_back: Action, on_ok: Action, shuffle: bo
     for (i, k) in keys[..9].iter().enumerate() {
         g.attach(&button(k, key(k), &[]), (i % 3) as i32, (i / 3) as i32, 1, 1);
     }
-    g.attach(&button("⌫", on_back, &["quiet"]), 0, 3, 1, 1);
+    g.attach(&button("\u{F0B5C}", on_back, &["quiet"]), if on_ok.is_some() { 0 } else { 2 }, 3, 1, 1);
     g.attach(&button(&keys[9], key(&keys[9]), &[]), 1, 3, 1, 1);
-    g.attach(&button("✓", on_ok, &["action"]), 2, 3, 1, 1);
+    match on_ok {
+        Some(ok) => g.attach(&button("✓", ok, &["action"]), 2, 3, 1, 1),
+        // keeps the column, so the last digit stays in the middle
+        None => g.attach(&gtk::Box::builder().width_request(84).build(), 0, 3, 1, 1),
+    }
+    // round whatever the height of the row (the glyphs' fonts differ)
+    let mut key = g.first_child();
+    while let Some(k) = key {
+        k.set_valign(gtk::Align::Center);
+        key = k.next_sibling();
+    }
     g
 }
 
@@ -270,22 +348,97 @@ fn read(path: &str) -> String {
     fs::read_to_string(path).map(|s| s.trim().to_string()).unwrap_or_default()
 }
 
-/// Battery · operator, technology and signal · Wi-Fi.
-fn status_text() -> String {
-    let mut parts = Vec::new();
-    let cap = read(&format!("{BATTERY}/capacity"));
-    if !cap.is_empty() {
-        let charging = matches!(read(&format!("{BATTERY}/status")).as_str(), "Charging" | "Full");
-        parts.push(format!("{}{cap} %", if charging { "⚡" } else { "" }));
+/// What the status bar shows, read off the UI thread (D-Bus may block).
+#[derive(Default)]
+struct Status {
+    /// Level 0-100 and charging.
+    battery: Option<(f64, bool)>,
+    /// Connected: the signal in dBm (-100 when unknown).
+    wifi_dbm: Option<i32>,
+    cell: Option<modem::Cell>,
+}
+
+fn read_status() -> Status {
+    let battery = read(&format!("{BATTERY}/capacity")).parse::<f64>().ok().map(|cap| {
+        (cap, matches!(read(&format!("{BATTERY}/status")).as_str(), "Charging" | "Full"))
+    });
+    // /proc/net/wireless: "wlan0: 0000   60.  -50.  -256 ..." (level in dBm)
+    let wifi_dbm = (read("/sys/class/net/wlan0/operstate") == "up").then(|| {
+        fs::read_to_string("/proc/net/wireless").ok()
+            .and_then(|s| s.lines().find(|l| l.trim_start().starts_with("wlan0:"))
+                .and_then(|l| l.split_whitespace().nth(3))
+                .and_then(|v| v.trim_end_matches('.').parse::<f64>().ok()))
+            .map_or(-100, |v| v as i32)
+    });
+    Status { battery, wifi_dbm, cell: modem::cell().ok().flatten() }
+}
+
+// --- wallpaper -------------------------------------------------------------------
+
+/// Pixels of an image, to be made a texture in the UI thread (a Pixbuf
+/// cannot cross threads).
+struct Raw {
+    bytes: glib::Bytes,
+    width: i32,
+    height: i32,
+    stride: usize,
+    alpha: bool,
+}
+
+impl Raw {
+    fn of(pb: &Pixbuf) -> Raw {
+        Raw { bytes: pb.read_pixel_bytes(), width: pb.width(), height: pb.height(),
+              stride: pb.rowstride() as usize, alpha: pb.has_alpha() }
     }
-    if let Ok(r) = modem::radio() {
-        parts.push(r);
+
+    fn texture(&self) -> gdk::Texture {
+        let format = if self.alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
+        gdk::MemoryTexture::new(self.width, self.height, format, &self.bytes, self.stride).upcast()
     }
-    if read("/sys/class/net/wlan0/operstate") == "up" {
-        parts.push("Wi-Fi".into());
+}
+
+/// The shell's wallpaper, scaled to cover `w` x `h` pixels, and a small
+/// blurred copy of it (the backdrop of the keypad).
+fn load_wallpaper(w: i32, h: i32) -> Option<(Raw, Raw)> {
+    let home = std::env::var("HOME").ok()?;
+    let name = read(&format!("{home}/.local/state/nx769j-wallpaper"));
+    if name.is_empty() || name.contains('/') {
+        return None;
     }
-    parts.retain(|p| !p.is_empty());
-    parts.join("   ·   ")
+    let path = format!("{home}/Pictures/wallpapers/{name}");
+    let (_, iw, ih) = Pixbuf::file_info(&path)?;
+    let s = (w as f64 / iw as f64).max(h as f64 / ih as f64);
+    let (sw, sh) = (((iw as f64) * s).ceil() as i32, ((ih as f64) * s).ceil() as i32);
+    let sharp = Pixbuf::from_file_at_scale(&path, sw, sh, false).ok()?;
+    let small = sharp.scale_simple((sw / 14).max(8), (sh / 14).max(8), InterpType::Tiles)?;
+    Some((Raw::of(&sharp), Raw::of(&blurred(&small))))
+}
+
+/// Three box blur passes (radius 2) each way: close to a gaussian.
+fn blurred(pb: &Pixbuf) -> Pixbuf {
+    let (w, h, n, stride) = (pb.width() as usize, pb.height() as usize,
+                             pb.n_channels() as usize, pb.rowstride() as usize);
+    let mut px = pb.read_pixel_bytes().to_vec();
+    let r = 2i64;
+    let mut line = Vec::new();
+    for _ in 0..3 {
+        for (len, step, count, base) in [(w, n, h, stride), (h, stride, w, n)] {
+            for k in 0..count {
+                let start = k * base;
+                for c in 0..n.min(3) {
+                    line.clear();
+                    line.extend((0..len).map(|i| px[start + i * step + c] as i64));
+                    for i in 0..len as i64 {
+                        let (a, b) = ((i - r).max(0), (i + r).min(len as i64 - 1));
+                        let sum: i64 = line[a as usize..=b as usize].iter().sum();
+                        px[start + i as usize * step + c] = (sum / (b - a + 1)) as u8;
+                    }
+                }
+            }
+        }
+    }
+    Pixbuf::from_bytes(&glib::Bytes::from_owned(px), pb.colorspace(), pb.has_alpha(),
+                       pb.bits_per_sample(), pb.width(), pb.height(), pb.rowstride())
 }
 
 // --- the screen ------------------------------------------------------------------
@@ -298,12 +451,30 @@ enum SimResult {
 struct Greeter {
     ctx: Rc<Ctx>,
     win: gtk::ApplicationWindow,
-    clock: gtk::Label,
+    layers: gtk::Overlay,
+    clock: Rc<clock::Clock>,
+    minute: RefCell<String>,
     date: gtk::Label,
-    status: gtk::Label,
+    logos: Rc<logos::Logos>,
+    sb_operator: gtk::Label,
+    sb_wifi: icons::Icon,
+    sb_tech: gtk::Label,
+    sb_cell: icons::Icon,
+    sb_roaming: gtk::Label,
+    sb_battery: icons::Icon,
+    sb_bolt: gtk::Label,
+    hint: gtk::Box,
+    hint_text: gtk::Label,
+    panel: gtk::Revealer,
+    pad_open: Cell<bool>,
+    last_touch: Cell<Instant>,
     alarm: gtk::Box,
     alarm_time: gtk::Label,
     alarm_title: gtk::Label,
+    call: gtk::Box,
+    call_app: gtk::Label,
+    call_who: gtk::Label,
+    call_hint: gtk::Label,
     title: gtk::Label,
     subtitle: gtk::Label,
     dots: gtk::Label,
@@ -312,6 +483,8 @@ struct Greeter {
     link: gtk::Button,
     link_action: RefCell<Option<Action>>,
     secret: RefCell<String>,
+    /// Counts changes of `secret`, for the PIN's check after a pause.
+    typed: Cell<u32>,
     busy: Cell<bool>,
     reveal: Cell<bool>,
     status_busy: Cell<bool>,
@@ -321,21 +494,86 @@ struct Greeter {
 impl Greeter {
     fn new(ctx: Rc<Ctx>) -> Rc<Self> {
         let win = gtk::ApplicationWindow::builder().application(&ctx.app).title("nx769j-greeter").build();
+        let lock_mode = ctx.lock_mode;
+
+        // Layers: wallpaper, a light shade, the blurred copy (shown with the
+        // keypad, class "open"), then the content.
+        let sharp = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).build();
+        let soft = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).build();
+        let frost = gtk::Overlay::builder().child(&soft).css_classes(["frost"]).can_target(false).build();
+        frost.add_overlay(&gtk::Box::builder().css_classes(["frost-dim"]).build());
+        let layers = gtk::Overlay::builder().child(&sharp).build();
+        layers.add_overlay(&gtk::Box::builder().css_classes(["shade"]).can_target(false).build());
+        if lock_mode {
+            layers.add_css_class("lock");
+        }
+        layers.add_overlay(&frost);
         let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10)
-            .margin_top(70).margin_bottom(24).margin_start(6).margin_end(6).build();
-        win.set_child(Some(&root));
+            .margin_bottom(24).margin_start(6).margin_end(6).build();
+        layers.add_overlay(&root);
+        layers.set_measure_overlay(&root, true);
+        win.set_child(Some(&layers));
+        if lock_mode {
+            let (w, h) = gdk::Display::default()
+                .and_then(|d| d.monitors().item(0).and_downcast::<gdk::Monitor>())
+                .map(|m| (m.geometry().width() * m.scale_factor(), m.geometry().height() * m.scale_factor()))
+                .unwrap_or((1116, 2480));
+            let (sharp, soft) = (sharp.downgrade(), soft.downgrade());
+            glib::spawn_future_local(async move {
+                let Ok(Some((a, b))) = gio::spawn_blocking(move || load_wallpaper(w, h)).await else { return };
+                if let (Some(sharp), Some(soft)) = (sharp.upgrade(), soft.upgrade()) {
+                    sharp.set_paintable(Some(&a.texture()));
+                    soft.set_paintable(Some(&b.texture()));
+                }
+            });
+        }
+
         let label = |class: &str| gtk::Label::builder().css_classes([class]).build();
         let wrapped = |class: &str| gtk::Label::builder().css_classes([class]).wrap(true)
             .justify(gtk::Justification::Center).build();
-        let (clock, date, status) = (label("clock"), label("date"), label("status"));
-        root.append(&clock);
+
+        // Status bar, as the shell's: operator left; Wi-Fi, network, battery right.
+        let bar = gtk::CenterBox::builder().height_request(60).margin_start(16).margin_end(16).build();
+        let sb_operator = gtk::Label::builder().css_classes(["sb-text"]).margin_top(8).build();
+        bar.set_start_widget(Some(&sb_operator));
+        let right = gtk::Box::builder().spacing(6).margin_top(8).build();
+        let (sb_wifi, sb_cell, sb_battery) = (icons::Icon::wifi(), icons::Icon::cell(), icons::Icon::battery());
+        sb_battery.area.set_margin_start(2);
+        let sb_bolt = label("sb");
+        let (sb_tech, sb_roaming) = (label("sb-small"), label("sb-small"));
+        sb_roaming.set_text("R");
+        sb_bolt.set_text("\u{F140B}"); // lightning_bolt
+        sb_bolt.set_margin_start(-5);
+        let cell_row = gtk::Box::builder().spacing(2).build();
+        cell_row.append(&sb_tech);
+        cell_row.append(&sb_cell.area);
+        cell_row.append(&sb_roaming);
+        for w in [sb_wifi.area.upcast_ref::<gtk::Widget>(), cell_row.upcast_ref(), sb_battery.area.upcast_ref(), sb_bolt.upcast_ref()] {
+            right.append(w);
+        }
+        for w in [&sb_tech, &sb_roaming, &sb_bolt] {
+            w.set_visible(false);
+        }
+        bar.set_end_widget(Some(&right));
+        root.append(&bar);
+
+        let clock = clock::Clock::new();
+        clock.area.set_margin_top(if lock_mode { 70 } else { 10 });
+        // the time in the middle, the date against the right margin
+        let date = label("date");
+        date.set_halign(gtk::Align::End);
+        date.set_margin_end(DATE_MARGIN);
+        root.append(&clock.area);
         root.append(&date);
-        root.append(&status);
+        let logos = logos::Logos::new();
+        logos.area.set_margin_top(14);
+        logos.area.set_visible(lock_mode);
+        root.append(&logos.area);
 
         // A calendar alarm ringing (the phone shell's Events.qml): its time,
         // title and the shell's two buttons, so it can be stopped locked.
         let alarm = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6)
-            .css_classes(["alarm"]).margin_top(18).margin_start(18).margin_end(18).visible(false).build();
+            .css_classes(["card", "alarm"]).margin_top(18).margin_start(18).margin_end(18).visible(false).build();
         let (alarm_time, alarm_title) = (label("alarm-time"), wrapped("alarm-title"));
         alarm.append(&alarm_time);
         alarm.append(&alarm_title);
@@ -345,6 +583,21 @@ impl Greeter {
         }
         alarm.append(&alarm_buttons);
         root.append(&alarm);
+
+        // An incoming call (the phone shell's Notifs.qml, e.g. Telegram from
+        // Droidloom): app, who, Silenciar / Contestar. Answering needs the
+        // app's own screen, so Contestar opens it behind the lock and asks
+        // to unlock.
+        let call = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4)
+            .css_classes(["card", "call"]).margin_top(18).margin_start(18).margin_end(18).visible(false).build();
+        let (call_app, call_who, call_hint) = (label("call-app"), wrapped("call-who"), wrapped("call-hint"));
+        call_hint.set_visible(false);
+        call.append(&call_app);
+        call.append(&call_who);
+        let call_buttons = gtk::Box::builder().spacing(10).homogeneous(true).margin_top(10).build();
+        call.append(&call_buttons);
+        call.append(&call_hint);
+        root.append(&call);
         root.append(&gtk::Box::builder().vexpand(true).build());
 
         let (title, subtitle) = (wrapped("title"), wrapped("subtitle"));
@@ -353,23 +606,95 @@ impl Greeter {
         let dots_row = gtk::CenterBox::new();
         dots_row.set_center_widget(Some(&dots));
         dots_row.set_end_widget(Some(&eye));
-        root.append(&title);
-        root.append(&subtitle);
-        root.append(&dots_row);
+
+        // The keypad panel slides up from the bottom; in its place, while it
+        // is hidden, the hint (an overlay, so it keeps its room).
+        let panel_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).build();
+        panel_box.append(&title);
+        panel_box.append(&subtitle);
+        panel_box.append(&dots_row);
         let keys = gtk::Box::builder().margin_top(18).halign(gtk::Align::Fill).build();
-        root.append(&keys);
+        panel_box.append(&keys);
         let link = gtk::Button::builder().css_classes(["link"]).margin_top(8).build();
-        root.append(&link);
+        panel_box.append(&link);
+        let panel = gtk::Revealer::builder().child(&panel_box).reveal_child(!lock_mode)
+            .transition_type(gtk::RevealerTransitionType::SlideUp).transition_duration(380).build();
+        let hint = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2)
+            .valign(gtk::Align::End).css_classes(["hint"]).margin_bottom(10).visible(lock_mode).build();
+        let arrow = label("hint-arrow");
+        arrow.set_text("\u{F0143}"); // chevron_up
+        let hint_text = label("hint-text");
+        hint_text.set_text(SWIPE_HINT);
+        hint.append(&arrow);
+        hint.append(&hint_text);
+        let bottom = gtk::Overlay::builder().child(&panel).build();
+        bottom.add_overlay(&hint);
+        if lock_mode {
+            bottom.set_size_request(-1, 90);
+        }
+        root.append(&bottom);
 
         let g = Rc::new(Greeter {
-            ctx, win, clock, date, status, alarm, alarm_time, alarm_title, title, subtitle, dots, eye, keys, link,
+            ctx, win, layers, clock, minute: RefCell::default(), date, logos,
+            sb_operator, sb_wifi, sb_tech, sb_cell, sb_roaming, sb_battery, sb_bolt,
+            hint, hint_text, panel, pad_open: Cell::new(!lock_mode), last_touch: Cell::new(Instant::now()),
+            alarm, alarm_time, alarm_title, call, call_app, call_who, call_hint,
+            title, subtitle, dots, eye, keys, link,
             link_action: RefCell::new(None),
             secret: RefCell::default(),
+            typed: Cell::new(0),
             busy: Cell::new(false),
             reveal: Cell::new(false),
             status_busy: Cell::new(false),
             sim_path: RefCell::new("/".into()),
         });
+
+        call_buttons.append(&button("Silenciar", g.act(|_| call_command("silence")), &["silence"]));
+        call_buttons.append(&button("Contestar", g.act(|g| {
+            call_command("answer");
+            g.call_hint.set_text("Desbloquea para contestar en la app");
+            g.call_hint.set_visible(true);
+            g.show_pad(true);
+        }), &["answer"]));
+
+        // Emergency call, bottom left, with or without the keypad.
+        if lock_mode {
+            let sos = gtk::Button::builder().label("SOS").css_classes(["sos"])
+                .halign(gtk::Align::Start).valign(gtk::Align::End).margin_start(20).margin_bottom(14).build();
+            let w = Rc::downgrade(&g);
+            sos.connect_clicked(move |_| if let Some(g) = w.upgrade() { g.emergency() });
+            g.layers.add_overlay(&sos);
+        }
+
+        // Swipe up anywhere: the keypad; swipe down: hide it. The hint
+        // fades with the finger; a tap on it also opens.
+        let drag = gtk::GestureDrag::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+        let w = Rc::downgrade(&g);
+        drag.connect_drag_update(move |_, dx, dy| {
+            let Some(g) = w.upgrade() else { return };
+            if !g.ctx.lock_mode || dy.abs() < dx.abs() {
+                return;
+            }
+            if !g.pad_open.get() {
+                g.hint.set_opacity((1.0 + dy / 90.0).clamp(0.0, 1.0));
+                if dy < -90.0 {
+                    g.show_pad(true);
+                }
+            } else if dy > 180.0 {
+                g.show_pad(false);
+            }
+        });
+        let w = Rc::downgrade(&g);
+        drag.connect_drag_end(move |_, _, _| {
+            if let Some(g) = w.upgrade().filter(|g| !g.pad_open.get()) {
+                g.hint.set_opacity(1.0);
+            }
+        });
+        g.layers.add_controller(drag);
+        let tap = gtk::GestureClick::new();
+        let w = Rc::downgrade(&g);
+        tap.connect_released(move |_, _, _, _| if let Some(g) = w.upgrade() { g.show_pad(true) });
+        g.hint.add_controller(tap);
 
         let w = Rc::downgrade(&g);
         g.eye.connect_clicked(move |_| if let Some(g) = w.upgrade() { g.toggle_reveal() });
@@ -382,6 +707,10 @@ impl Greeter {
         });
 
         g.tick();
+        g.clock.play(true);
+        if g.ctx.lock_mode {
+            g.logos.restart();
+        }
         let w = Rc::downgrade(&g);
         glib::timeout_add_seconds_local(1, move || match w.upgrade() {
             Some(g) => { g.tick(); glib::ControlFlow::Continue }
@@ -417,14 +746,25 @@ impl Greeter {
     }
 
     // common ---------------------------------------------------------------------
-    fn tick(&self) {
+    fn tick(self: &Rc<Self>) {
         if let Ok(now) = glib::DateTime::now_local() {
             if let Ok(t) = now.format("%H:%M") {
-                self.clock.set_text(&t);
+                self.clock.set(&t);
+                let old = self.minute.replace(t.to_string());
+                if !old.is_empty() && old != t.as_str() {
+                    self.clock.play(true);
+                } else if glib::random_int_range(0, 9) == 0 {
+                    self.clock.play(false); // a flicker now and then
+                }
             }
             if let Ok(d) = now.format("%A, %-d de %B") {
                 self.date.set_text(&d);
             }
+        }
+        // The keypad, untouched for 30 s with nothing typed, goes away.
+        if self.ctx.lock_mode && self.pad_open.get() && !self.busy.get() && self.secret.borrow().is_empty()
+            && self.last_touch.get().elapsed() > Duration::from_secs(30) {
+            self.show_pad(false);
         }
         // "HH:MM<TAB>title" while an alarm rings, empty or missing otherwise
         let ringing = fs::read_to_string(alarm_path("nx769j-alarm-ringing")).unwrap_or_default();
@@ -436,6 +776,22 @@ impl Greeter {
             }
             None => self.alarm.set_visible(false),
         }
+        // "app<TAB>who" while a call rings, empty or missing otherwise
+        let call = fs::read_to_string(alarm_path("nx769j-call-ringing")).unwrap_or_default();
+        match call.trim_end().split_once('\t') {
+            Some((app, who)) => {
+                self.call_app.set_text(&format!("Llamada de {}", if app.is_empty() { "una app" } else { app }));
+                self.call_who.set_text(who);
+                self.call.set_visible(true);
+            }
+            None => {
+                self.call.set_visible(false);
+                self.call_hint.set_visible(false);
+            }
+        }
+        // the cards need the room of the logos
+        self.logos.area.set_visible(
+            self.ctx.lock_mode && !self.alarm.get_visible() && !self.call.get_visible());
     }
 
     /// Refreshes the status line off the UI thread (D-Bus may block).
@@ -445,12 +801,107 @@ impl Greeter {
         }
         let w = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let text = gio::spawn_blocking(status_text).await.unwrap_or_default();
+            let st = gio::spawn_blocking(read_status).await.unwrap_or_default();
             if let Some(g) = w.upgrade() {
-                g.status.set_text(&text);
+                g.show_status(&st);
                 g.status_busy.set(false);
             }
         });
+    }
+
+    fn show_status(&self, st: &Status) {
+        self.sb_wifi.area.set_visible(st.wifi_dbm.is_some());
+        if let Some(d) = st.wifi_dbm {
+            self.sb_wifi.set(icons::wifi_bars(d));
+        }
+        let c = st.cell.clone().unwrap_or_default();
+        self.sb_operator.set_text(&c.operator);
+        self.sb_cell.area.set_visible(st.cell.is_some());
+        self.sb_cell.set(icons::cell_bars(&c));
+        self.sb_tech.set_visible(!c.tech.is_empty());
+        self.sb_tech.set_text(c.tech);
+        self.sb_roaming.set_visible(c.roaming);
+        self.sb_battery.area.set_visible(st.battery.is_some());
+        let (level, charging) = st.battery.unwrap_or((0.0, false));
+        self.sb_bolt.set_visible(charging);
+        self.sb_battery.set(level);
+    }
+
+    /// Shows or hides the keypad (lock mode; at login it is always shown).
+    /// Each time it opens the PIN keys are shuffled again; hiding drops
+    /// what was typed.
+    fn show_pad(self: &Rc<Self>, open: bool) {
+        self.last_touch.set(Instant::now());
+        if !self.ctx.lock_mode || self.pad_open.get() == open || self.busy.get() {
+            return;
+        }
+        self.pad_open.set(open);
+        if self.ctx.pin_usable() {
+            self.start_unlock(None);
+        } else {
+            self.take_secret();
+            self.say("", false);
+        }
+        if open {
+            self.layers.add_css_class("open");
+            self.hint.set_opacity(0.0);
+        } else {
+            self.layers.remove_css_class("open");
+            self.hint.set_opacity(1.0);
+        }
+        self.hint.set_can_target(!open);
+        self.panel.set_reveal_child(open);
+    }
+
+    /// Emergency call: to be set up (needs the call audio). Until then it
+    /// says so, so nobody waits for a call that is not being made.
+    fn emergency(self: &Rc<Self>) {
+        const TEXT: &str = "Llamada de emergencia sin configurar: no se ha llamado";
+        self.last_touch.set(Instant::now());
+        if self.pad_open.get() {
+            self.say(TEXT, true);
+            return;
+        }
+        self.hint_text.set_text(TEXT);
+        let w = Rc::downgrade(self);
+        glib::timeout_add_local_once(Duration::from_secs(4), move || {
+            if let Some(g) = w.upgrade() {
+                g.hint_text.set_text(SWIPE_HINT);
+            }
+        });
+    }
+
+    /// PIN or password accepted: the lock screen fades out over the session,
+    /// then unlocks. The clock decides when, not the frames drawn, so it
+    /// always unlocks on time.
+    fn leave(self: &Rc<Self>) {
+        if !self.ctx.lock_mode {
+            self.ctx.finish();
+            return;
+        }
+        self.busy.set(true); // no more typing
+        if self.ctx.lock.borrow().is_some() {
+            show_session_below(true);
+        }
+        let (g, start) = (self.clone(), Instant::now() + Duration::from_millis(40)); // hyprctl's time
+        glib::timeout_add_local(Duration::from_millis(16), move || {
+            let p = start.elapsed().as_secs_f64() / FADE.as_secs_f64();
+            if p >= 1.0 {
+                g.win.set_opacity(0.0);
+                g.ctx.finish();
+                return glib::ControlFlow::Break;
+            }
+            g.win.set_opacity((1.0 - p) * (1.0 - p) * (1.0 + 2.0 * p)); // smooth at both ends
+            glib::ControlFlow::Continue
+        });
+    }
+
+    /// The eye that shows what is typed: only for the password.
+    fn show_eye(&self, on: bool) {
+        self.eye.set_visible(on);
+        if !on && self.reveal.get() {
+            self.toggle_reveal();
+        }
     }
 
     fn screen(&self, title: &str, subtitle: &str, keys: &impl IsA<gtk::Widget>, link: Option<(&str, Action)>) {
@@ -480,6 +931,7 @@ impl Greeter {
     }
 
     fn update_dots(&self) {
+        self.typed.set(self.typed.get().wrapping_add(1));
         let s = self.secret.borrow();
         let shown = if self.reveal.get() { s.clone() } else { "●".repeat(s.chars().count()) };
         self.dots.set_text(if shown.is_empty() { " " } else { &shown });
@@ -492,6 +944,7 @@ impl Greeter {
     }
 
     fn type_char(&self, c: &str) {
+        self.last_touch.set(Instant::now());
         if !self.busy.get() && self.secret.borrow().chars().count() < 64 {
             self.secret.borrow_mut().push_str(c);
             self.update_dots();
@@ -499,6 +952,7 @@ impl Greeter {
     }
 
     fn back(&self) {
+        self.last_touch.set(Instant::now());
         if !self.busy.get() {
             self.secret.borrow_mut().pop();
             self.update_dots();
@@ -574,7 +1028,8 @@ impl Greeter {
             return;
         }
         let left = st.retries.filter(|&r| r > 0).map(|r| format!("Quedan {r} intentos")).unwrap_or_default();
-        let pad = num_pad(self.typer(), self.act(|g| g.back()), self.act(|g| g.send_pin()), false);
+        let pad = num_pad(self.typer(), self.act(|g| g.back()), Some(self.act(|g| g.send_pin())), false);
+        self.show_eye(false);
         self.screen("PIN de la SIM", error.unwrap_or(&left), &pad,
                     Some(("Omitir", self.act(|g| g.start_password()))));
         if let Some(e) = error {
@@ -614,10 +1069,40 @@ impl Greeter {
             }
             return;
         }
-        let pad = num_pad(self.typer(), self.act(|g| g.back()), self.act(|g| g.check_pin()), true);
+        let w = Rc::downgrade(self);
+        let on_key = Rc::new(move |c: &str| if let Some(g) = w.upgrade() { g.type_pin(c) });
+        let pad = num_pad(on_key, self.act(|g| g.back()), None, true);
+        self.show_eye(false);
         self.screen("Introduce el PIN", "", &pad, Some(("Usar contraseña", self.act(|g| g.start_password()))));
         if let Some(e) = error {
             self.say(e, true);
+        }
+    }
+
+    /// A digit of the lock PIN. There is no OK key: the PIN is checked when
+    /// it has all its digits, or after a pause if the length is not known.
+    fn type_pin(self: &Rc<Self>, c: &str) {
+        if self.busy.get() {
+            return;
+        }
+        if self.secret.borrow().is_empty() {
+            self.say("", false); // the last error
+        }
+        self.type_char(c);
+        let n = self.secret.borrow().chars().count();
+        match self.ctx.pins.pin_len() {
+            Some(len) if n >= len => self.check_pin(),
+            Some(_) => {}
+            None if n >= 8 => self.check_pin(),
+            None if n >= 4 => {
+                let (w, typed) = (Rc::downgrade(self), self.typed.get());
+                glib::timeout_add_local_once(PIN_PAUSE, move || {
+                    if let Some(g) = w.upgrade().filter(|g| g.typed.get() == typed) {
+                        g.check_pin();
+                    }
+                });
+            }
+            None => {}
         }
     }
 
@@ -625,11 +1110,11 @@ impl Greeter {
         if self.busy.get() || self.secret.borrow().is_empty() {
             return;
         }
-        let pin = self.take_secret();
-        self.say("Comprobando…", false);
+        // the dots stay while it is checked; a wrong PIN starts over
+        let pin = self.secret.borrow().clone();
         let pins = self.ctx.pins.clone();
         self.work(move || pins.check(&pin), |g, r| match r {
-            Ok(()) => g.ctx.finish(),
+            Ok(()) => g.leave(),
             Err(e) => g.start_unlock(Some(&e)),
         });
     }
@@ -637,6 +1122,7 @@ impl Greeter {
     // password -----------------------------------------------------------------------
     fn start_password(self: &Rc<Self>) {
         let kbd = Keyboard::new(self.typer(), self.act(|g| g.back()), self.act(|g| g.login()));
+        self.show_eye(true);
         let title = format!("Contraseña de {}", self.ctx.user);
         let link = self.ctx.pin_usable().then(|| ("Usar PIN", self.act(|g| g.start_unlock(None))));
         self.screen(&title, "", &kbd.root, link);
@@ -656,7 +1142,7 @@ impl Greeter {
                 if g.ctx.lock_mode {
                     g.ctx.pins.set_fails(0); // the password unblocks the PIN
                 }
-                g.ctx.finish();
+                g.leave();
             }
             Err(e) => g.say(&e, true),
         };
@@ -672,11 +1158,20 @@ impl Greeter {
         }
     }
 
-    /// The screen turned on: drop what stray touches typed, and show the
-    /// PIN pad again if a PIN is set (it may have been set after this lock
-    /// started, or the password screen was left open).
+    /// The screen turned on: the clock forms again, the keypad hides, what
+    /// stray touches typed is dropped, and the PIN pad comes back if a PIN
+    /// is set (it may have been set after this lock started, or the
+    /// password screen was left open).
     fn clear(self: &Rc<Self>) {
+        self.clock.play(true);
+        if self.ctx.lock_mode {
+            self.logos.restart();
+        }
         if self.busy.get() {
+            return;
+        }
+        if self.ctx.lock_mode && self.pad_open.get() {
+            self.show_pad(false);
             return;
         }
         if self.ctx.lock_mode && self.ctx.pin_usable() {
@@ -690,7 +1185,7 @@ impl Greeter {
 
 // --- application -----------------------------------------------------------------
 
-fn activate(app: &gtk::Application, lock_mode: bool) {
+fn activate(app: &gtk::Application, lock_mode: bool, preview: bool) {
     let Some(display) = gdk::Display::default() else {
         eprintln!("nx769j-greeter: no display");
         app.quit();
@@ -712,7 +1207,7 @@ fn activate(app: &gtk::Application, lock_mode: bool) {
         lock_mode, user, session_cmd, pins: PinStore::new(), app: app.clone(), lock: RefCell::new(None),
     });
 
-    if !lock_mode {
+    if !lock_mode || preview {
         let g = Greeter::new(ctx);
         g.win.fullscreen();
         g.win.present();
@@ -727,6 +1222,7 @@ fn activate(app: &gtk::Application, lock_mode: bool) {
         return;
     }
     std::mem::forget(app.hold()); // the lock windows come later
+    show_session_below(false); // in case the last one died while fading
     let lock = SessionLock::new();
     let a = app.clone();
     lock.connect_failed(move |_| {
@@ -734,7 +1230,10 @@ fn activate(app: &gtk::Application, lock_mode: bool) {
         a.quit();
     });
     let a = app.clone();
-    lock.connect_unlocked(move |_| a.quit());
+    lock.connect_unlocked(move |_| {
+        show_session_below(false);
+        a.quit();
+    });
     if !lock.lock() {
         eprintln!("nx769j-lock: lock() failed");
         app.quit();
@@ -759,11 +1258,13 @@ fn activate(app: &gtk::Application, lock_mode: bool) {
 }
 
 fn main() -> glib::ExitCode {
-    let lock_mode = std::env::args().skip(1).any(|a| a == "--lock");
+    let arg = |name: &str| std::env::args().skip(1).any(|a| a == name);
+    let preview = arg("--preview") && !arg("--lock");
+    let lock_mode = arg("--lock") || preview;
     let app = gtk::Application::builder()
-        .application_id(if lock_mode { "org.nx769j.Lock" } else { "org.nx769j.Greeter" })
+        .application_id(if preview { "org.nx769j.LockPreview" } else if lock_mode { "org.nx769j.Lock" } else { "org.nx769j.Greeter" })
         .flags(if lock_mode { gio::ApplicationFlags::empty() } else { gio::ApplicationFlags::NON_UNIQUE })
         .build();
-    app.connect_activate(move |app| activate(app, lock_mode));
+    app.connect_activate(move |app| activate(app, lock_mode, preview));
     app.run_with_args::<&str>(&[])
 }

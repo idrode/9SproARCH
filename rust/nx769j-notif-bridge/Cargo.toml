@@ -1,0 +1,8 @@
+[package]
+name = "nx769j-notif-bridge"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Android (Droidloom) notifications -> freedesktop notifications, and their actions back"
+
+[dependencies]

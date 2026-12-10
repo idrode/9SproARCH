@@ -1,4 +1,5 @@
-//! SIM lock state and radio summary through ModemManager (system bus).
+//! SIM lock state and the status bar's mobile network through ModemManager
+//! (system bus).
 
 use gtk::gio;
 use gtk::glib::{self, Variant, VariantDict, VariantTy, prelude::ToVariant};
@@ -10,7 +11,6 @@ const MM_SIM: &str = "org.freedesktop.ModemManager1.Sim";
 const MM_3GPP: &str = "org.freedesktop.ModemManager1.Modem.Modem3gpp";
 pub const LOCK_SIM_PIN: u32 = 2;
 pub const LOCK_SIM_PUK: u32 = 4;
-const BARS: [&str; 5] = ["", "▂", "▂▄", "▂▄▆", "▂▄▆█"]; // k = min(4, (quality + 12) / 25)
 
 /// The first modem's SIM lock.
 #[derive(Clone, Debug)]
@@ -84,23 +84,41 @@ fn access_tech(bits: u32) -> &'static str {
     }
 }
 
-/// "Operator 4G ▂▄▆" of the first modem, "" without one.
-pub fn radio() -> Result<String, glib::Error> {
-    let Some((m, gpp)) = first_modem()? else { return Ok(String::new()) };
+/// The first modem as the status bar shows it.
+#[derive(Clone, Debug, Default)]
+pub struct Cell {
+    /// Disabled or failed: the crossed-out signal glyph.
+    pub off: bool,
+    /// 0-100, 0 while not registered.
+    pub quality: u32,
+    /// "2G".."5G" while registered, "" otherwise.
+    pub tech: &'static str,
+    pub roaming: bool,
+    /// Operator name, "SIM bloqueada" or "Sin servicio".
+    pub operator: String,
+}
+
+pub fn cell() -> Result<Option<Cell>, glib::Error> {
+    let Some((m, gpp)) = first_modem()? else { return Ok(None) };
+    let state: i32 = get(&m, "State").unwrap_or(0);
     let lock: u32 = get(&m, "UnlockRequired").unwrap_or(0);
+    let registered = state >= 8;
+    let mut operator: String = gpp.as_ref().and_then(|g| get(g, "OperatorName")).unwrap_or_default();
     if lock == LOCK_SIM_PIN || lock == LOCK_SIM_PUK {
-        return Ok("SIM bloqueada".into());
-    }
-    let op: String = gpp.as_ref().and_then(|g| get(g, "OperatorName")).unwrap_or_default();
-    if get::<i32>(&m, "State").unwrap_or(0) < 8 {
-        // not registered yet
-        return Ok(if op.is_empty() { "Sin servicio".into() } else { op });
+        operator = "SIM bloqueada".into();
+    } else if operator.is_empty() && !registered {
+        operator = "Sin servicio".into();
     }
     let quality = m.lookup_value("SignalQuality", None)
         .and_then(|v| v.child_value(0).get::<u32>()).unwrap_or(0);
-    let bars = BARS[((quality + 12) / 25).min(4) as usize]; // as many bars as BARS[k]
-    let tech = access_tech(get(&m, "AccessTechnologies").unwrap_or(0));
-    Ok([op.as_str(), tech, bars].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" "))
+    let reg: u32 = gpp.as_ref().and_then(|g| get(g, "RegistrationState")).unwrap_or(0);
+    Ok(Some(Cell {
+        off: state < 0 || state == 3,
+        quality: if registered { quality } else { 0 },
+        tech: if registered { access_tech(get(&m, "AccessTechnologies").unwrap_or(0)) } else { "" },
+        roaming: reg == 5,
+        operator,
+    }))
 }
 
 pub fn send_pin(sim: &str, pin: &str) -> Result<(), glib::Error> {

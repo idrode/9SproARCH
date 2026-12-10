@@ -1,6 +1,6 @@
 //! What nx769j-pin and nx769j-greeter share: the PAM check and the lock
 //! screen PIN (scrypt hash in ~/.local/state/nx769j/pin, failure counter
-//! in pin-fails).
+//! in pin-fails, length in pin-len).
 
 pub mod pam;
 
@@ -63,6 +63,7 @@ impl PinStore {
             None => Err("PIN no disponible: usa la contraseña".into()),
             Some(true) => {
                 self.set_fails(0);
+                let _ = self.save_len(pin);
                 Ok(())
             }
             Some(false) => {
@@ -86,12 +87,42 @@ impl PinStore {
         writeln!(f, "{}", hash(pin)?)?;
         f.sync_all()?;
         fs::rename(&tmp, self.pin_file())?;
+        self.save_len(pin)?;
         self.set_fails(0);
         Ok(())
     }
 
+    fn len_file(&self) -> PathBuf {
+        self.dir.join("pin-len")
+    }
+
+    /// The salt of the PIN in use: tells one PIN from the next.
+    fn salt(&self) -> Option<String> {
+        fs::read_to_string(self.pin_file()).ok()?.trim().split('$').nth(4).map(String::from)
+    }
+
+    /// How long the PIN is, so the lock screen can check it without an OK
+    /// key. Not in the PIN file: learnt each time a PIN is right, and void
+    /// once the PIN changes (the salt no longer matches).
+    pub fn pin_len(&self) -> Option<usize> {
+        let text = fs::read_to_string(self.len_file()).ok()?;
+        let (len, salt) = text.trim().split_once('$')?;
+        (Some(salt) == self.salt().as_deref()).then(|| len.parse().ok())?
+    }
+
+    fn save_len(&self, pin: &str) -> io::Result<()> {
+        let n = pin.chars().count();
+        if self.pin_len() == Some(n) {
+            return Ok(());
+        }
+        let salt = self.salt().ok_or(io::ErrorKind::NotFound)?;
+        let mut f = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(self.len_file())?;
+        writeln!(f, "{n}${salt}")
+    }
+
     /// Back to the password only.
     pub fn remove(&self) -> io::Result<()> {
+        remove_if_there(&self.len_file())?;
         remove_if_there(&self.pin_file())?;
         remove_if_there(&self.fails_file())
     }
@@ -163,6 +194,23 @@ mod tests {
         assert_eq!(verify(&stored, "1234"), Some(true));
         assert_eq!(verify(&stored, "1235"), Some(false));
         assert_eq!(verify("garbage", "1234"), None);
+    }
+
+    #[test]
+    fn length_follows_the_pin() {
+        let dir = std::env::temp_dir().join(format!("nx769j-auth-test-{}", std::process::id()));
+        let store = PinStore { dir: dir.clone() };
+        store.save("123456").unwrap();
+        assert_eq!(store.pin_len(), Some(6));
+        // a PIN changed by a program that knows nothing of pin-len
+        fs::write(store.pin_file(), hash("4321").unwrap()).unwrap();
+        assert_eq!(store.pin_len(), None);
+        assert!(store.check("1234").is_err());
+        assert_eq!(store.pin_len(), None);
+        assert!(store.check("4321").is_ok());
+        assert_eq!(store.pin_len(), Some(4));
+        store.remove().unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

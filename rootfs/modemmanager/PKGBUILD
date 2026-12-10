@@ -1,0 +1,67 @@
+# ModemManager 1.24.2 for the RedMagic 9S Pro: Arch's package (daemon only;
+# libmm-glib stays the official one, same version) plus fixes from upstream's
+# main branch that are in no stable release yet. Drop it for Arch's package
+# once that is 1.26 or later.
+#   0001  abort on every suspend with a multiplexed (qmapmux / rmnet) data
+#         connection: mm_iface_modem_count_bearers: max >= ctx.count
+#   0002  segfault on connecting (netlink: function pointer read after free)
+#   0003  after the first suspend every D-Bus call that needs authorization
+#         failed (connect, send SMS, call); hidden until now by 0001
+#   0004-0006  other uses after free: modem gone, timezone poll, carrier list
+#   0007  multipart SMS from one's own number
+# Build: makepkg -f ; install: sudo pacman -U modemmanager-*.pkg.tar.*
+pkgname=modemmanager
+pkgver=1.24.2
+pkgrel=2.1
+pkgdesc="Mobile broadband modem management service (suspend / connect crash fixes)"
+url="https://www.freedesktop.org/wiki/Software/ModemManager/"
+arch=(aarch64 x86_64)
+license=(GPL-2.0-or-later)
+depends=(bash glib2 glibc hicolor-icon-theme libgcc libgudev libmbim "libmm-glib>=$pkgver"
+  libqmi libqrtr-glib mobile-broadband-provider-info polkit ppp systemd-libs)
+makedepends=(git glib2-devel meson)
+options=(!debug)
+source=("git+https://gitlab.freedesktop.org/mobile-broadband/ModemManager.git#tag=$pkgver"
+  0001-base-manager-fix-cleanup-of-multiplexed-bearers.patch
+  0002-netlink-fix-use-after-free-calling-completion_fn-on-transact.patch
+  0003-base-manager-fix-use-after-free-of-polkit-authentication-can.patch
+  0004-ifaces-fix-UAFs-in-signal-handlers-when-hot-unplugging.patch
+  0005-time-fix-GSource-leak-and-UAF-in-timezone-poll.patch
+  0006-shared-qmi-fix-UAF-on-duplicate-list-configs-indications.patch
+  0007-broadband-modem-Fix-receiving-multipart-SMS-from-own-number.patch)
+b2sums=('fbf202dc30af2201ba2a675183bdf8b12d0f8665e4a73454c7d7bca8cc7acf4ee93c42c291f9ddfa84c696b7c05a1b68e4211f7e75707aea0000f77bff6cc72b'
+        '5c9ecc0040d6c4157d8ec419d2fd2a04a36170b5473bcfaf4c2fe687bc47f435e74c106916d74fba880e99e566c6f4a5a4ba81a6f62d16a29cc0fb2dc4b62037'
+        '322f6b19cfdfea88b9c681ffbcb2fc0ece91e9e340375e0b96ddfec5c93732b731b4316d28fd88a3a588015054b1f10804133348951e5c5a4b06550e20619a44'
+        '6b290e8a9adaca0f8dd88c3a3fdb2b55f1009467e394b8901a6413d06656734c2cf58f0c6aeab9bc89f70c2663d1aa46e83e9eba20af8caf2aab20defa8ec38d'
+        '65585db0d370af322af7f4a082b2d59f5730d67a559b74d44ae39595b3a45c54ef8ba6c97955602e69d43c9140337d7c87c86074b1c75fa839ce4a2dcbd6748d'
+        '242bf47697e50c7b1a9611ec0112dceac16a3cb9ee8065efa990698655fcaf2a4f7619a18a037df434134689f491063a8482c0b5ed894a06f58d61be6882f6a1'
+        'a75b68cc91af984240044ac8e890b37993601e1fab7171f92b19b03d619e7332283632f39f87422edd9e7815808f54512ea8fc4fd636a66c7d98c9b3fff52b4a'
+        'dc8d3c6a26ec3b2a8e7b8c0092f6f65b88f66a35824a37e173f2f729153a9291fadc17858d5cbb003a816bb2552358abdede116461e073da35ca3ff7b36dd473')
+
+prepare() {
+  cd ModemManager
+  # as in Arch's package: Fibocom modems
+  git cherry-pick -n 018e44084825ab294ad2b5d5b301d2b9e2577eb1
+  local p
+  for p in "$srcdir"/00*.patch; do patch -Np1 -i "$p"; done
+}
+
+build() {
+  arch-meson ModemManager build \
+    -D dbus_policy_dir=/usr/share/dbus-1/system.d \
+    -D dist_version="\"$pkgver-$pkgrel\"" \
+    -D gtk_doc=false -D introspection=false -D vapi=false \
+    -D bash_completion=false -D man=true \
+    -D polkit=permissive
+  meson compile -C build
+}
+
+check() {
+  meson test -C build --print-errorlogs
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  # the library is the official libmm-glib package's
+  rm -r "$pkgdir"/usr/include "$pkgdir"/usr/lib/libmm-glib.so* "$pkgdir"/usr/lib/pkgconfig
+}

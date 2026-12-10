@@ -1,0 +1,16 @@
+# Chatty in the background, so that an incoming SMS is received and notified
+# with its window closed. The unit Chatty ships needs gnome-session.
+[Unit]
+Description=Chatty (SMS) in the background
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=sm.puri.Chatty
+ExecStart=/usr/bin/chatty --gapplication-service
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

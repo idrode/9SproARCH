@@ -13,7 +13,13 @@
 #   - applies the bearer's address, a default route with a high metric
 #     (wifi, from iwd, has a lower one and wins while it is up) and the
 #     operator's DNS servers to systemd-resolved;
-#   - reconnects after a drop or a modem restart.
+#   - reconnects after a drop or a modem restart;
+#   - restarts the radio (QMI low-power -> online) when the modem stays
+#     off LTE/5G or without packet service for RADIO_STUCK seconds. After
+#     some network rejects the modem drops to 3G and marks
+#     the SIM "ps-invalid": it stays there, detached, until the radio is
+#     restarted; then the same network accepts LTE / 5G. Backs off
+#     (doubling up to an hour) while there is no LTE coverage at all.
 
 CONF=/etc/nx769j-mobile-data.conf
 METRIC=1000
@@ -28,6 +34,9 @@ ALLOW_ROAMING=yes
 SET_ATTACH_APN=yes
 ATTACH_APN=
 ATTACH_IP_TYPE=ipv4v6
+RADIO_RESTART=yes
+RADIO_STUCK=120
+QMI_DEVICE=qrtr://0
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
 
@@ -83,6 +92,34 @@ attach() { # attach MODEM OUTPUT: the LTE attach APN, once per modem object
 		--3gpp-set-initial-eps-bearer-settings="apn=$ATTACH_APN,ip-type=$ATTACH_IP_TYPE"
 }
 
+stuck_since=
+radio_wait=300
+radio_last=0
+
+radio_check() { # radio_check OUTPUT: restart the radio when stuck off LTE/5G
+	[ "$RADIO_RESTART" = yes ] || return 0
+	local now tech ps
+	now=$(date +%s)
+	tech=$(awk -F': ' '$1 ~ /^modem.generic.access-technologies.value/ { printf "%s ", $2 }' <<<"$1")
+	ps=$(kv modem.3gpp.packet-service-state <<<"$1")
+	if [[ "$tech" =~ (lte|5gnr) ]] && [ "$ps" = attached ]; then
+		stuck_since=
+		radio_wait=300
+		return 0
+	fi
+	[ -n "$stuck_since" ] || stuck_since=$now
+	[ $((now - stuck_since)) -ge "$RADIO_STUCK" ] || return 0
+	[ $((now - radio_last)) -ge "$radio_wait" ] || return 0
+	log "stuck on '${tech% }' (packet service $ps): restarting the radio"
+	timeout 20 qmicli -d "$QMI_DEVICE" --dms-set-operating-mode=low-power >/dev/null &&
+		sleep 3 &&
+		timeout 20 qmicli -d "$QMI_DEVICE" --dms-set-operating-mode=online >/dev/null ||
+		log "radio restart failed"
+	radio_last=$now
+	stuck_since=
+	radio_wait=$((radio_wait * 2 > 3600 ? 3600 : radio_wait * 2))
+}
+
 connect() { # connect MODEM
 	local args="apn=$APN,ip-type=$IP_TYPE,allow-roaming=$ALLOW_ROAMING"
 	[ -n "$USER" ] && args="$args,user=$USER"
@@ -117,9 +154,11 @@ while :; do
 	enabled|searching)
 		waiting=
 		attach "$m" "$out"
+		radio_check "$out"
 		;;
 	connected)
 		waiting=
+		radio_check "$out"
 		b=$(kv 'modem.generic.bearers.value[1]' <<<"$out")
 		apply "${b##*/}" || log "bearer ${b##*/} has no usable IPv4 configuration"
 		;;
@@ -127,6 +166,7 @@ while :; do
 		waiting=
 		applied=
 		attach "$m" "$out"
+		radio_check "$out"
 		connect "$m"
 		;;
 	*)

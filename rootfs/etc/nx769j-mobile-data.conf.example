@@ -12,3 +12,7 @@ ALLOW_ROAMING=yes
 SET_ATTACH_APN=yes
 ATTACH_APN=
 ATTACH_IP_TYPE=ipv4v6
+# Restart the radio when the modem stays off LTE/5G (or detached) for
+# RADIO_STUCK seconds: clears the "ps-invalid" state that keeps it on 3G.
+RADIO_RESTART=yes
+RADIO_STUCK=120

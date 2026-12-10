@@ -21,8 +21,8 @@ ShellRoot {
             SelectionMenu { screen: perScreen.modelData }
             SelectionHandles { screen: perScreen.modelData }
             NavBar { screen: perScreen.modelData }
-            Dock { screen: perScreen.modelData }
-            Dock { id: floatingDock; screen: perScreen.modelData; floating: true }
+            Dock { screen: perScreen.modelData; gestures: gestures }
+            Dock { id: floatingDock; screen: perScreen.modelData; floating: true; gestures: gestures }
             DockDragLayer { screen: perScreen.modelData }   // an icon on its way to / from the dock
             Recents { id: recents; screen: perScreen.modelData }
             // Last: on top of the other overlays (only its edge strips take input).

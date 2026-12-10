@@ -31,6 +31,10 @@ PanelWindow {
     id: root
 
     property bool floating: false
+    // Gestures.qml: a swipe up that starts on the dock is the bottom edge's
+    // (overview, or up then sideways to walk the windows), not a tap.
+    property var gestures: null
+    readonly property int swipeStart: 12    // px up that make it a swipe
     readonly property bool pinned: !floating && Status.dockPinned
     // The home dock only on an empty workspace: behind tiled windows it
     // would peek through the gaps between them.
@@ -115,7 +119,8 @@ PanelWindow {
     // (only the middle of the dock took taps).
     mask: Region { item: !root.shown ? nothing : root.floating ? outside : hitArea }
     Item { id: nothing; width: 0; height: 0 }
-    Item { id: hitArea; x: plate.x; y: plate.y; width: plate.width; height: plate.height }
+    Item { id: hitArea; x: plate.x; y: plate.y; width: plate.width
+           height: root.height - plate.y }   // down to the bottom bar: no dead gap under the plate
 
     Item {
         id: outside
@@ -142,6 +147,35 @@ PanelWindow {
     Component.onCompleted: {
         plate.p = shown ? 1 : 0
         if (!floating) DockApps.homeDock = root
+    }
+
+    // A touch on the dock that may become a swipe. moved(): true once it is one.
+    component Swipe: QtObject {
+        property bool on: false         // it is a swipe (kept until the next press)
+        property bool still: true       // has not left the place of the press
+        property point from
+        function press(p) { on = false; still = true; from = p }
+        function moved(p) {
+            const dx = p.x - from.x, up = from.y - p.y
+            if (Math.hypot(dx, up) > root.swipeStart) still = false
+            if (!on && root.gestures && up > root.swipeStart) { on = true; root.gestures.swipeBegin() }
+            if (on) root.gestures.swipeMove(dx, up)
+            return on
+        }
+        function release() { if (on) root.gestures.swipeEnd() }
+        function cancel()  { if (on) root.gestures.swipeCancel() }
+    }
+
+    // The plate's margins and the gap under it: only the swipe.
+    MouseArea {
+        anchors.fill: hitArea
+        enabled: !root.floating
+        preventStealing: true
+        Swipe { id: gapSwipe }
+        onPressed: m => gapSwipe.press(Qt.point(m.x, m.y))
+        onPositionChanged: m => gapSwipe.moved(Qt.point(m.x, m.y))
+        onReleased: gapSwipe.release()
+        onCanceled: gapSwipe.cancel()
     }
 
     Rectangle {
@@ -209,11 +243,15 @@ PanelWindow {
                         pressAndHoldInterval: 380
                         preventStealing: true
                         function at(m) { const p = mapToItem(null, m.x, m.y); return Qt.point(p.x, p.y + root.originY) }
-                        onPressAndHold: m => { const p = at(m); held = true; DockApps.begin(slot.modelData, root, p.x, p.y) }
-                        onPositionChanged: m => { if (held) { const p = at(m); DockApps.move(p.x, p.y) } }
-                        onReleased: { if (held) DockApps.end(); held = false }
-                        onCanceled: { if (held) DockApps.cancel(); held = false }
-                        onClicked: { if (slot.entry) slot.entry.execute(); root.hide() }
+                        Swipe { id: swipe }
+                        onPressed: m => swipe.press(at(m))
+                        onPressAndHold: m => {
+                            if (!swipe.still) return    // moving: a slow swipe, not a hold
+                            const p = at(m); held = true; DockApps.begin(slot.modelData, root, p.x, p.y) }
+                        onPositionChanged: m => { const p = at(m); if (held) DockApps.move(p.x, p.y); else swipe.moved(p) }
+                        onReleased: { if (held) DockApps.end(); else swipe.release(); held = false }
+                        onCanceled: { if (held) DockApps.cancel(); else swipe.cancel(); held = false }
+                        onClicked: { if (swipe.on) return; if (slot.entry) slot.entry.execute(); root.hide() }
                     }
                 }
             }

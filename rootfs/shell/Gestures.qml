@@ -88,6 +88,13 @@ PanelWindow {
         Hyprland.dispatch('hl.plugin.scrolloverview.overview("toggle all")')
     }
 
+    // The same swipe started on the dock (Dock.qml hands it over): px moved
+    // sideways and up since the press. No corner there.
+    function swipeBegin()      { bottomZone.begin(0) }
+    function swipeMove(dx, up) { bottomZone.follow(dx, up) }
+    function swipeEnd()        { bottomZone.finish() }
+    function swipeCancel()     { bottomZone.swiping = false }
+
     // ── Bottom edge ─────────────────────────────────────────────────────
     readonly property int homeDistance: 40      // px up to count as a swipe
     readonly property real cornerShare: 0.18    // left part = new workspace
@@ -110,6 +117,9 @@ PanelWindow {
         property int scrubbed: 0    // windows walked (net, + = right)
         property real anchorX: 0    // dx of the last step
 
+        property bool swiping: false    // a swipe going on, from here or from the dock
+        property bool walked: false     // a scrub step was made
+
         DragHandler {
             id: up
             target: null
@@ -117,28 +127,36 @@ PanelWindow {
             onActiveChanged: {
                 if (active) {
                     const x = centroid.pressPosition.x
-                    bottomZone.corner = bottomZone.side === 0 && x < bottomZone.width * root.cornerShare ? -1 : 0
-                    bottomZone.travel = 0
-                    bottomZone.dx = 0
-                    bottomZone.scrubbing = false
-                    bottomZone.scrubbed = 0
-                    return
-                }
-                console.log('DBGSWIPE travel', bottomZone.travel, 'dx', bottomZone.dx, 'scrub', bottomZone.scrubbing, 'corner', bottomZone.corner, 'side', bottomZone.side)
-                if (bottomZone.scrubbing) return    // stay on the window reached
-                const dy = bottomZone.travel
-                if (dy > root.homeDistance) {
-                    if (bottomZone.corner === -1) root.home()
-                    else root.overview()   // the short swipe the dock had
-                }
+                    bottomZone.begin(bottomZone.side === 0 && x < bottomZone.width * root.cornerShare ? -1 : 0)
+                } else bottomZone.finish()
             }
             // (Qt 6.12: "translation" stays 0, activeTranslation is the live one)
-            onActiveTranslationChanged: {
-                if (!active) return
-                bottomZone.travel = -activeTranslation.y
-                bottomZone.dx = activeTranslation.x
-                bottomZone.scrub()
-            }
+            onActiveTranslationChanged: if (active) bottomZone.follow(activeTranslation.x, -activeTranslation.y)
+        }
+
+        function begin(c) {
+            corner = c
+            travel = 0
+            dx = 0
+            scrubbing = false
+            scrubbed = 0
+            walked = false
+            swiping = true
+        }
+        function follow(x, y) {
+            travel = y
+            dx = x
+            scrub()
+        }
+        function finish() {
+            if (!swiping) return
+            swiping = false
+            console.log('DBGSWIPE travel', travel, 'dx', dx, 'scrub', scrubbing, 'walked', walked, 'corner', corner, 'side', side)
+            // Walked to a window: stay there. A slanted swipe that never
+            // reached the first step is still a swipe up.
+            if (walked || travel <= root.homeDistance) return
+            if (corner === -1) root.home()
+            else root.overview()   // the short swipe the dock had
         }
 
         // Up past homeDistance first, then each scrubStep px sideways moves
@@ -156,30 +174,31 @@ PanelWindow {
         }
         function step(dir) {
             scrubbed += dir
+            walked = true
             Hyprland.dispatch('hl.dsp.focus({ direction = "' + (dir > 0 ? "right" : "left") + '" })')
         }
     }
 
     // The pill: follows the finger up a little, as feedback.
     Rectangle {
-        readonly property real lift: up.active ? Math.min(60, bottomZone.travel / 3) : 0
+        readonly property real lift: bottomZone.swiping ? Math.min(60, bottomZone.travel / 3) : 0
         // wider once the swipe is long enough for the overview
-        width: bottomZone.corner !== 0 && up.active ? 40
-               : bottomZone.scrubbing && up.active ? 60
-               : up.active && bottomZone.travel > root.homeDistance ? 170 : 110
+        width: bottomZone.corner !== 0 && bottomZone.swiping ? 40
+               : bottomZone.scrubbing && bottomZone.swiping ? 60
+               : bottomZone.swiping && bottomZone.travel > root.homeDistance ? 170 : 110
         height: 4
         radius: 2
         color: "#d0d0d0"
         opacity: root.suspended || Theme.appFullscreen ? 0 : 0.9
         // scrubbing: it slides with the finger, so the sideways move shows
-        x: bottomZone.scrubbing && up.active
+        x: bottomZone.scrubbing && bottomZone.swiping
            ? Math.max(8, Math.min(parent.width - width - 8, (parent.width - width) / 2 + bottomZone.dx))
-           : !up.active || bottomZone.corner === 0 ? (parent.width - width) / 2
+           : !bottomZone.swiping || bottomZone.corner === 0 ? (parent.width - width) / 2
            : bottomZone.corner === 1 ? parent.width - width - 18 : 18
         y: parent.height - Theme.navHeight / 2 - height / 2 - Math.max(0, lift)
-        Behavior on y { enabled: !up.active; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: !bottomZone.swiping; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         Behavior on width { NumberAnimation { duration: Theme.animFast } }
-        Behavior on x { enabled: !(bottomZone.scrubbing && up.active); NumberAnimation { duration: Theme.animFast } }
+        Behavior on x { enabled: !(bottomZone.scrubbing && bottomZone.swiping); NumberAnimation { duration: Theme.animFast } }
     }
 
     // ── Side edges: back (left), forward (right) ─────────────────────────

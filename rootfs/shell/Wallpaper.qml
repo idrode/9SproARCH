@@ -24,6 +24,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Background
     WlrLayershell.namespace: "nx769j-wallpaper"
+    TouchLog { name: "nx769j-wallpaper" }   // press log (TouchLog.qml)
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {}                 // never takes a touch
 

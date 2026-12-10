@@ -1,14 +1,13 @@
-// Slider of the quick settings (brightness, volume), in the style of the
-// laptop island's M3 "expressive" slider: an icon, then a thick track split
-// by a vertical pill handle (thinner while dragging), a stop dot at the end
-// of the inactive part, and the value in % on the right. Sized for a
+// Slider of the quick settings (brightness), in the style of the laptop
+// island's M3 "expressive" slider: the Touch Bar's moon, whose phase follows
+// the value, then a thick track split by a vertical pill handle (thinner
+// while dragging) and a stop dot at the end of the inactive part. Sized for a
 // finger. Reports values 0..1 while dragging (moved).
 import QtQuick
 
 Item {
     id: s
     property real value: 0.5
-    property string icon
     property color fill: Theme.qsAccent
     property real stretch: 0
     signal moved(real v)
@@ -21,29 +20,19 @@ Item {
     property real frac: dragging ? dragFrac : Math.max(0, Math.min(1, value))
     Behavior on frac {
         enabled: !s.dragging
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
     }
 
-    SymIcon {
+    MoonIcon {
         id: ico
         anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
-        name: s.icon
-        size: 20
-        color: Theme.qsInkVariant
-    }
-    Text {
-        id: pct
-        anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-        width: 44
-        horizontalAlignment: Text.AlignRight
-        text: Math.round(s.frac * 100) + "%"
-        color: Theme.qsInk
-        font { family: Theme.barFont; pixelSize: 14; weight: Font.Medium }
+        size: 26
+        level: s.frac
     }
 
     Item {
         id: track
-        anchors { left: ico.right; leftMargin: 14; right: pct.left; rightMargin: 10
+        anchors { left: ico.right; leftMargin: 14; right: parent.right; rightMargin: 6
                   top: parent.top; bottom: parent.bottom }
         readonly property real handleW: drag.pressed ? 4 : 6
         readonly property real gap: 5

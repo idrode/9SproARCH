@@ -19,6 +19,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "nx769j-recents"
+    TouchLog { name: "nx769j-recents" }   // press log (TouchLog.qml)
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     Rectangle {

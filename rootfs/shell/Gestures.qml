@@ -39,6 +39,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "nx769j-gestures"
+    TouchLog { name: "nx769j-gestures" }   // press log (TouchLog.qml)
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {
         item: bottomZone

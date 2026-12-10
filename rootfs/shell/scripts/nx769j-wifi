@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+# Wi-Fi for the quick settings' Wi-Fi panel (WifiPanel.qml), over iwd's
+# D-Bus API (no root: the user may talk to iwd, as iwctl does).
+#
+#   nx769j-wifi list            one JSON line: radio, the connected network
+#                               and the others, strongest first
+#   nx769j-wifi scan            ask iwd to scan (returns at once)
+#   nx769j-wifi connect PATH    connect to a network (its iwd object path);
+#                               a passphrase, if iwd asks for one, comes in
+#                               $NX769J_PSK (not argv: ps shows that)
+#   nx769j-wifi disconnect
+#   nx769j-wifi forget PATH     forget a known network
+#   nx769j-wifi psk SSID        print the passphrase this panel saved for SSID
+#   nx769j-wifi savepsk SSID    save $NX769J_PSK for SSID (to share a network
+#                               joined before, whose passphrase only iwd has)
+#
+# iwd keeps passphrases in /var/lib/iwd (root only), so the ones typed in
+# the panel are also kept in ~/.local/share/nx769j/wifi.json (mode 600),
+# for sharing them as a QR code.
+#
+# connect prints one JSON line: {"ok": true} or {"ok": false, "error": "..."}
+# ("need-passphrase" when iwd wants one and none was given).
+import json
+import os
+import sys
+
+from gi.repository import Gio, GLib
+
+BUS = "net.connman.iwd"
+PSK_FILE = os.path.expanduser("~/.local/share/nx769j/wifi.json")
+
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+
+
+def call(path, iface, method, args=None, rtype=None, timeout=-1):
+    return bus.call_sync(BUS, path, iface, method, args,
+                         GLib.VariantType(rtype) if rtype else None,
+                         Gio.DBusCallFlags.NONE, timeout, None)
+
+
+def objects():
+    r = call("/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+             None, "(a{oa{sa{sv}}})")
+    return r.unpack()[0]
+
+
+def station(objs):
+    for path, ifs in objs.items():
+        if "net.connman.iwd.Station" in ifs:
+            return path, ifs
+    return None, None
+
+
+def load_psks():
+    try:
+        with open(PSK_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_psk(ssid, psk):
+    d = load_psks()
+    d[ssid] = psk
+    os.makedirs(os.path.dirname(PSK_FILE), exist_ok=True)
+    fd = os.open(PSK_FILE + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(d, f)
+    os.replace(PSK_FILE + ".tmp", PSK_FILE)
+
+
+def cmd_list():
+    objs = objects()
+    out = {"powered": False, "scanning": False, "connected": None, "networks": []}
+    for path, ifs in objs.items():
+        dev = ifs.get("net.connman.iwd.Device")
+        if dev:
+            out["powered"] = bool(dev.get("Powered"))
+    spath, sifs = station(objs)
+    if not spath:
+        print(json.dumps(out))
+        return
+    st = sifs["net.connman.iwd.Station"]
+    out["scanning"] = bool(st.get("Scanning"))
+    connected = st.get("ConnectedNetwork")
+    psks = load_psks()
+    try:
+        ordered = call(spath, "net.connman.iwd.Station", "GetOrderedNetworks",
+                       None, "(a(on))").unpack()[0]
+    except GLib.Error:
+        ordered = []
+    for npath, signal in ordered:
+        n = objs.get(npath, {}).get("net.connman.iwd.Network")
+        if not n:
+            continue
+        ssid = n.get("Name", "")
+        item = {
+            "path": npath,
+            "ssid": ssid,
+            "dbm": signal // 100,
+            "security": n.get("Type", ""),        # open, psk, 8021x, wep
+            "known": "KnownNetwork" in n,
+            "connected": npath == connected,
+            "hasPsk": ssid in psks,
+        }
+        if item["connected"]:
+            out["connected"] = item
+        else:
+            out["networks"].append(item)
+    print(json.dumps(out))
+
+
+AGENT_PATH = "/nx769j/wifi/agent"
+AGENT_XML = """
+<node>
+  <interface name="net.connman.iwd.Agent">
+    <method name="Release"/>
+    <method name="RequestPassphrase">
+      <arg type="o" direction="in"/><arg type="s" direction="out"/>
+    </method>
+    <method name="RequestPrivateKeyPassphrase">
+      <arg type="o" direction="in"/><arg type="s" direction="out"/>
+    </method>
+    <method name="RequestUserNameAndPassword">
+      <arg type="o" direction="in"/><arg type="s" direction="out"/><arg type="s" direction="out"/>
+    </method>
+    <method name="RequestUserPassword">
+      <arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="out"/>
+    </method>
+    <method name="Cancel"><arg type="s" direction="in"/></method>
+  </interface>
+</node>
+"""
+
+
+def cmd_connect(npath):
+    psk = os.environ.get("NX769J_PSK", "")
+    state = {"asked": False, "result": None}
+    loop = GLib.MainLoop()
+
+    def on_call(conn, sender, path, iface, method, params, inv):
+        if method == "RequestPassphrase":
+            state["asked"] = True
+            if psk:
+                inv.return_value(GLib.Variant("(s)", (psk,)))
+            else:
+                inv.return_dbus_error("net.connman.iwd.Agent.Error.Canceled", "no passphrase")
+        elif method in ("Release", "Cancel"):
+            inv.return_value(None)
+        else:
+            inv.return_dbus_error("net.connman.iwd.Agent.Error.Canceled", "unsupported")
+
+    node = Gio.DBusNodeInfo.new_for_xml(AGENT_XML)
+    reg = bus.register_object(AGENT_PATH, node.interfaces[0], on_call, None, None)
+    try:
+        call("/net/connman/iwd", "net.connman.iwd.AgentManager", "RegisterAgent",
+             GLib.Variant("(o)", (AGENT_PATH,)))
+    except GLib.Error:
+        pass     # another agent of ours (should not happen): go on
+
+    def done(conn, res):
+        try:
+            conn.call_finish(res)
+            state["result"] = {"ok": True}
+        except GLib.Error as e:
+            msg = (e.message or "failed").split(":")[-1].strip()
+            if state["asked"] and not psk:
+                msg = "need-passphrase"
+            elif state["asked"]:
+                msg = "wrong-passphrase"     # iwd only says "Operation failed"
+            state["result"] = {"ok": False, "error": msg}
+        loop.quit()
+
+    bus.call(BUS, npath, "net.connman.iwd.Network", "Connect", None, None,
+             Gio.DBusCallFlags.NONE, 60000, None, done)
+    loop.run()
+    try:
+        call("/net/connman/iwd", "net.connman.iwd.AgentManager", "UnregisterAgent",
+             GLib.Variant("(o)", (AGENT_PATH,)))
+    except GLib.Error:
+        pass
+    bus.unregister_object(reg)
+    if state["result"]["ok"] and psk:
+        try:
+            ssid = objects()[npath]["net.connman.iwd.Network"]["Name"]
+            save_psk(ssid, psk)
+        except (KeyError, GLib.Error):
+            pass
+    print(json.dumps(state["result"]))
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] == "list":
+        cmd_list()
+    elif a[0] == "scan":
+        spath, _ = station(objects())
+        if spath:
+            try:
+                call(spath, "net.connman.iwd.Station", "Scan")
+            except GLib.Error:
+                pass     # already scanning, or busy
+    elif a[0] == "connect" and len(a) > 1:
+        cmd_connect(a[1])
+    elif a[0] == "disconnect":
+        spath, _ = station(objects())
+        if spath:
+            call(spath, "net.connman.iwd.Station", "Disconnect")
+    elif a[0] == "forget" and len(a) > 1:
+        kn = objects()[a[1]]["net.connman.iwd.Network"].get("KnownNetwork")
+        if kn:
+            call(kn, "net.connman.iwd.KnownNetwork", "Forget")
+    elif a[0] == "savepsk" and len(a) > 1 and os.environ.get("NX769J_PSK"):
+        save_psk(a[1], os.environ["NX769J_PSK"])
+    elif a[0] == "psk" and len(a) > 1:
+        p = load_psks().get(a[1])
+        if p is None:
+            sys.exit(1)
+        print(p)
+    else:
+        print("usage: nx769j-wifi list|scan|connect PATH|disconnect|forget PATH|psk SSID|savepsk SSID",
+              file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

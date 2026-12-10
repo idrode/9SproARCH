@@ -1,0 +1,5 @@
+<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+ <!-- torch, solid and round like wifi-bold-N -->
+ <rect x="3.4" y="1.5" width="9.2" height="3.1" rx="1.4" fill="#ffffff"/>
+ <path fill-rule="evenodd" d="M4.3 6h7.4c.5 0 .7.5.5.9L10.8 9v3.7a1.8 1.8 0 0 1-1.8 1.8H7a1.8 1.8 0 0 1-1.8-1.8V9L3.8 6.9C3.6 6.5 3.8 6 4.3 6zM8 8.3a.9.9 0 0 0-.9.9v1.4a.9.9 0 0 0 1.8 0V9.200a.9.9 0 0 0-.9-.9z" fill="#ffffff"/>
+</svg>

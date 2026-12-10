@@ -8,7 +8,7 @@
 //   kind "action" (power buttons):    always white; armed (waiting for the
 //                                     second tap) = mint plus a mint ring
 //   off: dark, grey icon, hairline border; unavailable: dimmed
-// icon: a MacTahoe symbolic icon (SymIcon.qml); dots: the Tailscale mark.
+// icon: a symbolic icon (SymIcon.qml); glyph: one that draws itself.
 // label is kept for the code's sake only: the buttons show no text.
 import QtQuick
 
@@ -19,10 +19,12 @@ Rectangle {
     property string kind: "mint"
     property bool active: false
     property bool available: true    // false: no backend yet, dimmed
-    property bool dots: false
+    property Component glyph: null   // an icon that draws itself, instead of icon (WifiIcon.qml)
     property bool armed: false       // power button waiting for the second tap
     property real stretch: 0         // extra height while the panel is pulled past its end
+    property bool holdable: false    // long press opens its own panel (held)
     signal tapped()
+    signal held()
 
     readonly property bool on: kind === "action" || active || armed
     readonly property color bg: armed ? Theme.qsMint
@@ -38,9 +40,9 @@ Rectangle {
     readonly property color edge: !on ? Theme.qsHairline : kind === "vpn" ? Theme.qsWhite : bg
 
     // a little wider than tall (width set by the grid); the island's
-    // squircle: radius 11 on a 40 px pill
+    // squircle: radius 16 on a 40 px pill
     implicitHeight: Math.max(56, Math.round(width * 0.62)) + stretch
-    radius: Math.round(Math.min(width, height) * 0.275)
+    radius: Math.round(Math.min(width, height) * 0.4)
     color: tap.pressed ? Qt.lighter(bg, 1.35) : bg
     border.width: 1
     border.color: edge
@@ -66,31 +68,22 @@ Rectangle {
     }
 
     SymIcon {
-        visible: !tile.dots
+        visible: !tile.glyph
         anchors.centerIn: parent
         name: tile.icon
         size: 30
         color: tile.ink
         Behavior on color { ColorAnimation { duration: 140 } }
     }
-    Grid {      // Tailscale: dim top row, bright middle row, bright centre below
-        visible: tile.dots
+    Loader {
         anchors.centerIn: parent
-        columns: 3; spacing: 4
-        Repeater {
-            model: [0, 0, 0, 1, 1, 1, 0, 1, 0]
-            Rectangle {
-                required property int modelData
-                width: 7; height: 7; radius: 3.5
-                color: tile.ink
-                opacity: modelData ? 1 : 0.35
-            }
-        }
+        sourceComponent: tile.glyph
     }
-
     TapHandler {
         id: tap
         enabled: tile.available
+        longPressThreshold: tile.holdable ? 0.45 : 0.8
         onTapped: tile.tapped()
+        onLongPressed: if (tile.holdable) tile.held()
     }
 }

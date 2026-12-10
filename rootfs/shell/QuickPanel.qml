@@ -1,11 +1,11 @@
 // Quick settings, in two stages, pulled down from the right part of the
 // status bar (right of the island).
 //
-//   stage 1 (progress 1): just below the bar (which stays), two rows of
+//   stage 1 (progress 1): the bar stays, on the blur, two rows of
 //     buttons:  USB · Wi‑Fi · Datos · Tailscale
 //               Linterna · Bluetooth · Traductor · Rotación
-//   stage 2 (progress 2): keep pulling and the card grows; the bar fades
-//     and its clock flies into a big clock with the date below; then the
+//   stage 2 (progress 2): keep pulling and the card grows;
+//     its clock flies into a big clock with the date below; then the
 //     brightness and volume sliders (side to side), the eight buttons,
 //               Alarma · Grabar · Micro · QR
 //               Bloquear · Reiniciar · Apagar
@@ -44,9 +44,7 @@ PanelWindow {
     readonly property real p1: Math.min(1, shown)                                   // stage 1 0..1
     readonly property real e: bouncing1 ? 0 : Math.max(0, Math.min(1, shown - 1))   // stage 2 0..1
     readonly property real bounceDy: bouncing1 ? (shown - 1) * 70 : 0
-    onEChanged: {
-        Status.quickPanel = e      // the bar and island fade out in stage 2 only
-    }
+    onP1Changed: Status.quickPanel = p1    // the bar and island fade out from the start
 
     SpringAnimation { id: springAnim; target: panel; property: "progress"
                       spring: 3.2; damping: 0.32; mass: 1; epsilon: 0.002 }
@@ -55,7 +53,7 @@ PanelWindow {
     function goTo(t) {
         springAnim.stop(); easeAnim.stop()
         _target = t
-        if (t === 0) confirmKey = ""
+        if (t === 0) { confirmKey = ""; wifiPanel.dismiss(); btPanel.dismiss() }
         // opening (into stage 1 from above, or into stage 2) bounces
         if (t === 2 || (t === 1 && progress < 1)) { springAnim.to = t; springAnim.restart() }
         else { easeAnim.to = t; easeAnim.restart() }
@@ -79,29 +77,15 @@ PanelWindow {
     function open()   { opening(); goTo(1) }
     function openFull() { opening(); goTo(2) }
     function close()  { goTo(0) }
+    // the Wi-Fi panel (IPC): open stage 1, then grow it out of its button
+    function openWifi() { open(); wifiLater.restart() }
+    Timer { id: wifiLater; interval: 450; onTriggered: wifiPanel.openFrom(wifiTile) }
+    function openBluetooth() { open(); btLater.restart() }
+    Timer { id: btLater; interval: 450; onTriggered: btPanel.openFrom(btTile) }
+    // a button's own panel (Wi-Fi, Bluetooth) is up: the card gives way to it
+    readonly property bool subShown: wifiPanel.shown || btPanel.shown
+    readonly property real subE: Math.max(wifiPanel.e, btPanel.e)
 
-    // MacTahoe icons for the Wi-Fi / Datos buttons (same thresholds as
-    // Status.wifiIcon / cellIcon, which the bar still uses)
-    function wifiSym() {
-        if (!Status.wifiPowered) return "network-wireless-disabled"
-        const w = Status.wifi
-        if (!w) return "nm-signal-0"
-        if (w.dbm >= -55) return "nm-signal-100"
-        if (w.dbm >= -67) return "nm-signal-75"
-        if (w.dbm >= -75) return "nm-signal-50"
-        return "nm-signal-25"
-    }
-    function cellSym() {
-        const c = Status.cell
-        if (!c || c.state === "disabled" || c.state === "failed")
-            return "network-cellular-disabled"
-        const q = c.quality
-        if (q >= 70) return "network-cellular-signal-excellent"
-        if (q >= 45) return "network-cellular-signal-good"
-        if (q >= 25) return "network-cellular-signal-ok"
-        if (q > 0)   return "network-cellular-signal-low"
-        return "network-cellular-signal-none"
-    }
     function toggle() { expanded ? close() : open() }
 
     // nothing of the panel is drawn until the capture of the screen is in
@@ -151,7 +135,9 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay       // over the on-screen keyboard
     WlrLayershell.namespace: "nx769j-quick-settings"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    TouchLog { name: "nx769j-quick-settings" }   // press log (TouchLog.qml)
+    // the Wi-Fi panel's password and the Bluetooth PIN need the keyboard
+    WlrLayershell.keyboardFocus: wifiPanel.typing || btPanel.typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region { item: panel.expanded ? scrim : pullZone }
 
     // Right part of the status bar: pull down here to open.
@@ -175,12 +161,12 @@ PanelWindow {
             visible: false          // only through the blur below
         }
     }
-    // In stage 1 the bar stays sharp: blur and dim start below it, and
-    // cover it too as stage 2 fades the bar out.
+    // It starts at the bar's lower edge and, as the finger pulls, that edge
+    // rises until the blur has the whole screen at stage 1.
     Item {
         id: behind
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: parent.height - Theme.barHeight * (1 - panel.e)
+        height: parent.height - Theme.barHeight * (1 - panel.p1)
         clip: true
         MultiEffect {
             x: 0; y: behind.height - panel.height     // the screen, in place
@@ -191,12 +177,12 @@ PanelWindow {
             blurEnabled: true
             blurMax: 64
             blurMultiplier: 0.6
-            blur: Math.min(1, 0.8 * panel.p1 + 0.2 * panel.e)
+            blur: panel.p1
         }
         Rectangle {
             anchors.fill: parent
             color: "#000000"
-            opacity: 0.3 * panel.p1 + 0.2 * panel.e
+            opacity: 0.5 * panel.p1
         }
     }
 
@@ -205,13 +191,13 @@ PanelWindow {
         anchors.fill: parent
         color: "transparent"    // input only: the dimming is drawn above
         TapHandler {
-            enabled: panel.expanded
+            enabled: panel.expanded && !panel.subShown
             onTapped: eventPoint => {
                 const p = scrim.mapToItem(sheet, eventPoint.position)
                 if (!sheet.contains(p)) panel.close()
             }
         }
-        QuickDrag { panel: panel; enabled: panel.expanded }   // pull on anywhere, not only on the card
+        QuickDrag { panel: panel; enabled: panel.expanded && !panel.subShown }   // pull on anywhere, not only on the card
     }
 
     readonly property int cardWidth: Math.min(width - 16, 560)
@@ -230,25 +216,13 @@ PanelWindow {
         visible: panel.shown > 0
         // fades in over the first 40 % of the way down (and out over the
         // last 40 % going up), so it does not just slide in out of nowhere
-        opacity: Math.min(1, panel.p1 / 0.4)
+        // ... and fades away while it turns into the Wi-Fi / Bluetooth panel
+        opacity: Math.min(1, panel.p1 / 0.4) * (1 - Math.min(1, panel.subE * 1.6))
         scale: 0.94 + 0.06 * Math.min(1, panel.p1 / 0.4)
         transformOrigin: Item.Top
 
-        // the panel itself: near-black like the laptop island, soft shadow
-        RectangularShadow {
-            anchors.fill: sheetBg
-            radius: sheetBg.radius
-            blur: 24
-            offset: Qt.vector2d(0, 6)
-            color: Theme.qsShadow
-            cached: true
-        }
-        Rectangle {
-            id: sheetBg
-            anchors.fill: parent
-            radius: 28
-            color: Theme.qsPanel
-        }
+        // no background: the buttons sit on the blurred screen. The Wi-Fi and
+        // Bluetooth panels (long press) keep their own black one.
 
         QuickDrag { panel: panel }
 
@@ -281,22 +255,20 @@ PanelWindow {
                         ColumnLayout {
                             id: clockCol
                             Layout.alignment: Qt.AlignVCenter
-                            spacing: -2
-                            Text {
-                                // its place only: the flying clock (below) is drawn here
+                            spacing: 12
+                            Item {
+                                // its place only, as tall as the digits: the
+                                // flying clock (below) is drawn here
                                 id: bigClock
-                                text: Qt.formatDateTime(Status.now, "HH:mm")
-                                font.family: Theme.barFont
-                                font.pixelSize: 52
-                                font.weight: Font.Light
-                                color: Theme.fg
-                                opacity: 0
+                                Layout.topMargin: 10
+                                implicitWidth: flyClock.implicitWidth
+                                implicitHeight: panel.bigInk
                             }
                             Text {
                                 text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
                                 font.family: Theme.barFont
                                 font.pixelSize: 15
-                                color: Theme.qsInkVariant
+                                color: Theme.qsInk      // readable on the blur
                             }
                         }
                     }
@@ -306,7 +278,6 @@ PanelWindow {
                         PillSlider {
                             Layout.fillWidth: true
                             stretch: panel.tileStretch / 2
-                            icon: "display-brightness"
                             value: Status.brightness
                             onMoved: v => Status.setBrightness(v)
                         }
@@ -331,26 +302,44 @@ PanelWindow {
                 QuickTile {
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: "drive-removable-media-usb"
+                    icon: "usb-bold"
                     label: "USB"
                     active: Status.usbLinked
                     onTapped: if (Status.usbLinked) Status.copyUsbSsh()   // "ssh user@addr" for the laptop
                 }
                 QuickTile {
+                    id: wifiTile
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     kind: "white"
-                    icon: panel.wifiSym()
+                    glyph: Component {
+                        WifiIcon {
+                            powered: Status.wifiPowered
+                            bars: Status.wifiBars()
+                            color: wifiTile.ink
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+                    }
                     label: Status.wifiPowered && Status.wifi
                            ? Status.wifi.ssid.replace(/\\x20/g, " ").trim() : "Wi‑Fi"
                     active: Status.wifiPowered
                     onTapped: Status.setWifi(!Status.wifiPowered)
+                    holdable: true
+                    onHeld: wifiPanel.openFrom(wifiTile)
                 }
                 QuickTile {
+                    id: cellTile
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     kind: "white"
-                    icon: panel.cellSym()
+                    glyph: Component {
+                        CellIcon {
+                            powered: Status.cellOn
+                            bars: Status.cellBars()
+                            color: cellTile.ink
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+                    }
                     label: Status.cell && Status.cell.tech ? "Datos " + Status.cell.tech : "Datos"
                     active: Status.cell !== null && Status.cell.state === "connected"
                     // on/off needs a switch in nx769j-mobile-data (root): shows state only
@@ -359,39 +348,62 @@ PanelWindow {
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     kind: "vpn"
-                    dots: true
+                    id: tsTile
+                    glyph: Component {
+                        TailscaleIcon {
+                            connecting: Status.tailscaleConnecting
+                            color: tsTile.ink
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+                    }
                     label: "Tailscale"
                     available: Status.tailscaleInstalled
-                    active: Status.tailscaleUp
+                    active: Status.tailscaleUp || Status.tailscaleConnecting
                     onTapped: Status.setTailscale(!Status.tailscaleUp)
                 }
                 QuickTile {
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: "flashlight"
+                    icon: "flashlight-bold"
                     label: "Linterna"
                     available: false        // no torch LED exposed by the kernel yet
                 }
                 QuickTile {
+                    id: btTile
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
                     kind: "white"
-                    icon: Status.btOn || Status.btDevice ? "bluetooth" : "bluetooth-disabled"
+                    glyph: Component {
+                        BtIcon {
+                            powered: Status.btOn
+                            color: btTile.ink
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+                    }
                     label: Status.btDevice ? Status.btDevice.name : "Bluetooth"
                     active: Status.btOn
                     onTapped: Status.setBluetooth(!Status.btOn)
+                    holdable: true
+                    onHeld: btPanel.openFrom(btTile)
                 }
                 QuickTile {
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: "preferences-desktop-locale"
+                    icon: "translate-bold"
                     label: "Traductor"
                     available: false        // no translator app yet
                 }
                 QuickTile {
                     Layout.fillWidth: true
                     stretch: panel.tileStretch
-                    icon: Status.rotationLocked ? "budgie-rotation-lock-button" : "budgie-rotation-button"
+                    id: rotTile
+                    glyph: Component {
+                        RotateIcon {
+                            powered: !Status.rotationLocked
+                            color: rotTile.ink
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+                    }
                     label: "Rotación"
                     active: !Status.rotationLocked
                     onTapped: Status.setRotationLocked(!Status.rotationLocked)
@@ -424,19 +436,26 @@ PanelWindow {
                         QuickTile {
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
-                            icon: "alarm"; label: "Alarma"
+                            icon: "alarm-bold"; label: "Alarma"
                             available: false
                         }
                         QuickTile {
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
-                            icon: "screencast-recorded"; label: "Grabar"
+                            icon: "record-bold"; label: "Grabar"
                             available: false    // no screen recorder installed yet
                         }
                         QuickTile {
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
-                            icon: Status.micMuted ? "audio-input-microphone-muted" : "audio-input-microphone"
+                            id: micTile
+                            glyph: Component {
+                                MicIcon {
+                                    powered: !Status.micMuted
+                                    color: micTile.ink
+                                    Behavior on color { ColorAnimation { duration: 140 } }
+                                }
+                            }
                             label: "Micro"
                             available: Status.source !== null
                             active: !Status.micMuted
@@ -445,7 +464,7 @@ PanelWindow {
                         QuickTile {
                             Layout.fillWidth: true
                             stretch: panel.tileStretch
-                            icon: "qrscanner"; label: "QR"
+                            icon: "qr-bold"; label: "QR"
                             available: false
                         }
                       }
@@ -464,9 +483,9 @@ PanelWindow {
                         uniformCellSizes: true
                         Repeater {
                             model: [
-                                { key: "lock",   icon: "system-lock-screen", label: "Bloquear" },
-                                { key: "reboot", icon: "system-reboot",      label: "Reiniciar" },
-                                { key: "off",    icon: "system-shutdown",    label: "Apagar" },
+                                { key: "lock",   icon: "lock-bold",     label: "Bloquear" },
+                                { key: "reboot", icon: "reboot-bold",   label: "Reiniciar" },
+                                { key: "off",    icon: "shutdown-bold", label: "Apagar" },
                             ]
                             delegate: QuickTile {
                                 required property var modelData
@@ -495,33 +514,78 @@ PanelWindow {
     readonly property real fromY: (Theme.barHeight + Theme.barTop - smallClock.implicitHeight) / 2
     readonly property real toX: sheet.x + card.x + sectTop.x + topCol.x + clockRow.x + clockCol.x + bigClock.x
     readonly property real toY: sheet.y + card.y + sectTop.y + topCol.y + clockRow.y + clockCol.y + bigClock.y
+                                 - (flyClock.baselineOffset * bigTall - bigInk)
     readonly property real clockT: e * e * (3 - 2 * e)   // smoothstep
-    readonly property real bigRatio: 52 / Theme.barFontSize
+    // the big clock: the bar's own font, but lighter and stretched upwards
+    readonly property int  bigPx: 56
+    readonly property real bigTall: 1.4
+    readonly property real bigInk: bigMetrics.tightBoundingRect.height * bigTall   // a digit's height
+    TextMetrics { id: bigMetrics; font: flyClock.font; text: "0" }
+    readonly property real bigRatio: bigPx * bigTall / Theme.barFontSize
+    // one width for both while they fade into each other
+    readonly property real clockW: smallClock.implicitWidth + (flyClock.implicitWidth - smallClock.implicitWidth) * clockT
     Item {
-        visible: panel.e > 0
+        visible: panel.shown > 0     // in stage 1 it is the bar's clock, in its place
         x: panel.fromX + (panel.toX - panel.fromX) * panel.clockT
         y: panel.fromY + (panel.toY - panel.fromY) * panel.clockT
         Text {
             id: smallClock
+            // both labels on one baseline all the way
+            y: (flyClock.baselineOffset * panel.bigTall - baselineOffset * panel.bigRatio) * panel.clockT
             text: Qt.formatDateTime(Status.now, "HH:mm")
             font.family: Theme.barFont      // as in the bar
             font.pixelSize: Theme.barFontSize
             font.weight: Font.DemiBold
             color: Theme.fg
-            transformOrigin: Item.TopLeft
-            scale: 1 + (panel.bigRatio - 1) * panel.clockT
+            transform: Scale {
+                xScale: panel.clockW / Math.max(1, smallClock.implicitWidth)
+                yScale: 1 + (panel.bigRatio - 1) * panel.clockT
+            }
             opacity: 1 - panel.clockT
         }
         Text {
+            id: flyClock
+            y: (smallClock.baselineOffset - baselineOffset * panel.bigTall / panel.bigRatio) * (1 - panel.clockT)
             text: Qt.formatDateTime(Status.now, "HH:mm")
             font.family: Theme.barFont
-            font.pixelSize: 52
-            font.weight: Font.Light
+            font.pixelSize: panel.bigPx
+            font.weight: Font.Normal
             color: Theme.fg
-            transformOrigin: Item.TopLeft
-            scale: 1 / panel.bigRatio + (1 - 1 / panel.bigRatio) * panel.clockT
+            transform: Scale {
+                xScale: panel.clockW / Math.max(1, flyClock.implicitWidth)
+                yScale: panel.bigTall * (1 / panel.bigRatio + (1 - 1 / panel.bigRatio) * panel.clockT)
+            }
             opacity: panel.clockT
         }
+    }
+
+    // ── The bar's icons, sharp on the blur; gone with stage 2 ───────────
+    BarIcons {
+        visible: panel.shown > 0 && opacity > 0
+        opacity: 1 - Math.min(1, panel.e / 0.4)
+        numberK: panel.p1
+        anchors { right: parent.right; rightMargin: Theme.barPad }
+        y: (Theme.barHeight + Theme.barTop - height) / 2
+    }
+
+    // ── Long press on Wi-Fi: its own panel, grown out of the button ─────
+    WifiPanel {
+        id: wifiPanel
+        // it becomes the card itself
+        toX: sheet.x
+        toW: panel.cardWidth
+        toY: sheet.y
+        tileW: wifiTile.width
+        tileH: wifiTile.height
+    }
+    // ── and on Bluetooth ────────────────────────────────────────────────
+    BtPanel {
+        id: btPanel
+        toX: sheet.x
+        toW: panel.cardWidth
+        toY: sheet.y
+        tileW: btTile.width
+        tileH: btTile.height
     }
 
     // a pull that ended without its "let go" (the touch grab lost): never

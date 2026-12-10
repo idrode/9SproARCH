@@ -208,10 +208,24 @@ Singleton {
         command: ["sh", "-c", "command -v tailscale >/dev/null || exit 2; tailscale status >/dev/null 2>&1"]
         onExited: code => { root.tailscaleInstalled = code !== 2; root.tailscaleUp = code === 0 }
     }
+    // up / down, without root (the user is tailscaled's operator). Not logged
+    // in, "up" would wait for ever: it gives up and the button goes off.
+    property bool tailscaleConnecting: false
+    Process {
+        id: tsSet
+        onExited: code => {
+            if (root.tailscaleConnecting && code === 0) root.tailscaleUp = true
+            root.tailscaleConnecting = false
+            root.refreshTailscale()
+        }
+    }
     function refreshTailscale() { tsQuery.running = true }
     function setTailscale(on) {
-        root.tailscaleUp = on
-        Quickshell.execDetached(["tailscale", on ? "up" : "down"])
+        if (tsSet.running) return
+        root.tailscaleConnecting = on
+        root.tailscaleUp = false
+        tsSet.command = on ? ["tailscale", "up", "--timeout=15s"] : ["tailscale", "down"]
+        tsSet.running = true
     }
 
     // ── Brightness (brightnessctl, through logind) ──────────────────────
@@ -305,6 +319,16 @@ Singleton {
     function lock()     { Quickshell.execDetached(["nx769j-lock"]) }
     function reboot()   { Quickshell.execDetached(["systemctl", "reboot"]) }
     function poweroff() { Quickshell.execDetached(["systemctl", "poweroff"]) }
+
+    // ── Signal, in bands of WifiIcon.qml (0-3) and CellIcon.qml (0-4) ───
+    function wifiBars() {
+        return !wifi ? 0 : wifi.dbm >= -60 ? 3 : wifi.dbm >= -70 ? 2 : 1
+    }
+    readonly property bool cellOn: !!cell && cell.state !== "disabled" && cell.state !== "failed"
+    function cellBars() {
+        const q = cell ? cell.quality : 0
+        return q >= 70 ? 4 : q >= 45 ? 3 : q >= 25 ? 2 : q > 0 ? 1 : 0
+    }
 
     // ── Icon names (Material Symbols) ───────────────────────────────────
     function wifiIcon() {

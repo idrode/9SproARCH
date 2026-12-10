@@ -1,10 +1,9 @@
-// A card of the quick settings (QuickPanel.qml), in the style of the
-// laptop island's M3Card: grey-green, rounded, soft shadow, an optional
-// spaced uppercase title, and an entrance (fade + small drop, OutCubic)
+// A section of the quick settings (QuickPanel.qml): no background of its own
+// (the blurred screen shows between the buttons), an optional spaced
+// uppercase title, and an entrance (fade + small drop, OutCubic)
 // each time its stage appears, delayed by `order` so the cards come in one
 // after another.
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Layouts
 
 Rectangle {
@@ -13,22 +12,11 @@ Rectangle {
     property string title: ""
     property bool shownIn: true
     property int order: 0
-    property int padding: 0     // the cards are black now: no inner margin, even gaps
+    property int padding: 0
 
     Layout.fillWidth: true
     implicitHeight: inner.implicitHeight + padding * 2
-    radius: Theme.qsCardRadius
-    color: Theme.qsCard
-
-    RectangularShadow {
-        anchors.fill: parent
-        z: -1
-        radius: card.radius
-        blur: 14
-        offset: Qt.vector2d(0, 3)
-        color: Theme.qsShadow
-        cached: true
-    }
+    color: "transparent"
 
     ColumnLayout {
         id: inner

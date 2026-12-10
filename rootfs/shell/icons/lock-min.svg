@@ -1,0 +1,5 @@
+<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+ <!-- minimal padlock: a rounded body and a thin shackle, no keyhole -->
+ <rect x="4" y="7.4" width="8" height="6.2" rx="1.9" fill="#ffffff"/>
+ <path d="M5.7 7.4V5.7a2.3 2.3 0 0 1 4.6 0V7.4" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+</svg>

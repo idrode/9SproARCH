@@ -4,7 +4,8 @@
 // search field on top. Tap an app to open it (a terminal tool opens in
 // a kitty window); tap the search field to type
 // (it shows the keyboard), the list filters as you type and Enter opens the
-// first match. Push it back up from the search field, tap the empty
+// first match. Long press an app and drag it to the dock to add it there
+// (the drawer gives way as the icon moves; DockApps.qml). Push it back up from the search field, tap the empty
 // space or swipe back to close.
 //
 // Same trick as the quick settings for the blur: a still capture of the
@@ -49,6 +50,27 @@ PanelWindow {
         typedHere = false
     }
     function toggle() { expanded ? close() : open() }
+
+    // An app on its way to the dock: the drawer fades out but stays mapped
+    // and "open", it holds the touch until the finger lifts.
+    property bool carrying: false
+    property real away: 0
+    NumberAnimation { id: awayAnim; target: drawer; property: "away"; to: 1
+                      duration: 200; easing.type: Easing.OutCubic }
+    function carry() {
+        if (carrying) return
+        carrying = true
+        query.focus = false
+        if (Status.keyboardShown) Status.setKeyboard(false)
+        typedHere = false
+        awayAnim.restart()
+    }
+    function carried() {
+        if (!carrying) return
+        awayAnim.stop(); openAnim.stop(); closeAnim.stop()
+        progress = 0
+        away = 0; carrying = false
+    }
     function dragStart() { openAnim.stop(); closeAnim.stop(); opening(); _dragFrom = progress; dragging = true }
     function dragMove(dy) { progress = Math.max(0, Math.min(1, _dragFrom + dy / travel)) }
     function dragEnd() {
@@ -84,7 +106,8 @@ PanelWindow {
     Timer { id: snapWait; interval: 200; onTriggered: drawer.snapGaveUp = true }
     readonly property bool snapReady: snapLoader.item ? snapLoader.item.hasContent : false
     readonly property real shown: snapReady || snapGaveUp ? progress : 0
-    onShownChanged: Status.appDrawer = shown     // the bar and island fade out
+    readonly property real cover: shown * (1 - away)
+    onCoverChanged: Status.appDrawer = cover     // the bar and island fade out
     onProgressChanged: if (progress === 0 && !dragging) snapLoader.active = false
     property bool typedHere: false               // we showed the keyboard
 
@@ -93,6 +116,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "nx769j-app-drawer"
+    TouchLog { name: "nx769j-app-drawer" }   // press log (TouchLog.qml)
     // the search field needs the keys (the on-screen keyboard types into
     // the focused surface): only while open
     WlrLayershell.keyboardFocus: drawer.progress === 1 ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
@@ -135,12 +159,13 @@ PanelWindow {
         blurEnabled: true
         blurMax: 64
         blur: drawer.shown
+        opacity: 1 - drawer.away
     }
     Rectangle {
         id: backdrop
         anchors.fill: parent
         color: "#000000"
-        opacity: 0.45 * drawer.shown
+        opacity: 0.45 * drawer.cover
         // a tap on the empty space closes (the grid's icons take their own)
         TapHandler {
             enabled: drawer.expanded
@@ -173,7 +198,7 @@ PanelWindow {
         // keep the grid above the keyboard while it is up
         anchors.bottomMargin: Status.keyboardShown ? drawer.keyboardHeight : Theme.navHeight
         visible: drawer.shown > 0
-        opacity: Math.min(1, drawer.shown / 0.6)
+        opacity: Math.min(1, drawer.shown / 0.6) * (1 - drawer.away)
         // comes down a little and grows into place
         transform: Translate { y: -60 * (1 - drawer.shown) }
         scale: 0.94 + 0.06 * drawer.shown
@@ -262,13 +287,13 @@ PanelWindow {
                 Column {
                     anchors.centerIn: parent
                     spacing: 6
-                    scale: tap.pressed ? 0.88 : 1
+                    scale: touch.held ? 1.12 : touch.pressed ? 0.88 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     Image {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: Theme.dockIcon; height: Theme.dockIcon
+                        width: Theme.appIcon; height: Theme.appIcon
                         source: Quickshell.iconPath(cell.modelData.icon, "application-x-executable")
-                        sourceSize: Qt.size(Theme.dockIcon * 2, Theme.dockIcon * 2)
+                        sourceSize: Qt.size(Theme.appIcon * 2, Theme.appIcon * 2)
                         smooth: true
                         asynchronous: true
                     }
@@ -290,9 +315,26 @@ PanelWindow {
                     visible: cell.index === 0 && query.text !== ""
                     z: -1
                 }
-                TapHandler {
-                    id: tap
-                    onTapped: drawer.launch(cell.modelData)
+                MouseArea {
+                    id: touch
+                    anchors.fill: parent
+                    property bool held: false
+                    pressAndHoldInterval: 380
+                    preventStealing: held       // held: the grid does not scroll
+                    onClicked: drawer.launch(cell.modelData)
+                    onPressAndHold: m => {
+                        const p = mapToItem(null, m.x, m.y)
+                        held = true
+                        DockApps.begin(cell.modelData.id, null, p.x, p.y)
+                    }
+                    onPositionChanged: m => {
+                        if (!held) return
+                        const p = mapToItem(null, m.x, m.y)
+                        DockApps.move(p.x, p.y)
+                        if (DockApps.moved) drawer.carry()
+                    }
+                    onReleased: { if (held) { DockApps.end(); held = false; drawer.carried() } }
+                    onCanceled: { if (held) { DockApps.cancel(); held = false; drawer.carried() } }
                 }
             }
         }

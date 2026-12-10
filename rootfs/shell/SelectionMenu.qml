@@ -62,6 +62,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "nx769j-selection-menu"
+    TouchLog { name: "nx769j-selection-menu" }   // press log (TouchLog.qml)
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     function hide() { shown = false; pasteTimer.stop() }

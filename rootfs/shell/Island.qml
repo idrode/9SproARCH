@@ -101,6 +101,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay       // over the on-screen keyboard
     WlrLayershell.namespace: "nx769j-island"
+    TouchLog { name: "nx769j-island" }   // press log (TouchLog.qml)
     // the date page's form types a title: keys only while it is open
     WlrLayershell.keyboardFocus: Events.editing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     // bar hidden (Status.barHidden): no capsule and no input while closed

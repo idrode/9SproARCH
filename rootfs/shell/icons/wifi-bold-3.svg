@@ -1,0 +1,6 @@
+<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+ <!-- Wi-Fi: a dot and two round arcs; dim parts = weaker signal -->
+ <circle cx="8" cy="12" r="1.75" fill="#ffffff" opacity="1"/>
+ <path d="M4.58 8.92A4.6 4.6 0 0 1 11.42 8.92" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="1"/>
+ <path d="M1.76 6.38A8.4 8.4 0 0 1 14.24 6.38" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity="1"/>
+</svg>

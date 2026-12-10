@@ -13,6 +13,7 @@ PanelWindow {
     exclusiveZone: Theme.navHeight + Math.round((Theme.dockHeight + Theme.dockMargin) * Status.dockZoneP)
     color: Theme.bg
     WlrLayershell.namespace: "nx769j-navbar"
+    TouchLog { name: "nx769j-navbar" }   // press log (TouchLog.qml)
     visible: !Theme.appFullscreen
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 }

@@ -1,0 +1,5 @@
+<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+ <!-- screen recording: a ring and a solid dot, like wifi-bold-N -->
+ <circle cx="8" cy="8" r="5.500" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+ <circle cx="8" cy="8" r="2.600" fill="#ffffff"/>
+</svg>

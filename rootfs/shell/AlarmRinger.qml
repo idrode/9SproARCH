@@ -16,6 +16,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "nx769j-alarm"
+    TouchLog { name: "nx769j-alarm" }   // press log (TouchLog.qml)
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     property string title: ""

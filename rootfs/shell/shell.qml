@@ -5,6 +5,9 @@ import Quickshell.Io
 import QtQuick
 
 ShellRoot {
+    // a call in progress: no sleep, proximity sensor turns the screen off at the ear (InCall.qml)
+    readonly property bool inCall: InCall.active
+
     Variants {
         model: Quickshell.screens
         Scope {
@@ -20,6 +23,7 @@ ShellRoot {
             NavBar { screen: perScreen.modelData }
             Dock { screen: perScreen.modelData }
             Dock { id: floatingDock; screen: perScreen.modelData; floating: true }
+            DockDragLayer { screen: perScreen.modelData }   // an icon on its way to / from the dock
             Recents { id: recents; screen: perScreen.modelData }
             // Last: on top of the other overlays (only its edge strips take input).
             Gestures { id: gestures; screen: perScreen.modelData; island: island; panel: panel; drawer: drawer; recents: recents; dock: floatingDock }
@@ -27,6 +31,9 @@ ShellRoot {
             VolumeOsd { screen: perScreen.modelData }
             // a calendar alarm ringing (Events.qml): over everything
             AlarmRinger { screen: perScreen.modelData }
+            // notifications: a banner under the island; an incoming call full screen (Notifs.qml)
+            NotifBanner { screen: perScreen.modelData }
+            CallRinger { screen: perScreen.modelData }
 
             // qs ipc call gestures home|back|recents|overview|dock|pin|unpin|up|down|upLow|downLow
             IpcHandler {
@@ -44,13 +51,15 @@ ShellRoot {
                 function downLow() { Status.dockStep(false, true) }  // two fingers down, lower half: no dock
             }
 
-            // qs ipc call panel toggle|open|close  (quick settings)
+            // qs ipc call panel toggle|open|close|wifi|bluetooth  (quick settings)
             IpcHandler {
                 target: "panel"
                 function toggle() { panel.toggle() }
                 function open()   { panel.open() }
                 function full()   { panel.openFull() }
                 function close()  { panel.close() }
+                function wifi()   { panel.openWifi() }
+                function bluetooth() { panel.openBluetooth() }
             }
 
             // qs ipc call drawer toggle|open|close  (app drawer)

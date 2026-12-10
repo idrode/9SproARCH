@@ -4,7 +4,8 @@
 // it (or tap) to set the volume; a tap on the speaker icon (its bottom end)
 // mutes / unmutes. A black pill, the mint #00ffb7 level inside it with a
 // black border all round (white when muted). It hides 2.5 s after
-// the last change or touch.
+// the last change or touch, or at once on a touch anywhere else (which
+// still reaches whatever is there).
 //
 // The speaker icon is the laptop island's (VolumeIcon.qml): its waves grow
 // one after another with the level, smoothed over 220 ms.
@@ -13,6 +14,7 @@
 // bar, another app), except in the first seconds after start (PipeWire
 // reporting the current value).
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 
@@ -30,6 +32,36 @@ PanelWindow {
     onMutedChanged: poke()
     Timer { id: hideTimer; interval: 2500; onTriggered: if (!drag.active) root.shown = false }
 
+    // ── A touch outside hides it ────────────────────────────────────────
+    // While it shows, ask Hyprland where the last finger was (`touchpos`,
+    // PhoneTouch.cpp in the plugin): that covers the apps, the keyboard and
+    // the shell's own windows, without taking the touch from them.
+    property string lastTouch: ""       // "" = first answer: where it was before
+    onShownChanged: lastTouch = ""
+    Timer {
+        interval: 120; repeat: true; triggeredOnStart: true
+        running: root.shown
+        onTriggered: touchAsk.running = true
+    }
+    Process {
+        id: touchAsk
+        command: ["hyprctl", "touchpos"]
+        stdout: StdioCollector { onStreamFinished: root.touchAt(text.trim()) }
+    }
+    function touchAt(pos) {
+        const m = pos.match(/^(-?\d+), (-?\d+)$/)
+        if (!m || !shown || pos === lastTouch) return
+        const first = lastTouch === ""
+        lastTouch = pos
+        if (first || drag.active) return
+        const p = slide.mapFromItem(null, +m[1] - (screen.width - width), +m[2])
+        const slack = 12
+        if (p.x < -slack || p.x > slide.width + slack || p.y < -slack || p.y > slide.height + slack) {
+            hideTimer.stop()
+            shown = false
+        }
+    }
+
     // the smoothed level for the icon (the laptop's animLevel)
     property real animLevel: vol * 100
     Behavior on animLevel { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
@@ -40,6 +72,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "nx769j-volume"
+    TouchLog { name: "nx769j-volume" }   // press log (TouchLog.qml)
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     visible: shown || slide.x < width
     mask: Region { item: root.shown ? slide : none }

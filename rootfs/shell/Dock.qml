@@ -4,7 +4,9 @@ import Quickshell.Hyprland
 import QtQuick
 
 // Android-like dock: a row of app icons at the bottom of the screen.
-// A tap opens the app on the workspace shown.
+// A tap opens the app on the workspace shown; a long press picks the icon
+// up: along the dock to move it, out of it to remove it. Apps come in from
+// the app drawer the same way (DockApps.qml: the list and the drag).
 //
 //   floating: false .. shown only on an empty workspace (the "home"
 //                      gesture goes to one); hidden while there are windows.
@@ -38,7 +40,9 @@ PanelWindow {
     }
     // dockShown, not dockPinned: shows once the window has made room,
     // hides before the room is given back (Status.qml)
-    property bool shown: !floating && (workspaceEmpty || Status.dockShown)
+    // an icon on its way here from the drawer brings the dock up too
+    property bool shown: !floating && (workspaceEmpty || Status.dockShown
+                                       || (DockApps.showing && DockApps.host === root))
 
     Connections {
         target: Hyprland
@@ -53,19 +57,41 @@ PanelWindow {
     }
     function show() { shown = true; hideTimer.restart() }
     function hide() { if (floating) shown = false }
-    Timer { id: hideTimer; interval: 4000; onTriggered: root.hide() }
+    Timer { id: hideTimer; interval: 4000; onTriggered: root.hosting ? restart() : root.hide() }
 
-    // Desktop entry ids (/usr/share/applications/<id>.desktop), left to right.
-    property var apps: [
-        "org.gnome.Calls",       // llamadas
-        "sm.puri.Chatty",        // SMS
-        "droidloom-36f590886c41d1c5d8c8dab319762dd3",   // Telegram para Android (Droidloom)
-        "droidloom-f4f9bb365ee1c8a24aa94a12a2b0354c",   // Firefox para Android (Droidloom)
-        "kitty",
-        "nx769j-github",         // GitHub CLI en kitty
-    ]
+    // ── Places ──────────────────────────────────────────────────────────
+    // While an icon is dragged (hosting) its place is left empty at the
+    // target, or closed up when it is outside.
+    readonly property bool hosting: DockApps.active && DockApps.host === root
+    readonly property int count: hosting ? DockApps.others + (DockApps.over ? 1 : 0) : DockApps.ids.length
+    function pitch(c) {
+        const w = Math.min(Theme.dockMaxWidth, root.width - 24) - 2 * Theme.dockPad
+        return Math.min(Theme.dockPitch, w / Math.max(1, c))
+    }
+    function plateWidth(c) { return Math.max(Theme.dockHeight, c * pitch(c) + 2 * Theme.dockPad) }
+    function place(index) {
+        if (!hosting) return index
+        if (index === DockApps.from) return DockApps.target
+        const k = DockApps.from >= 0 && index > DockApps.from ? index - 1 : index
+        return DockApps.over && k >= DockApps.target ? k + 1 : k
+    }
+    // this window on the screen: both docks end at the bottom bar's top
+    readonly property real originY: screen ? screen.height - Theme.navHeight - height : 0
+    // the place under a screen point, -1 off the dock (some margin above)
+    function slotAt(gx, gy) {
+        const c = DockApps.others + 1, w = plateWidth(c), px = (width - w) / 2
+        const top = originY + plate.y
+        if (gy < top - 34 || gx < px - 30 || gx > px + w + 30) return -1
+        return Math.max(0, Math.min(c - 1, Math.floor((gx - px - Theme.dockPad) / pitch(c))))
+    }
+    function slotCentre(t) {
+        const c = DockApps.others + 1
+        return Qt.point((width - plateWidth(c)) / 2 + Theme.dockPad + (t + 0.5) * pitch(c),
+                        originY + plate.y + Theme.dockHeight / 2)
+    }
 
     WlrLayershell.namespace: floating ? "nx769j-dock-floating" : "nx769j-dock"
+    TouchLog { name: floating ? "nx769j-dock-floating" : "nx769j-dock" }   // press log (TouchLog.qml)
     // Top, not Bottom: Hyprland gives touches only to Top / Overlay layers
     // (and windows), so on Bottom the icons never got a tap. Hidden, the
     // home dock takes no input (mask) and draws nothing, so it never covers
@@ -113,7 +139,10 @@ PanelWindow {
         if (shown) { closeAnim.stop(); openAnim.start() }
         else       { openAnim.stop(); closeAnim.start() }
     }
-    Component.onCompleted: plate.p = shown ? 1 : 0
+    Component.onCompleted: {
+        plate.p = shown ? 1 : 0
+        if (!floating) DockApps.homeDock = root
+    }
 
     Rectangle {
         id: plate
@@ -129,50 +158,62 @@ PanelWindow {
             yScale: 0.55 + 0.45 * plate.p
         }
         height: Theme.dockHeight
-        width: row.implicitWidth + 2 * Theme.dockPad
+        width: root.plateWidth(root.count)
+        Behavior on width { enabled: root.hosting; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         radius: height / 2
         color: "#000000"            // the island's black, no border
 
-        Row {
-            id: row
-            anchors.centerIn: parent
-            spacing: Theme.dockSpacing
+        Item {
+            anchors.fill: parent
 
             Repeater {
-                model: root.apps
+                // ScriptModel: a change of order moves the icons, it does not
+                // make them again (the one held keeps its touch)
+                model: ScriptModel { values: DockApps.ids }
 
                 Item {
                     id: slot
                     required property string modelData
                     required property int index
+                    readonly property bool dragged: root.hosting && DockApps.moved && DockApps.appId === modelData
+                    readonly property real cell: root.pitch(root.count)
                     // staggered entrance, like the island's cards: fade in and
                     // drop the last few px, each icon a little later
-                    readonly property real inP: Math.max(0, Math.min(1, (plate.p - 0.2 - index * 0.07) / 0.35))
-                    opacity: inP
+                    readonly property real inP: Math.max(0, Math.min(1, (plate.p - 0.2 - index * 0.06) / 0.35))
+                    opacity: dragged ? 0 : inP      // dragged: DockDragLayer draws it
                     transform: Translate { y: 10 * (1 - slot.inP) }
-                    // Desktop entries load after the shell starts: touching the
-                    // list re-runs the lookup when it fills in (byId alone does not).
                     readonly property var entry: {
                         DesktopEntries.applications.values.length;
                         return DesktopEntries.byId(modelData);
                     }
-                    visible: entry !== null
-                    width: Theme.dockIcon
-                    height: Theme.dockIcon
+                    width: cell
+                    height: plate.height
+                    x: Theme.dockPad + root.place(index) * cell
+                    Behavior on x { enabled: root.hosting; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
                     Image {
                         id: icon
-                        anchors.fill: parent
+                        anchors.centerIn: parent
+                        width: Math.min(Theme.dockIcon, slot.cell - 8); height: width
                         source: slot.entry ? Quickshell.iconPath(slot.entry.icon, "application-x-executable") : ""
                         sourceSize: Qt.size(Theme.dockIcon * 2, Theme.dockIcon * 2)   // scale 2 panel
                         smooth: true
-                        scale: tap.pressed ? 0.85 : 1
+                        scale: touch.held ? 1.15 : touch.pressed ? 0.85 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }
 
-                    TapHandler {
-                        id: tap
-                        onTapped: { if (slot.entry) slot.entry.execute(); root.hide() }
+                    MouseArea {
+                        id: touch
+                        anchors.fill: parent
+                        property bool held: false
+                        pressAndHoldInterval: 380
+                        preventStealing: true
+                        function at(m) { const p = mapToItem(null, m.x, m.y); return Qt.point(p.x, p.y + root.originY) }
+                        onPressAndHold: m => { const p = at(m); held = true; DockApps.begin(slot.modelData, root, p.x, p.y) }
+                        onPositionChanged: m => { if (held) { const p = at(m); DockApps.move(p.x, p.y) } }
+                        onReleased: { if (held) DockApps.end(); held = false }
+                        onCanceled: { if (held) DockApps.cancel(); held = false }
+                        onClicked: { if (slot.entry) slot.entry.execute(); root.hide() }
                     }
                 }
             }

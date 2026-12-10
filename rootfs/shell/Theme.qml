@@ -84,11 +84,13 @@ Singleton {
     readonly property int navHeight:   18   // bottom bar with the pill (reserved)
     readonly property int edgeWidth:   14   // touch strip on the left/right edges (back)
 
+    readonly property int appIcon:     52   // app drawer
     // Dock on the home screen (Dock.qml).
-    readonly property int dockIcon:    52
-    readonly property int dockSpacing: 18
-    readonly property int dockPad:     14
-    readonly property int dockHeight:  76
+    readonly property int dockIcon:    60
+    readonly property int dockPitch:   103  // an icon and its gap; less when they do not fit
+    readonly property int dockPad:     8
+    readonly property int dockMaxWidth: 534
+    readonly property int dockHeight:  86
     readonly property int dockMargin:  14   // gap above the bottom bar
     readonly property color dockBg:    "#cc121214"
 

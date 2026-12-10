@@ -61,6 +61,7 @@ Scope {
         mask: Region {}
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "nx769j-selection-handle"
+        TouchLog { name: "nx769j-selection-handle" }   // press log (TouchLog.qml)
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
         // a drop: round, with the corner next to the text square

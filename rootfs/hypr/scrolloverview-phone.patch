@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..32da511
+index 0000000..325e69d
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,1014 @@
+@@ -0,0 +1,1086 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -98,6 +98,8 @@ index 0000000..32da511
 +#include <hyprland/src/layout/LayoutManager.hpp>
 +#include <hyprland/src/layout/target/Target.hpp>
 +#include <hyprland/src/managers/SeatManager.hpp>
++#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
++#include <hyprland/src/protocols/core/Seat.hpp>
 +#include <hyprland/src/devices/IKeyboard.hpp>
 +#include <hyprland/src/ipc/s2/S2.hpp>
 +#include <hyprland/src/protocols/core/Compositor.hpp>
@@ -123,6 +125,14 @@ index 0000000..32da511
 +    SP<IPC::Socket1::SCommand>        g_touchStateCmd;
 +    SP<IPC::Socket1::SCommand>        g_layerHitCmd;
 +    int                               g_heals = 0; // lost touch ups recovered (hyprctl touchstate)
++    int                               g_sweeps = 0; // sequences that ended with a wl_touch.cancel sweep
++    // The current touch sequence (see seqSweep).
++    struct STouchSeq {
++        std::vector<int32_t>             ids;
++        std::vector<WP<CWLSeatResource>> clients;
++        int                              downs = 0;
++        bool                             ate   = false;
++    } T;
 +    SP<IPC::Socket1::SCommand>        g_kselClearCmd;
 +    SP<IPC::Socket1::SCommand>        g_kselTestCmd;
 +    constexpr double CORNER_PX      = 28.0;  // logical px around a window corner = resize
@@ -524,7 +534,7 @@ index 0000000..32da511
 +        return pos != IN;
 +    }
 +
-+    void onDown(ITouch::SDownEvent e, Event::SCallbackInfo& info) {
++    void onDownImpl(ITouch::SDownEvent e, Event::SCallbackInfo& info) {
 +        if (!info.cancelled && e.device) {
 +            g_edgeDevice = e.device;
 +            if (clampToOutput(e.pos)) {
@@ -806,7 +816,7 @@ index 0000000..32da511
 +        (void)DELTA;
 +    }
 +
-+    void onUp(ITouch::SUpEvent e, Event::SCallbackInfo& info) {
++    void onUpImpl(ITouch::SUpEvent e, Event::SCallbackInfo& info) {
 +        if (S.mode == eMode::IDLE || info.cancelled)
 +            return;
 +        auto* f = finger(e.touchID);
@@ -883,6 +893,68 @@ index 0000000..32da511
 +            if (g_pUnifiedWorkspaceSwipe->isGestureInProgress())
 +                g_pUnifiedWorkspaceSwipe->cancel();
 +        reset();
++        T = {};
++    }
++
++    // Which clients got the fingers of the current touch sequence.
++    // Hyprland sends every wl_touch event to the client of the last down,
++    // and this plugin eats ups once a gesture has taken the touch: with
++    // fingers on two clients (an app and a shell layer) one client never
++    // saw its finger lift, and Qt then routes every later touch to that
++    // window: the shell's widgets go deaf until qs restarts (9 Dec 11:59:
++    // a second finger on the gestures layer, press without release). So
++    // when the last finger lifts, if the sequence had more than one finger,
++    // more than one client or an eaten up, every client it touched gets a
++    // wl_touch.cancel, which drops whatever finger it still thinks is down
++    // (nothing, when all went well). Sent from doLater, after Hyprland has
++    // delivered the up; skipped if a new touch began meanwhile.
++    // (STouchSeq T is declared at the top, next to g_sweeps)
++
++    void seqRecordFocus() {
++        const auto R = g_pSeatManager->m_state.touchFocusResource.lock();
++        if (!R)
++            return;
++        for (const auto& c : T.clients)
++            if (c.lock() == R)
++                return;
++        T.clients.push_back(R);
++    }
++
++    void seqSweep(const std::vector<WP<CWLSeatResource>>& clients) {
++        if (!T.ids.empty())
++            return;
++        bool sent = false;
++        for (const auto& c : clients)
++            if (const auto R = c.lock())
++                for (const auto& t : R->m_touches)
++                    if (const auto TR = t.lock()) {
++                        TR->sendCancel();
++                        sent = true;
++                    }
++        if (sent)
++            ++g_sweeps;
++    }
++
++    void onDown(ITouch::SDownEvent e, Event::SCallbackInfo& info) {
++        if (std::ranges::find(T.ids, e.touchID) == T.ids.end())
++            T.ids.push_back(e.touchID);
++        T.downs++;
++        onDownImpl(e, info);
++        g_pEventLoopManager->doLater([] { seqRecordFocus(); });
++    }
++
++    void onUp(ITouch::SUpEvent e, Event::SCallbackInfo& info) {
++        onUpImpl(e, info);
++        if (info.cancelled)
++            T.ate = true;
++        std::erase(T.ids, e.touchID);
++        if (!T.ids.empty())
++            return;
++        if (T.ate || T.downs > 1 || T.clients.size() > 1) {
++            auto clients = T.clients;
++            g_pEventLoopManager->doLater([clients] { seqSweep(clients); });
++        }
++        T = {};
 +    }
 +}
 +
@@ -907,7 +979,7 @@ index 0000000..32da511
 +                                                                  std::string ids;
 +                                                                  for (const auto& f : S.f)
 +                                                                      ids += std::format(" {}", f.id);
-+                                                                  return std::format("mode {} down {} ids{} heals {}", (int)S.mode, S.down, ids, g_heals);
++                                                                  return std::format("mode {} down {} ids{} heals {} sweeps {}", (int)S.mode, S.down, ids, g_heals, g_sweeps);
 +                                                              },
 +                                                          });
 +    // hyprctl layerhit X Y: how Hyprland sees each overlay / top layer at a

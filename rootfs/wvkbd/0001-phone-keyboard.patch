@@ -76,7 +76,7 @@ index fd6591a..4b5f71b 100644
  };
  
 diff --git a/drw.c b/drw.c
-index 89ec8d8..7f4a1be 100644
+index 89ec8d8..419dfb5 100644
 --- a/drw.c
 +++ b/drw.c
 @@ -219,6 +219,46 @@ drw_do_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
@@ -126,7 +126,7 @@ index 89ec8d8..7f4a1be 100644
  void
  drw_fill_rectangle(struct drwsurf *d, Color color, uint32_t x, uint32_t y,
                     uint32_t w, uint32_t h, int rounding)
-@@ -276,10 +316,68 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
+@@ -276,10 +316,99 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
          cairo_destroy(drwbuf->cairo);
      drwbuf->cairo = cairo_create(drwbuf->cairo_surf);
      cairo_scale(drwbuf->cairo, drwsurf->scale, drwsurf->scale);
@@ -196,8 +196,39 @@ index 89ec8d8..7f4a1be 100644
 +    cairo_pattern_destroy(p);
 +    cairo_restore(d->cairo);
 +}
++
++/* Soft drop shadow: faint rounded layers, each one a pixel wider, add up to
++ * a blur. Clipped to cx,cy,cw,ch. */
++void
++drw_soft_shadow(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
++                int rounding, double alpha, uint32_t cx, uint32_t cy,
++                uint32_t cw, uint32_t ch)
++{
++    const int layers = 8;
++    const double grow = 0.5, drop = 1.5, deg = M_PI / 180.0;
++    drwsurf_flip(ds);
++    struct drwbuf *d = ds->back_buffer;
++    drwsurf_damage(ds, cx, cy, cw, ch);
++    cairo_save(d->cairo);
++    cairo_rectangle(d->cairo, cx, cy, cw, ch);
++    cairo_clip(d->cairo);
++    cairo_set_operator(d->cairo, CAIRO_OPERATOR_OVER);
++    cairo_set_source_rgba(d->cairo, 0.08, 0.10, 0.16, alpha / layers);
++    for (int i = 0; i < layers; i++) {
++        double e = i * grow, l = x - e, t = y + drop - e;
++        double ww = w + 2 * e, hh = h + 2 * e, r = rounding + e;
++        cairo_new_sub_path(d->cairo);
++        cairo_arc(d->cairo, l + ww - r, t + r, r, -90 * deg, 0);
++        cairo_arc(d->cairo, l + ww - r, t + hh - r, r, 0, 90 * deg);
++        cairo_arc(d->cairo, l + r, t + hh - r, r, 90 * deg, 180 * deg);
++        cairo_arc(d->cairo, l + r, t + r, r, 180 * deg, 270 * deg);
++        cairo_close_path(d->cairo);
++        cairo_fill(d->cairo);
++    }
++    cairo_restore(d->cairo);
++}
 diff --git a/drw.h b/drw.h
-index 060cb00..3a179ed 100644
+index 060cb00..ec2a50f 100644
 --- a/drw.h
 +++ b/drw.h
 @@ -45,6 +45,11 @@ void drw_do_clear(struct drwsurf *ds, uint32_t x, uint32_t y,
@@ -212,7 +243,7 @@ index 060cb00..3a179ed 100644
  void drw_fill_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                          uint32_t w, uint32_t h, int rounding);
  void drw_over_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
-@@ -54,6 +59,14 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+@@ -54,6 +59,20 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                     uint32_t w, uint32_t h, uint32_t b, const char *label,
                     PangoFontDescription *font_description);
  
@@ -224,11 +255,17 @@ index 060cb00..3a179ed 100644
 +                       uint32_t h, int rounding, Color c1, Color c2, double gx0,
 +                       double gy0, double gx1, double gy1);
 +
++/* Soft drop shadow under the rounded rectangle x,y,w,h, kept inside the clip
++ * rectangle (the key's cell), so repainting the cell erases it. */
++void drw_soft_shadow(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t w,
++                     uint32_t h, int rounding, double alpha, uint32_t cx,
++                     uint32_t cy, uint32_t cw, uint32_t ch);
++
  uint32_t setup_buffer(struct drwsurf *ds, struct drwbuf *db);
  
  #endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..60f4197 100644
+index ea3be7e..dd7e3e8 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -1,4 +1,5 @@
@@ -986,7 +1023,112 @@ index ea3be7e..60f4197 100644
          if (kb->mods & Shift) {
              if (kb->debug)
                      fprintf(stderr, "Pressing copy key (with shift)\n");
-@@ -643,60 +1249,119 @@ kbd_clear_last_popup(struct kbd *kb)
+@@ -640,63 +1246,194 @@ kbd_clear_last_popup(struct kbd *kb)
+     }
+ }
+ 
++/* Radius of the board's corners in the layout being shown. */
++static int
++kbd_board_radius(struct kbd *kb)
++{
++    return kbd_float_height(kb->layout, kb->h) ? kb->board_rounding : kb->corner_radius;
++}
++
++/* Board colour over the whole cell: erases the key and its shadow without
++ * squaring the board's corners. */
++static void
++kbd_clear_cell(struct kbd *kb, struct key *k)
++{
++    drw_fill_rounded_clipped(kb->surf, kb->schemes[0].bg, 0, 0, kb->w, kb->h,
++                             kbd_board_radius(kb), k->x, k->y, k->w, k->h);
++}
++
++/* Material 3 button (keys with .icon): flat and tonal at rest; pressed or
++ * latched (Ctrl, Alt) its corners tighten and it lifts on a soft shadow.
++ * The strip and the keys around the letters (⇧, ❖, ?123...) show the icon alone, the ❖ shortcuts (the only
++ * layout without the top row) icon over label. */
++static void
++kbd_draw_button(struct kbd *kb, struct key *k, enum key_draw_type type)
++{
++    static PangoFontDescription *icon_font, *btn_font, *tile_icon_font, *tile_font, *big_font,
++        *key_icon_font, *key_text_font, *hint_font;
++    if (!icon_font) {
++        icon_font = pango_font_description_from_string(KBD_ICON_FONT);
++        btn_font = pango_font_description_from_string(KBD_BTN_FONT);
++        tile_icon_font = pango_font_description_from_string(KBD_TILE_ICON_FONT);
++        tile_font = pango_font_description_from_string(KBD_TILE_FONT);
++        big_font = pango_font_description_from_string(KBD_TILE_BIG_FONT);
++        key_icon_font = pango_font_description_from_string(KBD_KEY_ICON_FONT);
++        key_text_font = pango_font_description_from_string(KBD_KEY_TEXT_FONT);
++        hint_font = pango_font_description_from_string(KBD_HINT_FONT);
++    }
++    const uint32_t B = KBD_KEY_BORDER;
++    uint32_t w = k->w - 2 * B, h = k->h - 2 * B;
++    bool floats = kbd_key_floats(k);
++    bool tile = !floats && !kbd_float_height(kb->layout, kb->h);
++    bool caps = k->type == Mod && k->code == Shift && (kb->mods & CapsLock);
++    bool on = caps || (k->type == Mod && (kb->mods & k->code));
++    bool up = on || type == Press;
++    double a = anim_drawing ? anim_alpha : 1.0;
++    Color face = KBD_BTN_COLOR, press = KBD_BTN_PRESS_COLOR, ink = KBD_BTN_TEXT;
++    Color blue = KBD_SELECT_COLOR, white = {.bgra = {255, 255, 255, 255}};
++    Color red = KBD_BTN_RED_COLOR, red_ink = KBD_BTN_RED_TEXT, red_press = KBD_BTN_RED_PRESS_COLOR;
++    if (k->tone) {
++        face = red;
++        press = red_press;
++        ink = red_ink;
++    }
++    if (on) {
++        face = blue;
++        ink = white;
++    } else if (type == Press) {
++        face = press;
++    }
++    int r = h / 2;
++    if (tile && r > KBD_TILE_ROUNDING)
++        r = KBD_TILE_ROUNDING;
++    if (up)
++        r = floats || tile ? KBD_BTN_PRESS_ROUNDING : KBD_MARK_ROUNDING;
++    if (r > (int)w / 2)
++        r = w / 2;
++
++    if (!anim_drawing)
++        kbd_clear_cell(kb, k);
++    if (up)
++        drw_soft_shadow(kb->surf, k->x + B, k->y + B, w, h, r, KBD_PRESS_SHADOW * a,
++                        k->x, k->y, k->w, k->h);
++    face.bgra[3] *= a;
++    ink.bgra[3] *= a;
++    draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, B, face, r);
++
++    const char *icon = k->icon;
++    if (k->type == Strip) // keyboard_arrow_down / keyboard_arrow_up
++        icon = (strip_open && anim_dir >= 0) ? "\xee\x8c\x93" : "\xee\x8c\x96";
++    if (caps)
++        icon = "\xef\x9e\xae"; // shift_lock
++    bool space = kbd_is_hide_flick(k);
++    if (space) { // blank ("Tab" with shift), and its flick sign on top
++        Color fc = KBD_BTN_TEXT;
++        fc.bgra[3] = 140;
++        icon = kbd_label(kb, k);
++        drw_draw_text(kb->surf, fc, k->x, k->y + B, k->w, k->h * 0.36, 0, kbd_flick(k),
++                      hint_font);
++    }
++    uint32_t cp = utf8_first(icon);
++    bool glyph = cp >= 0xE000 && cp < 0xF900; // icon font, else plain text
++    if (!tile) {
++        drw_draw_text(kb->surf, ink, k->x, k->y, k->w, k->h, B, icon,
++                      space     ? btn_font
++                      : !floats ? ((unsigned char)icon[0] < 0x80 ? key_text_font : key_icon_font)
++                      : glyph ? icon_font : btn_font);
++        return;
++    }
++    drw_draw_text(kb->surf, ink, k->x, k->y + B + h * 0.10, k->w, h * 0.50, 0, icon,
++                  glyph ? tile_icon_font : big_font);
++    drw_draw_text(kb->surf, ink, k->x, k->y + B + h * 0.58, k->w, h * 0.32, 0, k->label,
++                  tile_font);
++}
++
  void
  kbd_draw_key(struct kbd *kb, struct key *k, enum key_draw_type type)
  {
@@ -1032,52 +1174,36 @@ index ea3be7e..60f4197 100644
 +
 +    if (k->type == Mod && k->code == Shift && (kb->mods & CapsLock))
 +        type = Press;
-+    Color face = scheme->fg, text = scheme->text;
-+    if (type == Press && kb->show_highlight) {
-+        face = scheme->high;
-+        text = scheme->text_press;
-+    }
++    Color text = scheme->text;
 +    uint32_t B = KBD_KEY_BORDER;
 +
-+    if (kbd_key_floats(k)) {
-+        // top row: pills floating over whatever is behind the keyboard
-+        static PangoFontDescription *pf = NULL, *sf = NULL;
-+        if (!pf)
-+            pf = pango_font_description_from_string(KBD_PREVIEW_FONT);
-+        if (!sf)
-+            sf = pango_font_description_from_string(KBD_STRIP_FONT);
-+        Color panel = KBD_PREVIEW_COLOR, pt = KBD_PREVIEW_TEXT;
-+        if (type == Press)
-+            panel = scheme->high;
-+        int r = (k->h - 2 * B) / 2;
-+        if (k->strip && !anim_drawing && anim_p < 1.0) // folded: drawn by the animation
-+            return;
-+        if (!anim_drawing)
-+            drw_fill_rounded_clipped(kb->surf, kb->schemes[0].bg, 0, 0, kb->w, kb->h,
-+                                     kb->board_rounding, k->x, k->y, k->w, k->h);
-+        // soft 2 px shadow under the pill; faded by anim_alpha while the
-+        // row cross-fades between the typing preview and the keys
-+        double a = anim_drawing ? anim_alpha : 1.0;
-+        Color shadow = KBD_SHADOW_COLOR;
-+        shadow.bgra[3] = 90 * a;
-+        draw_over_inset(kb->surf, k->x, k->y + 2, k->w, k->h, B, shadow, r);
-+        shadow.bgra[3] = 140 * a;
-+        draw_over_inset(kb->surf, k->x, k->y + 1, k->w, k->h, B, shadow, r);
-+        panel.bgra[3] *= a;
-+        pt.bgra[3] *= a;
-+        if (a < 1.0)
-+            draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, B, panel, r);
-+        else
-+            draw_inset(kb->surf, k->x, k->y, k->w, k->h, B, panel, r);
-+        if (k->type == Preview) // what is being typed (hidden while the keys are up)
-+            drw_draw_text_left(kb->surf, pt, k->x + B + r, k->y, k->w - 2 * (B + r), k->h,
-+                               kb->preview, pf);
-+        else
-+            drw_draw_text(kb->surf, pt, k->x, k->y, k->w, k->h, B, label, sf);
++    if (k->strip && !anim_drawing && anim_p < 1.0) // folded: drawn by the animation
++        return;
++    if (k->icon) {
++        kbd_draw_button(kb, k, type);
 +        return;
      }
  
--
++    if (kbd_key_floats(k)) {
++        // top row, closed: the typing preview, a flat pill like the buttons
++        static PangoFontDescription *pf = NULL;
++        if (!pf)
++            pf = pango_font_description_from_string(KBD_PREVIEW_FONT);
++        Color panel = KBD_PREVIEW_COLOR, pt = KBD_PREVIEW_TEXT;
++        int r = (k->h - 2 * B) / 2;
++        if (!anim_drawing)
++            kbd_clear_cell(kb, k);
++        // faded by anim_alpha while the row cross-fades between the typing
++        // preview and the keys
++        double a = anim_drawing ? anim_alpha : 1.0;
++        panel.bgra[3] *= a;
++        pt.bgra[3] *= a;
++        draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, B, panel, r);
++        drw_draw_text_left(kb->surf, pt, k->x + B + r, k->y, k->w - 2 * (B + r), k->h,
++                           kb->preview, pf);
++        return;
++    }
+ 
 -    if (kb->show_popup && (type == Press || type == Unpress)) {
 -        kbd_clear_last_popup(kb);
 -
@@ -1095,28 +1221,13 @@ index ea3be7e..60f4197 100644
 -        drw_draw_text(kb->popup_surf,
 -                      kb->show_highlight ? scheme->text_press : scheme->text,
 -                      k->x, kb->last_popup_y, k->w, k->h, KBD_KEY_BORDER, label,
-+    // repaint only inside the gaps: the cell corners belong to the
-+    // board's rounded edge (q, p, ⇧, ⌫... sit right on it)
-+    drw_fill_rectangle(kb->surf, scheme->bg, k->x + B, k->y + B, k->w - 2 * B,
-+                       k->h - 2 * B, KBD_MARK_ROUNDING);
-+    bool boxed = (k->type == Mod && k->code == Super) ||
-+                 (k->type == Code && (k->code == KEY_SPACE || k->code == KEY_ENTER));
-+    if (boxed) {
-+        // only super, space and enter keep a key: rounded, on a soft shadow
-+        Color shadow = KBD_SHADOW_COLOR;
-+        int r = (k->h - 2 * B) / 2;
-+        if (r > (int)(k->w - 2 * B) / 2)
-+            r = (k->w - 2 * B) / 2;
-+        // soft shadow: a faint 2 px layer under the 1 px one
-+        Color faint = shadow;
-+        faint.bgra[3] = 90;
-+        draw_over_inset(kb->surf, k->x, k->y + KBD_SHADOW + 1, k->w, k->h, B, faint, r);
-+        draw_inset(kb->surf, k->x, k->y + KBD_SHADOW, k->w, k->h, B, shadow, r);
-+        draw_inset(kb->surf, k->x, k->y, k->w, k->h, B, face, r);
-+    } else if (type == Press && (k->scheme != 0 || !kb->show_popup)) {
-+        // no key drawn: a soft round mark while pressed or latched (⇧, Ctrl...)
-+        Color mark = KBD_MARK_COLOR;
-+        draw_inset(kb->surf, k->x, k->y, k->w, k->h, B, mark, KBD_MARK_ROUNDING);
++    kbd_clear_cell(kb, k);
++    if (type == Press) {
++        // no key drawn at rest: a white one on a small soft shadow while
++        // pressed
++        drw_soft_shadow(kb->surf, k->x + B, k->y + B, k->w - 2 * B, k->h - 2 * B,
++                        KBD_MARK_ROUNDING, KBD_PRESS_SHADOW, k->x, k->y, k->w, k->h);
++        draw_inset(kb->surf, k->x, k->y, k->w, k->h, B, kb->schemes[0].fg, KBD_MARK_ROUNDING);
 +    }
 +    if (type == Swipe)
 +        draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, B, scheme->swipe, scheme->rounding);
@@ -1153,7 +1264,7 @@ index ea3be7e..60f4197 100644
      }
  }
  
-@@ -708,15 +1373,18 @@ kbd_draw_layout(struct kbd *kb)
+@@ -708,15 +1445,17 @@ kbd_draw_layout(struct kbd *kb)
      if (kb->debug)
          fprintf(stderr, "Draw layout\n");
  
@@ -1170,8 +1281,7 @@ index ea3be7e..60f4197 100644
 +    if (drw_corner_fill.bgra[3])
 +        drw_fill_rectangle(d, drw_corner_fill, 0, 0, kb->w, kb->h, 0);
 +    drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h,
-+                       kbd_float_height(kb->layout, kb->h) ? kb->board_rounding
-+                                                           : kb->corner_radius);
++                       kbd_board_radius(kb));
  
      while (next_key->type != Last) {
 -        if ((next_key->type == Pad) || (next_key->type == EndRow)) {
@@ -1180,7 +1290,7 @@ index ea3be7e..60f4197 100644
              continue;
          }
 diff --git a/keyboard.h b/keyboard.h
-index f1cf4c0..acdd4dd 100644
+index f1cf4c0..9b17dce 100644
 --- a/keyboard.h
 +++ b/keyboard.h
 @@ -24,6 +24,9 @@ enum key_type {
@@ -1193,7 +1303,7 @@ index f1cf4c0..acdd4dd 100644
  	EndRow,    // Incidates the end of a key row
  	Last,      // Indicated the end of a layout
  };
-@@ -80,6 +83,22 @@ struct key {
+@@ -80,6 +83,25 @@ struct key {
  	uint8_t scheme;          // index of the scheme to use
  	bool reset_mod;          /* reset modifiers when clicked */
  
@@ -1212,11 +1322,14 @@ index f1cf4c0..acdd4dd 100644
 +	const char *alts;
 +	const char *shift_alts;
 +	const bool strip;        // only shown while the strip is open
++	const char *icon;        // Material Symbols glyph (or a short text) drawn
++	                         // as a Material button: strip keys, shortcut tiles
++	const int tone;          // 1 = destructive (red) button
 +
  	// actual coordinates on the surface (pixels), will be computed automatically
  	// for all keys
  	uint32_t x, y, w, h;
-@@ -91,6 +110,7 @@ struct layout {
+@@ -91,6 +113,7 @@ struct layout {
  	const char *name;
  	bool abc; //is this an alphabetical/abjad layout or not? (i.e. something that is a primary input layout)
  	uint32_t keyheight; // absolute height (pixels)
@@ -1224,7 +1337,7 @@ index f1cf4c0..acdd4dd 100644
  };
  
  struct kbd {
-@@ -105,6 +125,8 @@ struct kbd {
+@@ -105,6 +128,8 @@ struct kbd {
  	bool print_intersect;
  	uint32_t w, h;
  	int corner_radius;
@@ -1233,7 +1346,7 @@ index f1cf4c0..acdd4dd 100644
  	double scale;
  	double preferred_scale, preferred_fractional_scale;
  	bool landscape;
-@@ -120,6 +142,14 @@ struct kbd {
+@@ -120,6 +145,14 @@ struct kbd {
  	size_t last_abc_index; //the layer index of the last alphabetical layout
  	int64_t last_press_offset; // Delta between processor and compositor time during `last_press`
  
@@ -1248,7 +1361,7 @@ index f1cf4c0..acdd4dd 100644
  	struct layout *layouts;
  	struct Output *output; //only used to keep track of landscape flipping, never dereferenced
  	enum layout_id *layers;
-@@ -129,7 +159,25 @@ struct kbd {
+@@ -129,7 +162,25 @@ struct kbd {
  	struct drwsurf *popup_surf;
  	struct zwp_virtual_keyboard_v1 *vkbd;
  
@@ -1274,7 +1387,7 @@ index f1cf4c0..acdd4dd 100644
  };
  
  void draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
-@@ -158,6 +206,13 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
+@@ -158,6 +209,13 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
  void kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index);
  void create_and_upload_keymap(struct kbd *kb, const char *name, uint32_t comp_unichr);
  int64_t monotime();
@@ -1289,26 +1402,41 @@ index f1cf4c0..acdd4dd 100644
  #ifndef LAYOUT
  #error "make sure to define LAYOUT"
 diff --git a/layout.mobintl.h b/layout.mobintl.h
-index d42c19f..6f9662f 100644
+index d42c19f..a4f56b4 100644
 --- a/layout.mobintl.h
 +++ b/layout.mobintl.h
-@@ -6,11 +6,34 @@
+@@ -6,11 +6,49 @@
  #define KBD_PIXEL_LANDSCAPE_HEIGHT 120
  
  /* spacing around each key */
 -#define KBD_KEY_BORDER 2
 +#define KBD_KEY_BORDER 5
++/* Material 3 buttons: the strip (Esc, Tab...) and the ❖ shortcut tiles */
++#define KBD_ICON_FONT "Material Symbols Rounded 16 @wght=500"
++#define KBD_TILE_ICON_FONT "Material Symbols Rounded 19 @FILL=1,wght=500"
++#define KBD_KEY_ICON_FONT "Material Symbols Rounded 19 @wght=500" /* ⇧, ⏎, ❖, delete */
++#define KBD_KEY_TEXT_FONT "Roboto Medium 15" /* ?123, ABC */
++#define KBD_BTN_FONT "Roboto Medium 12"
++#define KBD_TILE_FONT "Roboto Medium 10"
++#define KBD_TILE_BIG_FONT "Roboto Medium 17"
++#define KBD_BTN_COLOR {.bgra = {222, 203, 190, 255}}       /* tonal #BECBDE */
++#define KBD_BTN_PRESS_COLOR {.bgra = {245, 235, 228, 255}} /* #E4EBF5 */
++#define KBD_BTN_TEXT {.bgra = {43, 28, 16, 255}}           /* #101C2B */
++#define KBD_BTN_RED_COLOR {.bgra = {206, 210, 249, 255}}   /* #F9D2CE */
++#define KBD_BTN_RED_PRESS_COLOR {.bgra = {232, 234, 253, 255}} /* #FDEAE8 */
++#define KBD_BTN_RED_TEXT {.bgra = {16, 20, 140, 255}}      /* #8C1410 */
++#define KBD_BTN_PRESS_ROUNDING 12 /* pressed or on: from pill to squircle */
++#define KBD_TILE_ROUNDING 22
++#define KBD_PRESS_SHADOW 0.32     /* opacity of the pressed key's shadow */
 +#define KBD_HINT_FONT "Sans 12"
 +#define KBD_BUBBLE_FONT "Sans 26"
 +#define KBD_ALTS_FONT "Sans 20"
 +#define KBD_PREVIEW_FONT "Sans 15"
-+#define KBD_STRIP_FONT "Sans 13"
 +#define KBD_STRIP_ROW 0.6        /* top row height, in rows */
 +#define KBD_BOTTOM_ROW 0.8       /* bottom row height, in rows */
 +#define KBD_ANIM_MS 220          /* strip slide in/out */
 +#define KBD_ANIM_FRAME_MS 12
 +#define KBD_BOARD_ROUNDING 28
-+#define KBD_MARK_COLOR {.bgra = {188, 179, 173, 255}}
 +#define KBD_MARK_ROUNDING 14
 +#define KBD_PREVIEW_COLOR {.bgra = {236, 233, 231, 255}}
 +#define KBD_PREVIEW_TEXT {.bgra = {60, 60, 60, 255}}
@@ -1328,7 +1456,7 @@ index d42c19f..6f9662f 100644
  	FullWide,
  	Special,
  	SpecialPad,
-@@ -64,11 +87,14 @@ enum layout_id {
+@@ -64,11 +102,14 @@ enum layout_id {
  	ComposeCyrChe,
  	ComposeCyrG,
  	ComposeCyrK,
@@ -1344,7 +1472,7 @@ index d42c19f..6f9662f 100644
    keys_cyrillic[], keys_arabic[], keys_persian[], keys_georgian[], keys_greek[], keys_hebrew[],
    keys_emoji[], keys_nav[], keys_landscape[], keys_landscape_special[], keys_compose_a[],
    keys_compose_e[], keys_compose_y[], keys_compose_u[], keys_compose_i[],
-@@ -81,12 +107,20 @@ static struct key keys_full[], keys_full_wide[], keys_special[], keys_specialpad
+@@ -81,12 +122,20 @@ static struct key keys_full[], keys_full_wide[], keys_special[], keys_specialpad
    keys_compose_cyr_i[], keys_compose_cyr_j[], keys_compose_cyr_e[],
    keys_compose_cyr_u[], keys_compose_cyr_l[], keys_compose_cyr_n[],
    keys_compose_cyr_tse[], keys_compose_cyr_che[], keys_compose_cyr_g[],
@@ -1366,7 +1494,7 @@ index d42c19f..6f9662f 100644
    [FullWide] = {keys_full_wide, "latin", "fullwide", true},
    [Special] = {keys_special, "latin", "special", false},
    [SpecialPad] = {keys_specialpad, "latin", "specialpad", false},
-@@ -244,6 +278,343 @@ static struct key keys_full[] = {
+@@ -244,6 +293,343 @@ static struct key keys_full[] = {
    {"", "", 0.0, Last},
  };
  
@@ -1539,16 +1667,16 @@ index d42c19f..6f9662f 100644
 + * raises Esc/Tab/Ctrl/Alt/arrows over the panel showing what is being
 + * typed ("⌄" lowers them and the panel comes back). */
 +#define IPAD_STRIP \
-+  {"⌃", "⌃", 1.0, Strip, .scheme = 1}, \
++  {"⌃", "⌃", 1.0, Strip, .scheme = 1, .icon = ""}, \
 +  {"", "", 9.0, Preview}, \
-+  {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1, .strip = true}, \
-+  {"Tab", "Tab", 1.0, Code, KEY_TAB, .scheme = 1, .strip = true}, \
-+  {"Ctrl", "Ctrl", 1.1, Mod, Ctrl, .scheme = 1, .strip = true}, \
-+  {"Alt", "Alt", 1.0, Mod, Alt, .scheme = 1, .strip = true}, \
-+  {"←", "←", 1.0, Code, KEY_LEFT, .scheme = 1, .strip = true}, \
-+  {"↓", "↓", 1.0, Code, KEY_DOWN, .scheme = 1, .strip = true}, \
-+  {"↑", "↑", 1.0, Code, KEY_UP, .scheme = 1, .strip = true}, \
-+  {"→", "→", 1.0, Code, KEY_RIGHT, .scheme = 1, .strip = true}, \
++  {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1, .strip = true, .icon = "Esc"}, \
++  {"Tab", "Tab", 1.0, Code, KEY_TAB, .scheme = 1, .strip = true, .icon = ""}, \
++  {"Ctrl", "Ctrl", 1.1, Mod, Ctrl, .scheme = 1, .strip = true, .icon = "Ctrl"}, \
++  {"Alt", "Alt", 1.0, Mod, Alt, .scheme = 1, .strip = true, .icon = "Alt"}, \
++  {"←", "←", 1.0, Code, KEY_LEFT, .scheme = 1, .strip = true, .icon = ""}, \
++  {"↓", "↓", 1.0, Code, KEY_DOWN, .scheme = 1, .strip = true, .icon = ""}, \
++  {"↑", "↑", 1.0, Code, KEY_UP, .scheme = 1, .strip = true, .icon = ""}, \
++  {"→", "→", 1.0, Code, KEY_RIGHT, .scheme = 1, .strip = true, .icon = ""}, \
 +  {"", "", 0.0, EndRow},
 +
 +static struct key keys_ipad[] = {
@@ -1575,7 +1703,7 @@ index d42c19f..6f9662f 100644
 +  {"l", "L", 1.0, Code, KEY_L, .flick = "\"", .flick_chr = 0x0022},
 +  {"ñ", "Ñ", 1.0, Copy, 0x00F1, 0, 0x00D1, .flick = "~", .flick_chr = 0x007E},
 +  {"", "", 0.0, EndRow},
-+  {"⇧", "⇧", 1.5, Mod, Shift, .scheme = 1},
++  {"⇧", "⇧", 1.5, Mod, Shift, .scheme = 1, .icon = ""},
 +  {"z", "Z", 1.0, Code, KEY_Z, .flick = "%", .flick_chr = 0x0025},
 +  {"x", "X", 1.0, Code, KEY_X, .flick = "-", .flick_chr = 0x002D},
 +  {"c", "C", 1.0, Code, KEY_C, .flick = "+", .flick_chr = 0x002B, .alts = "ç", .shift_alts = "Ç"},
@@ -1583,14 +1711,14 @@ index d42c19f..6f9662f 100644
 +  {"b", "B", 1.0, Code, KEY_B, .flick = "/", .flick_chr = 0x002F},
 +  {"n", "N", 1.0, Code, KEY_N, .flick = ";", .flick_chr = 0x003B, .alts = "ñ", .shift_alts = "Ñ"},
 +  {"m", "M", 1.0, Code, KEY_M, .flick = ":", .flick_chr = 0x003A},
-+  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1, .icon = ""},
 +  {"", "", 0.0, EndRow},
-+  {"?123", "?123", 1.5, Layout, .layout = &layouts[IPadNum], .scheme = 1},
++  {"?123", "?123", 1.5, Layout, .layout = &layouts[IPadNum], .scheme = 1, .icon = "?123"},
 +  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
-+  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .hint = "…", .long_layout = &layouts[Shortcuts]},
-+  {"", "Tab", 4.0, Code, KEY_SPACE},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "❖", .long_layout = &layouts[Shortcuts]},
++  {"", "Tab", 4.0, Code, KEY_SPACE, .icon = ""},
 +  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
-+  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1, .icon = ""},
 +  {"", "", 0.0, Last},
 +};
 +
@@ -1618,7 +1746,7 @@ index d42c19f..6f9662f 100644
 +  {"@", "@", 1.0, Copy, 0x0040, 0, 0x0040},
 +  {"\"", "\"", 1.0, Copy, 0x0022, 0, 0x0022},
 +  {"", "", 0.0, EndRow},
-+  {"#+=", "#+=", 1.5, Layout, .layout = &layouts[IPadSym], .scheme = 1},
++  {"#+=", "#+=", 1.5, Layout, .layout = &layouts[IPadSym], .scheme = 1, .icon = "#+="},
 +  {"¿", "¿", 1.0, Copy, 0x00BF, 0, 0x00BF},
 +  {"?", "?", 1.0, Copy, 0x003F, 0, 0x003F},
 +  {"¡", "¡", 1.0, Copy, 0x00A1, 0, 0x00A1},
@@ -1626,14 +1754,14 @@ index d42c19f..6f9662f 100644
 +  {"'", "'", 1.0, Copy, 0x0027, 0, 0x0027},
 +  {"%", "%", 1.0, Copy, 0x0025, 0, 0x0025},
 +  {"_", "_", 1.0, Copy, 0x005F, 0, 0x005F},
-+  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1, .icon = ""},
 +  {"", "", 0.0, EndRow},
-+  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1},
++  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1, .icon = "ABC"},
 +  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
-+  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .hint = "…", .long_layout = &layouts[Shortcuts]},
-+  {"", "Tab", 4.0, Code, KEY_SPACE},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "❖", .long_layout = &layouts[Shortcuts]},
++  {"", "Tab", 4.0, Code, KEY_SPACE, .icon = ""},
 +  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
-+  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1, .icon = ""},
 +  {"", "", 0.0, Last},
 +};
 +
@@ -1661,7 +1789,7 @@ index d42c19f..6f9662f 100644
 +  {"¥", "¥", 1.0, Copy, 0x00A5, 0, 0x00A5},
 +  {"·", "·", 1.0, Copy, 0x00B7, 0, 0x00B7},
 +  {"", "", 0.0, EndRow},
-+  {"123", "123", 1.5, Layout, .layout = &layouts[IPadNum], .scheme = 1},
++  {"123", "123", 1.5, Layout, .layout = &layouts[IPadNum], .scheme = 1, .icon = "123"},
 +  {"`", "`", 1.0, Copy, 0x0060, 0, 0x0060},
 +  {"°", "°", 1.0, Copy, 0x00B0, 0, 0x00B0},
 +  {"§", "§", 1.0, Copy, 0x00A7, 0, 0x00A7},
@@ -1669,41 +1797,41 @@ index d42c19f..6f9662f 100644
 +  {"»", "»", 1.0, Copy, 0x00BB, 0, 0x00BB},
 +  {"´", "´", 1.0, Copy, 0x00B4, 0, 0x00B4},
 +  {"¨", "¨", 1.0, Copy, 0x00A8, 0, 0x00A8},
-+  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = 1, .icon = ""},
 +  {"", "", 0.0, EndRow},
-+  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1},
++  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1, .icon = "ABC"},
 +  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
-+  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .hint = "…", .long_layout = &layouts[Shortcuts]},
-+  {"", "Tab", 4.0, Code, KEY_SPACE},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "❖", .long_layout = &layouts[Shortcuts]},
++  {"", "Tab", 4.0, Code, KEY_SPACE, .icon = ""},
 +  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
-+  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1},
++  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1, .icon = ""},
 +  {"", "", 0.0, Last},
 +};
 +
 +/* Long press on ❖ (Super): Hyprland shortcuts, one tap then back to letters */
 +static struct key keys_shortcuts[] = {
-+  {"Terminal", "Terminal", 1.0, Code, KEY_Q, 0, Super, .scheme = 1},
-+  {"Apps", "Apps", 1.0, Code, KEY_R, 0, Super, .scheme = 1},
-+  {"Archivos", "Archivos", 1.0, Code, KEY_E, 0, Super, .scheme = 1},
-+  {"Cerrar", "Cerrar", 1.0, Code, KEY_C, 0, Super, .scheme = 1},
++  {"Terminal", "Terminal", 1.0, Code, KEY_Q, 0, Super, .scheme = 1, .icon = ""},
++  {"Apps", "Apps", 1.0, Code, KEY_R, 0, Super, .scheme = 1, .icon = ""},
++  {"Archivos", "Archivos", 1.0, Code, KEY_E, 0, Super, .scheme = 1, .icon = ""},
++  {"Cerrar", "Cerrar", 1.0, Code, KEY_C, 0, Super, .scheme = 1, .icon = "", .tone = 1},
 +  {"", "", 0.0, EndRow},
-+  {"Flotar", "Flotar", 1.0, Code, KEY_V, 0, Super, .scheme = 1},
-+  {"Dividir", "Dividir", 1.0, Code, KEY_J, 0, Super, .scheme = 1},
-+  {"Especial", "Especial", 1.0, Code, KEY_S, 0, Super, .scheme = 1},
-+  {"Pseudo", "Pseudo", 1.0, Code, KEY_P, 0, Super, .scheme = 1},
++  {"Flotar", "Flotar", 1.0, Code, KEY_V, 0, Super, .scheme = 1, .icon = ""},
++  {"Dividir", "Dividir", 1.0, Code, KEY_J, 0, Super, .scheme = 1, .icon = ""},
++  {"Especial", "Especial", 1.0, Code, KEY_S, 0, Super, .scheme = 1, .icon = ""},
++  {"Pseudo", "Pseudo", 1.0, Code, KEY_P, 0, Super, .scheme = 1, .icon = ""},
 +  {"", "", 0.0, EndRow},
-+  {"Escr. 1", "Escr. 1", 1.0, Code, KEY_1, 0, Super, .scheme = 1},
-+  {"Escr. 2", "Escr. 2", 1.0, Code, KEY_2, 0, Super, .scheme = 1},
-+  {"Escr. 3", "Escr. 3", 1.0, Code, KEY_3, 0, Super, .scheme = 1},
-+  {"Escr. 4", "Escr. 4", 1.0, Code, KEY_4, 0, Super, .scheme = 1},
-+  {"Escr. 5", "Escr. 5", 1.0, Code, KEY_5, 0, Super, .scheme = 1},
++  {"Escritorio", "Escritorio", 1.0, Code, KEY_1, 0, Super, .scheme = 1, .icon = "1"},
++  {"Escritorio", "Escritorio", 1.0, Code, KEY_2, 0, Super, .scheme = 1, .icon = "2"},
++  {"Escritorio", "Escritorio", 1.0, Code, KEY_3, 0, Super, .scheme = 1, .icon = "3"},
++  {"Escritorio", "Escritorio", 1.0, Code, KEY_4, 0, Super, .scheme = 1, .icon = "4"},
++  {"Escritorio", "Escritorio", 1.0, Code, KEY_5, 0, Super, .scheme = 1, .icon = "5"},
 +  {"", "", 0.0, EndRow},
-+  {"Foco ←", "Foco ←", 1.0, Code, KEY_LEFT, 0, Super, .scheme = 1},
-+  {"Foco ↓", "Foco ↓", 1.0, Code, KEY_DOWN, 0, Super, .scheme = 1},
-+  {"Foco ↑", "Foco ↑", 1.0, Code, KEY_UP, 0, Super, .scheme = 1},
-+  {"Foco →", "Foco →", 1.0, Code, KEY_RIGHT, 0, Super, .scheme = 1},
++  {"Foco", "Foco", 1.0, Code, KEY_LEFT, 0, Super, .scheme = 1, .icon = ""},
++  {"Foco", "Foco", 1.0, Code, KEY_DOWN, 0, Super, .scheme = 1, .icon = ""},
++  {"Foco", "Foco", 1.0, Code, KEY_UP, 0, Super, .scheme = 1, .icon = ""},
++  {"Foco", "Foco", 1.0, Code, KEY_RIGHT, 0, Super, .scheme = 1, .icon = ""},
 +  {"", "", 0.0, EndRow},
-+  {"Abc", "Abc", 1.0, BackLayer},
++  {"Abc", "Abc", 1.0, BackLayer, .icon = ""},
 +  {"", "", 0.0, Last},
 +};
 +

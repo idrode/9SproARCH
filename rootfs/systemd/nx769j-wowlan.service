@@ -1,0 +1,13 @@
+[Unit]
+Description=Wi-Fi traffic wakes the phone from suspend (s2idle + WoWLAN)
+After=sys-subsystem-net-devices-wlan0.device
+Wants=sys-subsystem-net-devices-wlan0.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/nx769j-wowlan
+TimeoutStartSec=150
+
+[Install]
+WantedBy=multi-user.target

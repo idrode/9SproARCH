@@ -1,0 +1,31 @@
+#!/bin/sh
+# nx769j-wowlan — let Wi-Fi traffic wake the phone from suspend, so apps
+# (Telegram in Droidloom...) get their messages and calls while it sleeps.
+#
+# - Sleep mode s2idle: with "deep" the phone woke 1-2 s after every
+#   suspend while WoWLAN kept the WCN7850 powered (PCIe); with s2idle it
+#   stays asleep and wakes on the packet (tested 9 Dec).
+# - WoWLAN on the ath12k phy: magic packet, lost connection, and any TCP
+#   packet for this phone over IPv4 or IPv6 (patterns from the Ethernet
+#   header: EtherType at 12, IPv4 protocol at 23, IPv6 next header at 20).
+#   The firmware only sees frames for our own MAC, so no address is in the
+#   patterns and they work on any network. ARP and IPv6 neighbour
+#   discovery are answered by the firmware without waking the phone.
+#
+# The phy keeps the setting while the driver is loaded (also across the
+# firmware reload at each resume). Run once at boot (nx769j-wowlan.service).
+# Undo: echo deep > /sys/power/mem_sleep; iw phy <phy> wowlan disable
+echo s2idle > /sys/power/mem_sleep
+
+i=0
+while [ ! -e /sys/class/net/wlan0/phy80211/name ]; do
+	i=$((i + 1))
+	[ "$i" -ge 120 ] && { echo "nx769j-wowlan: no wlan0" >&2; exit 1; }
+	sleep 1
+done
+phy=$(cat /sys/class/net/wlan0/phy80211/name)
+w=-:-:-:-:-:-
+iw phy "$phy" wowlan enable magic-packet disconnect patterns \
+	"12+08:00:-:-:-:-:-:-:-:-:-:06" \
+	"12+86:dd:$w:06"
+iw phy "$phy" wowlan show

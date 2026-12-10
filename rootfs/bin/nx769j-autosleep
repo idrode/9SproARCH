@@ -3,15 +3,23 @@
 #
 # hypridle suspends once, when the session becomes idle. If something
 # other than the user wakes the SoC (a charger/battery event from the
-# ADSP, the modem, the RTC), there is no new input, so hypridle never
-# fires again and the phone stays awake all night with the screen off
-# (seen 4-5 Dec: asleep 2 s, then awake 9 h at ~5 %/h).
+# ADSP, the modem, the RTC, Wi-Fi traffic through WoWLAN), there is no
+# new input, so hypridle never fires again and the phone stays awake all
+# night with the screen off (seen 4-5 Dec: asleep 2 s, then awake 9 h at
+# ~5 %/h).
 #
-# Every 10 s: if the screen is off, no cable is plugged in and nothing
+# Every 5 s: if the screen is off, no cable is plugged in and nothing
 # holds a "block" sleep inhibitor (an SSH session using systemd-inhibit,
-# a call...), count; after GRACE seconds in that state, suspend again.
-# Turning the screen on (power key) resets the count. Started by
-# Hyprland (nx769j.lua), next to hypridle.
+# a call...), wait; after GRACE seconds in that state, suspend again.
+# Turning the screen on (power key) restarts the wait.
+#
+# Time is wall-clock time: `sleep` stops while the phone is suspended, so
+# counting ticks carried the count from before the sleep over the wake
+# and suspended again under a second after a Wi-Fi wake (9 Dec), before
+# an app could take the message. A gap of more than 15 s between two
+# ticks means the phone has just woken: the wait starts again, so every
+# wake gets the whole GRACE. Started by Hyprland (nx769j.lua), next to
+# hypridle.
 GRACE=${GRACE:-30}
 USB=/sys/class/power_supply/qcom-battmgr-usb/online
 
@@ -21,15 +29,19 @@ inhibited() {
 	systemd-inhibit --list --what=sleep --mode=block --no-legend 2>/dev/null | grep -q .
 }
 
-off=0
-while sleep 10; do
+last=$(date +%s)
+since=
+while sleep 5; do
+	now=$(date +%s)
+	[ $((now - last)) -gt 15 ] && since=
+	last=$now
 	if screen_on || plugged || inhibited; then
-		off=0
+		since=
 		continue
 	fi
-	off=$((off + 10))
-	if [ "$off" -ge "$GRACE" ]; then
-		off=0
+	[ -z "$since" ] && since=$now
+	if [ $((now - since)) -ge "$GRACE" ]; then
+		since=
 		logger -t nx769j-autosleep "screen off ${GRACE}s after wakeup: suspending again"
 		systemctl suspend
 	fi

@@ -1,0 +1,6 @@
+#!/bin/sh
+# systemd-sleep hook: log the battery before and after every suspend, so the
+# drain while asleep (s2idle + WoWLAN) can be measured during normal use.
+# Line: <unix time> <pre|post> <charge_counter uAh> <capacity %> <usb online>
+B=/sys/class/power_supply/qcom-battmgr-bat
+echo "$(date +%s) $1 $(cat $B/charge_counter) $(cat $B/capacity) $(cat /sys/class/power_supply/qcom-battmgr-usb/online)" >> /var/log/nx769j-sleep.log

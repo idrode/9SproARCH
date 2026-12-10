@@ -235,10 +235,12 @@ Singleton {
         onExited: code => { root.tailscaleInstalled = code !== 2; root.tailscaleUp = code === 0 }
     }
     // up / down, without root (the user is tailscaled's operator). Not logged
-    // in, "up" would wait for ever: it gives up and the button goes off.
+    // in, "up" would wait for ever: it gives up and the button goes off. "up"
+    // without options keeps the settings it has; with any, it asks for them all.
     property bool tailscaleConnecting: false
     Process {
         id: tsSet
+        stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") console.warn("tailscale:", text.trim()) }
         onExited: code => {
             if (root.tailscaleConnecting && code === 0) root.tailscaleUp = true
             root.tailscaleConnecting = false
@@ -250,7 +252,7 @@ Singleton {
         if (tsSet.running) return
         root.tailscaleConnecting = on
         root.tailscaleUp = false
-        tsSet.command = on ? ["tailscale", "up", "--timeout=15s"] : ["tailscale", "down"]
+        tsSet.command = on ? ["timeout", "15", "tailscale", "up"] : ["tailscale", "down"]
         tsSet.running = true
     }
 

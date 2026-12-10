@@ -51,7 +51,7 @@ ShellRoot {
                 function downLow() { Status.dockStep(false, true) }  // two fingers down, lower half: no dock
             }
 
-            // qs ipc call panel toggle|open|close|wifi|bluetooth  (quick settings)
+            // qs ipc call panel toggle|open|close|wifi|bluetooth|tailscale|hyprland  (quick settings)
             IpcHandler {
                 target: "panel"
                 function toggle() { panel.toggle() }
@@ -60,6 +60,8 @@ ShellRoot {
                 function close()  { panel.close() }
                 function wifi()   { panel.openWifi() }
                 function bluetooth() { panel.openBluetooth() }
+                function tailscale() { panel.openTailscale() }
+                function hyprland() { panel.openHyprland() }
             }
 
             // qs ipc call drawer toggle|open|close  (app drawer)

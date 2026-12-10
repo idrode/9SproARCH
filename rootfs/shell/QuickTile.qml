@@ -22,9 +22,14 @@ Rectangle {
     property Component glyph: null   // an icon that draws itself, instead of icon (WifiIcon.qml)
     property bool armed: false       // power button waiting for the second tap
     property real stretch: 0         // extra height while the panel is pulled past its end
-    property bool holdable: false    // long press opens its own panel (held)
+    property bool holdable: false    // long press, let go in place: opens its own panel (held)
+    property bool movable: false     // long press and drag: another place (points in window coordinates)
     signal tapped()
     signal held()
+    signal dragBegin(point p)
+    signal dragMove(point p)
+    signal dragEnd()
+    signal dragCancel()
 
     readonly property bool on: kind === "action" || active || armed
     readonly property color bg: armed ? Theme.qsMint
@@ -43,14 +48,14 @@ Rectangle {
     // squircle: radius 16 on a 40 px pill
     implicitHeight: Math.max(56, Math.round(width * 0.62)) + stretch
     radius: Math.round(Math.min(width, height) * 0.4)
-    color: tap.pressed ? Qt.lighter(bg, 1.35) : bg
+    color: tap.pressed && available ? Qt.lighter(bg, 1.35) : bg
     border.width: 1
     border.color: edge
     Behavior on color { ColorAnimation { duration: 140 } }
     Behavior on border.color { ColorAnimation { duration: 140 } }
     opacity: available ? 1 : 0.4
 
-    scale: tap.pressed ? 1.06 : 1
+    scale: tap.lifted ? 1.12 : tap.pressed && available ? 1.06 : 1
     Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
     // ring outside the button while armed (the island's focus ring)
@@ -79,11 +84,40 @@ Rectangle {
         anchors.centerIn: parent
         sourceComponent: tile.glyph
     }
-    TapHandler {
+    // A MouseArea, as in the dock: after a long press it keeps the touch, so
+    // the finger can drag the button; before it, a pull still moves the panel
+    // (QuickDrag.qml takes the touch over).
+    MouseArea {
         id: tap
-        enabled: tile.available
-        longPressThreshold: tile.holdable ? 0.45 : 0.8
-        onTapped: tile.tapped()
-        onLongPressed: if (tile.holdable) tile.held()
+        anchors.fill: parent
+        property bool lifted: false
+        property bool moved: false
+        property point from
+        pressAndHoldInterval: 380
+        preventStealing: lifted
+        function at(m) { return mapToItem(null, m.x, m.y) }
+        onPressed: m => { lifted = false; moved = false; from = at(m) }
+        onPressAndHold: m => {
+            if (!tile.movable && !tile.holdable) return
+            lifted = true
+            from = at(m)
+            if (tile.movable) tile.dragBegin(from)
+        }
+        onPositionChanged: m => {
+            if (!lifted || !tile.movable) return
+            const p = at(m)
+            if (!moved && Math.hypot(p.x - from.x, p.y - from.y) < 10) return
+            moved = true
+            tile.dragMove(p)
+        }
+        onReleased: {
+            if (!lifted) return
+            const wasMoved = moved
+            lifted = false
+            if (tile.movable) tile.dragEnd()
+            if (!wasMoved && tile.holdable && tile.available) tile.held()
+        }
+        onCanceled: { if (lifted && tile.movable) tile.dragCancel(); lifted = false }
+        onClicked: if (tile.available) tile.tapped()      // not after a long press
     }
 }

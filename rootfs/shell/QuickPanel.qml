@@ -8,7 +8,11 @@
 //     its clock flies into a big clock with the date below; then the
 //     brightness and volume sliders (side to side), the eight buttons,
 //               Alarma · Grabar · Micro · QR
-//               Bloquear · Reiniciar · Apagar
+//               Bloquear · Reiniciar · Apagar  (always last, alone)
+//     and between the clock and the slider, a row for Hyprland (its options;
+//     in landscape, beside the clock).
+//     A long press and a drag move any button but the power ones
+//     (QuickOrder.qml)
 //
 // Follows the finger all the way; let go and it settles on the nearest
 // stage in the direction you were pulling. Elastic: it springs into
@@ -53,7 +57,7 @@ PanelWindow {
     function goTo(t) {
         springAnim.stop(); easeAnim.stop()
         _target = t
-        if (t === 0) { confirmKey = ""; wifiPanel.dismiss(); btPanel.dismiss() }
+        if (t === 0) { tileCancel(); confirmKey = ""; wifiPanel.dismiss(); btPanel.dismiss(); tsPanel.dismiss(); hyprPanel.dismiss() }
         // opening (into stage 1 from above, or into stage 2) bounces
         if (t === 2 || (t === 1 && progress < 1)) { springAnim.to = t; springAnim.restart() }
         else { easeAnim.to = t; easeAnim.restart() }
@@ -78,15 +82,31 @@ PanelWindow {
     function openFull() { opening(); goTo(2) }
     function close()  { goTo(0) }
     // the Wi-Fi panel (IPC): open stage 1, then grow it out of its button
-    function openWifi() { open(); wifiLater.restart() }
-    Timer { id: wifiLater; interval: 450; onTriggered: wifiPanel.openFrom(wifiTile) }
-    function openBluetooth() { open(); btLater.restart() }
-    Timer { id: btLater; interval: 450; onTriggered: btPanel.openFrom(btTile) }
-    // a button's own panel (Wi-Fi, Bluetooth) is up: the card gives way to it
-    readonly property bool subShown: wifiPanel.shown || btPanel.shown
-    readonly property real subE: Math.max(wifiPanel.e, btPanel.e)
+    function openWith(id) {     // the stage where that button is
+        const i = QuickOrder.ids.indexOf(id) - QuickOrder.top
+        i >= 0 && i < QuickOrder.main ? open() : openFull()
+    }
+    function openWifi() { openWith("wifi"); wifiLater.restart() }
+    Timer { id: wifiLater; interval: 450; onTriggered: wifiPanel.openFrom(panel.tileOf("wifi")) }
+    function openBluetooth() { openWith("bt"); btLater.restart() }
+    Timer { id: btLater; interval: 450; onTriggered: btPanel.openFrom(panel.tileOf("bt")) }
+    function openTailscale() { openWith("tailscale"); tsLater.restart() }
+    Timer { id: tsLater; interval: 450; onTriggered: tsPanel.openFrom(panel.tileOf("tailscale")) }
+    function openHyprland() { openWith("hypr"); hyprLater.restart() }
+    Timer { id: hyprLater; interval: 600; onTriggered: hyprPanel.openFrom(panel.tileOf("hypr")) }
+    // a button's own panel (Wi-Fi, Bluetooth, Tailscale, Hyprland) is up: the card gives way to it
+    readonly property bool subShown: wifiPanel.shown || btPanel.shown || tsPanel.shown || hyprPanel.shown
+    readonly property real subE: Math.max(wifiPanel.e, btPanel.e, tsPanel.e, hyprPanel.e)
 
     function toggle() { expanded ? close() : open() }
+    // the back gesture: out of a button's panel first, then close
+    function back() {
+        if (hyprPanel.isOpen) hyprPanel.back()
+        else if (wifiPanel.isOpen) wifiPanel.close()
+        else if (btPanel.isOpen) btPanel.close()
+        else if (tsPanel.isOpen) tsPanel.close()
+        else close()
+    }
 
     // nothing of the panel is drawn until the capture of the screen is in
     // (a frame or two), so the capture never contains the panel itself
@@ -200,8 +220,255 @@ PanelWindow {
         QuickDrag { panel: panel; enabled: panel.expanded && !panel.subShown }   // pull on anywhere, not only on the card
     }
 
+    // ── The buttons, and dragging them ──────────────────────────────────
+    // Each place (QuickSlot.qml) loads the button that QuickOrder.qml puts there.
+    // A long press lifts a button; dragged, the others make room and a copy
+    // follows the finger (ghost, below). The order changes when it is let
+    // go: until then the pressed button must live, it holds the touch.
+    QtObject {
+        id: tiles
+        property Component hypr: Component {
+            QuickTile {     // Hyprland's options: a menu grown out of it
+                id: hyprTile
+                stretch: panel.tileStretch
+                kind: "action"
+                label: "Hyprland"
+                glyph: Component {
+                    BarGlyph {
+                        text: "\u{F359}"        // nf-linux-hyprland
+                        font.pixelSize: 32
+                        color: hyprTile.ink
+                        style: Text.Outline      // as bold as its neighbours
+                        styleColor: color
+                    }
+                }
+                onTapped: hyprPanel.openFrom(hyprTile)
+            }
+        }
+        property Component usb: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                icon: "usb-bold"
+                label: "USB"
+                active: Status.usbLinked
+                onTapped: if (Status.usbLinked) Status.copyUsbSsh()   // "ssh user@addr" for the laptop
+            }
+        }
+        property Component wifi: Component {
+            QuickTile {
+                id: wifiTile
+                stretch: panel.tileStretch
+                kind: "white"
+                glyph: Component {
+                    WifiIcon {
+                        powered: Status.wifiPowered
+                        bars: Status.wifiBars()
+                        color: wifiTile.ink
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                }
+                label: Status.wifiPowered && Status.wifi
+                       ? Status.wifi.ssid.replace(/\\x20/g, " ").trim() : "Wi‑Fi"
+                active: Status.wifiPowered
+                onTapped: Status.setWifi(!Status.wifiPowered)
+                holdable: true
+                onHeld: wifiPanel.openFrom(wifiTile)
+            }
+        }
+        property Component cell: Component {
+            QuickTile {
+                id: cellTile
+                stretch: panel.tileStretch
+                kind: "white"
+                glyph: Component {
+                    CellIcon {
+                        powered: Status.cellOn
+                        bars: Status.cellBars()
+                        color: cellTile.ink
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                }
+                label: Status.cell && Status.cell.tech ? "Datos " + Status.cell.tech : "Datos"
+                // an older nx769j-mobile-data without the switch: shows state only
+                active: Status.dataSwitch ? Status.dataOn
+                                          : Status.cell !== null && Status.cell.state === "connected"
+                onTapped: Status.setData(!Status.dataOn)
+            }
+        }
+        property Component tailscale: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                kind: "vpn"
+                id: tsTile
+                glyph: Component {
+                    TailscaleIcon {
+                        connecting: Status.tailscaleConnecting
+                        color: tsTile.ink
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                }
+                label: "Tailscale"
+                available: Status.tailscaleInstalled
+                active: Status.tailscaleUp || Status.tailscaleConnecting
+                onTapped: Status.setTailscale(!Status.tailscaleUp)
+                holdable: true
+                onHeld: tsPanel.openFrom(tsTile)
+            }
+        }
+        property Component torch: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                icon: "flashlight-bold"
+                label: "Linterna"
+                available: false        // no torch LED exposed by the kernel yet
+            }
+        }
+        property Component bt: Component {
+            QuickTile {
+                id: btTile
+                stretch: panel.tileStretch
+                kind: "white"
+                glyph: Component {
+                    BtIcon {
+                        powered: Status.btOn
+                        color: btTile.ink
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                }
+                label: Status.btDevice ? Status.btDevice.name : "Bluetooth"
+                active: Status.btOn
+                onTapped: Status.setBluetooth(!Status.btOn)
+                holdable: true
+                onHeld: btPanel.openFrom(btTile)
+            }
+        }
+        property Component translate: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                icon: "translate-bold"
+                label: "Traductor"
+                available: false        // no translator app yet
+            }
+        }
+        property Component rotation: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                id: rotTile
+                glyph: Component {
+                    RotateIcon {
+                        powered: !Status.rotationLocked
+                        color: rotTile.ink
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                }
+                label: "Rotación"
+                active: !Status.rotationLocked
+                onTapped: Status.setRotationLocked(!Status.rotationLocked)
+            }
+        }
+        property Component alarm: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                icon: "alarm-bold"; label: "Alarma"
+                available: false
+            }
+        }
+        property Component record: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                icon: "record-bold"; label: "Grabar"
+                available: false    // no screen recorder installed yet
+            }
+        }
+        property Component mic: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                id: micTile
+                glyph: Component {
+                    MicIcon {
+                        powered: !Status.micMuted
+                        color: micTile.ink
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                }
+                label: "Micro"
+                available: Status.source !== null
+                active: !Status.micMuted
+                onTapped: Status.setMicMuted(!Status.micMuted)
+            }
+        }
+        property Component qr: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                icon: "qr-bold"; label: "QR"
+                available: false
+            }
+        }
+    }
+
+    property string dragId: ""          // the lifted button
+    property int dragFrom: -1
+    property int dragTo: -1
+    property bool dragOn: false         // it has moved: places show the result
+    property point dragAt               // the ghost's centre
+    property var dragPlaces: []         // centres of the places in sight, by index
+
+    function slot(i) {
+        const a = QuickOrder.top, b = a + QuickOrder.main
+        return i < a ? topSlots.itemAt(i) : i < b ? mainSlots.itemAt(i - a) : moreSlots.itemAt(i - b)
+    }
+    function tileOf(id) { return slot(QuickOrder.ids.indexOf(id)).tile }
+    function tileBegin(id, p) {
+        dropAnim.stop(); dropped()
+        dragId = id
+        dragFrom = dragTo = QuickOrder.ids.indexOf(id)
+        dragAt = p
+        const all = progress > 1.5       // stage 1 shows only its own eight
+        dragPlaces = QuickOrder.ids.map((_, i) => {
+            if (!all && (i < QuickOrder.top || i >= QuickOrder.top + QuickOrder.main)) return null
+            const s = slot(i)
+            return s.mapToItem(null, s.width / 2, s.height / 2)
+        })
+    }
+    function tileMove(p) {
+        if (dragId === "") return
+        dragOn = true
+        dragAt = p
+        let best = dragFrom, near = 110      // further than this from all: back home
+        dragPlaces.forEach((c, i) => {
+            const d = c ? Math.hypot(c.x - p.x, c.y - p.y) : Infinity
+            if (d < near) { near = d; best = i }
+        })
+        dragTo = best
+    }
+    function tileEnd() {
+        if (!dragOn) { dropped(); return }
+        dropAnim.to = dragPlaces[dragTo] ?? dragAt
+        dropAnim.restart()
+    }
+    function tileCancel() { dropAnim.stop(); dragTo = dragFrom; dropped() }
+    function dropped() {
+        const from = dragFrom, to = dragTo
+        const commit = dragOn && from !== to
+        dragOn = false; dragId = ""; dragFrom = dragTo = -1
+        if (commit) QuickOrder.move(from, to)
+    }
+    // where the button of place i is drawn during a drag
+    function shownAt(i) {
+        if (!dragOn || i === dragFrom) return i
+        if (dragFrom < i && i <= dragTo) return i - 1
+        if (dragTo <= i && i < dragFrom) return i + 1
+        return i
+    }
+    PropertyAnimation { id: dropAnim; target: panel; property: "dragAt"
+                        duration: 170; easing.type: Easing.OutCubic; onFinished: panel.dropped() }
+
+    function tileComponent(id) { return tiles[id] ?? null }
+
     readonly property int cardWidth: Math.min(width - 16, 560)
 
+    readonly property real tileW: (card.width - 30) / 4
+    readonly property real tileH: Math.max(56, Math.round(tileW * 0.62))
     readonly property real tileStretch: panel.stretchPx / 4
 
     // The card: slides down from above the screen to just below the bar
@@ -224,7 +491,7 @@ PanelWindow {
         // no background: the buttons sit on the blurred screen. The Wi-Fi and
         // Bluetooth panels (long press) keep their own black one.
 
-        QuickDrag { panel: panel }
+        QuickDrag { panel: panel; enabled: panel.dragId === "" && !panel.subShown }
 
         ColumnLayout {
             id: card
@@ -237,7 +504,7 @@ PanelWindow {
                 id: sectTop
                 Layout.fillWidth: true
                 Layout.preferredHeight: topCol.implicitHeight * panel.e
-                clip: true
+                clip: !panel.dragOn      // a button may be moving to another row
                 opacity: panel.e
                 ColumnLayout {
                     id: topCol
@@ -272,6 +539,30 @@ PanelWindow {
                             }
                         }
                     }
+                    // the row under the clock: its buttons as wide as the others'
+                    SectionCard {
+                        id: topCard
+                        // on its side the screen is too low for another row:
+                        // it goes up to the right of the clock
+                        readonly property bool beside: panel.height < 700
+                        Layout.preferredHeight: beside ? 0 : implicitHeight
+                        Layout.topMargin: beside ? -topCol.spacing : 0
+                        shownIn: panel.e > 0.3
+                        order: 0
+                        Row {
+                            id: topRow
+                            spacing: 10
+                            transform: Translate {
+                                x: topCard.beside ? topCard.width - topRow.width : 0
+                                y: topCard.beside ? -topRow.height : 0
+                            }
+                            Repeater {
+                                id: topSlots
+                                model: QuickOrder.top
+                                QuickSlot { qp: panel; width: (topCard.width - 30) / 4; height: implicitHeight }
+                            }
+                        }
+                    }
                     SectionCard {
                         shownIn: panel.e > 0.3
                         order: 0
@@ -299,117 +590,7 @@ PanelWindow {
                 rowSpacing: 10
                 uniformCellWidths: true
 
-                QuickTile {
-                    Layout.fillWidth: true
-                    stretch: panel.tileStretch
-                    icon: "usb-bold"
-                    label: "USB"
-                    active: Status.usbLinked
-                    onTapped: if (Status.usbLinked) Status.copyUsbSsh()   // "ssh user@addr" for the laptop
-                }
-                QuickTile {
-                    id: wifiTile
-                    Layout.fillWidth: true
-                    stretch: panel.tileStretch
-                    kind: "white"
-                    glyph: Component {
-                        WifiIcon {
-                            powered: Status.wifiPowered
-                            bars: Status.wifiBars()
-                            color: wifiTile.ink
-                            Behavior on color { ColorAnimation { duration: 140 } }
-                        }
-                    }
-                    label: Status.wifiPowered && Status.wifi
-                           ? Status.wifi.ssid.replace(/\\x20/g, " ").trim() : "Wi‑Fi"
-                    active: Status.wifiPowered
-                    onTapped: Status.setWifi(!Status.wifiPowered)
-                    holdable: true
-                    onHeld: wifiPanel.openFrom(wifiTile)
-                }
-                QuickTile {
-                    id: cellTile
-                    Layout.fillWidth: true
-                    stretch: panel.tileStretch
-                    kind: "white"
-                    glyph: Component {
-                        CellIcon {
-                            powered: Status.cellOn
-                            bars: Status.cellBars()
-                            color: cellTile.ink
-                            Behavior on color { ColorAnimation { duration: 140 } }
-                        }
-                    }
-                    label: Status.cell && Status.cell.tech ? "Datos " + Status.cell.tech : "Datos"
-                    // an older nx769j-mobile-data without the switch: shows state only
-                    active: Status.dataSwitch ? Status.dataOn
-                                              : Status.cell !== null && Status.cell.state === "connected"
-                    onTapped: Status.setData(!Status.dataOn)
-                }
-                QuickTile {
-                    Layout.fillWidth: true
-                    stretch: panel.tileStretch
-                    kind: "vpn"
-                    id: tsTile
-                    glyph: Component {
-                        TailscaleIcon {
-                            connecting: Status.tailscaleConnecting
-                            color: tsTile.ink
-                            Behavior on color { ColorAnimation { duration: 140 } }
-                        }
-                    }
-                    label: "Tailscale"
-                    available: Status.tailscaleInstalled
-                    active: Status.tailscaleUp || Status.tailscaleConnecting
-                    onTapped: Status.setTailscale(!Status.tailscaleUp)
-                }
-                QuickTile {
-                    Layout.fillWidth: true
-                    stretch: panel.tileStretch
-                    icon: "flashlight-bold"
-                    label: "Linterna"
-                    available: false        // no torch LED exposed by the kernel yet
-                }
-                QuickTile {
-                    id: btTile
-                    Layout.fillWidth: true
-                    stretch: panel.tileStretch
-                    kind: "white"
-                    glyph: Component {
-                        BtIcon {
-                            powered: Status.btOn
-                            color: btTile.ink
-                            Behavior on color { ColorAnimation { duration: 140 } }
-                        }
-                    }
-                    label: Status.btDevice ? Status.btDevice.name : "Bluetooth"
-                    active: Status.btOn
-                    onTapped: Status.setBluetooth(!Status.btOn)
-                    holdable: true
-                    onHeld: btPanel.openFrom(btTile)
-                }
-                QuickTile {
-                    Layout.fillWidth: true
-                    stretch: panel.tileStretch
-                    icon: "translate-bold"
-                    label: "Traductor"
-                    available: false        // no translator app yet
-                }
-                QuickTile {
-                    Layout.fillWidth: true
-                    stretch: panel.tileStretch
-                    id: rotTile
-                    glyph: Component {
-                        RotateIcon {
-                            powered: !Status.rotationLocked
-                            color: rotTile.ink
-                            Behavior on color { ColorAnimation { duration: 140 } }
-                        }
-                    }
-                    label: "Rotación"
-                    active: !Status.rotationLocked
-                    onTapped: Status.setRotationLocked(!Status.rotationLocked)
-                }
+                Repeater { id: mainSlots; model: QuickOrder.main; QuickSlot { qp: panel; first: QuickOrder.top } }
               }
             }
 
@@ -418,7 +599,7 @@ PanelWindow {
                 id: sectBottom
                 Layout.fillWidth: true
                 Layout.preferredHeight: bottomCol.implicitHeight * panel.e
-                clip: true
+                clip: !panel.dragOn      // a button may be moving to another row
                 opacity: panel.e
                 ColumnLayout {
                     id: bottomCol
@@ -435,39 +616,10 @@ PanelWindow {
                         columnSpacing: 10
                         rowSpacing: 10
                         uniformCellWidths: true
-                        QuickTile {
-                            Layout.fillWidth: true
-                            stretch: panel.tileStretch
-                            icon: "alarm-bold"; label: "Alarma"
-                            available: false
-                        }
-                        QuickTile {
-                            Layout.fillWidth: true
-                            stretch: panel.tileStretch
-                            icon: "record-bold"; label: "Grabar"
-                            available: false    // no screen recorder installed yet
-                        }
-                        QuickTile {
-                            Layout.fillWidth: true
-                            stretch: panel.tileStretch
-                            id: micTile
-                            glyph: Component {
-                                MicIcon {
-                                    powered: !Status.micMuted
-                                    color: micTile.ink
-                                    Behavior on color { ColorAnimation { duration: 140 } }
-                                }
-                            }
-                            label: "Micro"
-                            available: Status.source !== null
-                            active: !Status.micMuted
-                            onTapped: Status.setMicMuted(!Status.micMuted)
-                        }
-                        QuickTile {
-                            Layout.fillWidth: true
-                            stretch: panel.tileStretch
-                            icon: "qr-bold"; label: "QR"
-                            available: false
+                        Repeater {
+                            id: moreSlots
+                            model: QuickOrder.ids.length - QuickOrder.top - QuickOrder.main
+                            QuickSlot { qp: panel; first: QuickOrder.top + QuickOrder.main }
                         }
                       }
                     }
@@ -570,6 +722,19 @@ PanelWindow {
         y: (Theme.barHeight + Theme.barTop - height) / 2
     }
 
+    // ── The button under the finger ─────────────────────────────────────
+    Loader {
+        id: ghost
+        active: panel.dragOn
+        enabled: false
+        width: panel.tileW; height: panel.tileH
+        x: panel.dragAt.x - width / 2
+        y: panel.dragAt.y - height / 2
+        sourceComponent: tiles[panel.dragId] ?? null
+        scale: dropAnim.running ? 1 : 1.12
+        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+    }
+
     // ── Long press on Wi-Fi: its own panel, grown out of the button ─────
     WifiPanel {
         id: wifiPanel
@@ -577,8 +742,8 @@ PanelWindow {
         toX: sheet.x
         toW: panel.cardWidth
         toY: sheet.y
-        tileW: wifiTile.width
-        tileH: wifiTile.height
+        tileW: panel.tileW
+        tileH: panel.tileH
     }
     // ── and on Bluetooth ────────────────────────────────────────────────
     BtPanel {
@@ -586,8 +751,26 @@ PanelWindow {
         toX: sheet.x
         toW: panel.cardWidth
         toY: sheet.y
-        tileW: btTile.width
-        tileH: btTile.height
+        tileW: panel.tileW
+        tileH: panel.tileH
+    }
+    // ── and on Tailscale ────────────────────────────────────────────────
+    TailscalePanel {
+        id: tsPanel
+        toX: sheet.x
+        toW: panel.cardWidth
+        toY: sheet.y
+        tileW: panel.tileW
+        tileH: panel.tileH
+    }
+    // ── a tap on Hyprland: its options ──────────────────────────────────
+    HyprMenu {
+        id: hyprPanel
+        toX: sheet.x
+        toW: panel.cardWidth
+        toY: sheet.y
+        tileW: panel.tileW
+        tileH: panel.tileH
     }
 
     // a pull that ended without its "let go" (the touch grab lost): never

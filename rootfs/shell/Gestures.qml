@@ -58,7 +58,7 @@ PanelWindow {
     }
     function back() {
         if (island.expanded) { island.close(); return }
-        if (panel.expanded)  { panel.close(); return }
+        if (panel.expanded)  { panel.back(); return }
         if (drawer.expanded) { drawer.close(); return }
         if (recents.shown)   { recents.close(); return }
         if (Status.keyboardShown) { Status.setKeyboard(false); return }

@@ -17,10 +17,32 @@ local function nx769j_rotation()
 end
 local ROTATION = nx769j_rotation()
 
+-- Options changed from the quick settings (HyprSettings.qml): lines
+-- "option.with.dots = Lua value"; applied at the end of this file.
+local function nx769j_settings()
+    local out = {}
+    local f = io.open(os.getenv("HOME") .. "/.local/state/nx769j-hypr.conf")
+    if not f then
+        return out
+    end
+    for line in f:lines() do
+        local key, text = line:match("^([%w_.]+) = (.+)$")
+        local chunk = key and load("return " .. text, key, "t", {})
+        local ok, value = pcall(chunk or error)
+        if ok and value ~= nil then
+            out[key] = value
+        end
+    end
+    f:close()
+    return out
+end
+local SETTINGS = nx769j_settings()
+local HZ = ({ [60] = 60, [90] = 90, [120] = 120 })[SETTINGS.hz] or 120
+
 -- The panel does 60, 90 and 120 Hz; "preferred" picks 60.
 hl.monitor({
     output    = "DSI-1",
-    mode      = "1116x2480@120",
+    mode      = "1116x2480@" .. HZ,
     position  = "0x0",
     scale     = 2,
     transform = ROTATION,
@@ -108,3 +130,18 @@ hl.window_rule({
     border_size = 0,
     rounding    = 0,
 })
+
+-- The quick settings' options, over everything above. One by one: a bad or
+-- unknown one (the plugin not loaded yet) must not stop the others.
+for key, value in pairs(SETTINGS) do
+    if key ~= "hz" then
+        local names = {}
+        for name in key:gmatch("[^.]+") do
+            names[#names + 1] = name
+        end
+        for i = #names, 1, -1 do
+            value = { [names[i]] = value }
+        end
+        pcall(hl.config, value)
+    end
+end

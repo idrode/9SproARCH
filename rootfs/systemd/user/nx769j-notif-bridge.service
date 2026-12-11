@@ -1,6 +1,6 @@
 [Unit]
 Description=Android (Droidloom) notifications to the phone shell
-After=droidloom.service
+After=graphical-session.target droidloom.service
 PartOf=graphical-session.target
 
 [Service]

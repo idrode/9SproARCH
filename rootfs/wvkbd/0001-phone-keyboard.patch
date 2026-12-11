@@ -76,7 +76,7 @@ index fd6591a..4b5f71b 100644
  };
  
 diff --git a/drw.c b/drw.c
-index 89ec8d8..419dfb5 100644
+index 89ec8d8..2209ebe 100644
 --- a/drw.c
 +++ b/drw.c
 @@ -219,6 +219,46 @@ drw_do_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
@@ -126,7 +126,7 @@ index 89ec8d8..419dfb5 100644
  void
  drw_fill_rectangle(struct drwsurf *d, Color color, uint32_t x, uint32_t y,
                     uint32_t w, uint32_t h, int rounding)
-@@ -276,10 +316,99 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
+@@ -276,10 +316,125 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
          cairo_destroy(drwbuf->cairo);
      drwbuf->cairo = cairo_create(drwbuf->cairo_surf);
      cairo_scale(drwbuf->cairo, drwsurf->scale, drwsurf->scale);
@@ -161,6 +161,32 @@ index 89ec8d8..419dfb5 100644
 +    int width, height;
 +    pango_layout_get_pixel_size(d->layout, &width, &height);
 +    cairo_move_to(d->cairo, x, y + ((int)h - height) / 2);
++    pango_cairo_show_layout(d->cairo, d->layout);
++    pango_layout_set_ellipsize(d->layout, PANGO_ELLIPSIZE_NONE);
++    cairo_restore(d->cairo);
++}
++
++void
++drw_draw_text_fit(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                  uint32_t w, uint32_t h, const char *label,
++                  PangoFontDescription *font_description)
++{
++    drwsurf_flip(ds);
++    struct drwbuf *d = ds->back_buffer;
++    drwsurf_damage(ds, x, y, w, h);
++
++    cairo_save(d->cairo);
++    pango_layout_set_font_description(d->layout, font_description);
++    cairo_set_source_rgba(
++        d->cairo, color.bgra[2] / (double)255, color.bgra[1] / (double)255,
++        color.bgra[0] / (double)255, color.bgra[3] / (double)255);
++    pango_layout_set_text(d->layout, label, -1);
++    pango_layout_set_width(d->layout, w * PANGO_SCALE);
++    pango_layout_set_height(d->layout, -1);
++    pango_layout_set_ellipsize(d->layout, PANGO_ELLIPSIZE_END);
++    int width, height;
++    pango_layout_get_pixel_size(d->layout, &width, &height);
++    cairo_move_to(d->cairo, x + ((int)w - width) / 2, y + ((int)h - height) / 2);
 +    pango_cairo_show_layout(d->cairo, d->layout);
 +    pango_layout_set_ellipsize(d->layout, PANGO_ELLIPSIZE_NONE);
 +    cairo_restore(d->cairo);
@@ -213,7 +239,7 @@ index 89ec8d8..419dfb5 100644
 +    cairo_rectangle(d->cairo, cx, cy, cw, ch);
 +    cairo_clip(d->cairo);
 +    cairo_set_operator(d->cairo, CAIRO_OPERATOR_OVER);
-+    cairo_set_source_rgba(d->cairo, 0.08, 0.10, 0.16, alpha / layers);
++    cairo_set_source_rgba(d->cairo, 0, 0, 0, alpha / layers); // neutral: a bluish one looked like the button left behind
 +    for (int i = 0; i < layers; i++) {
 +        double e = i * grow, l = x - e, t = y + drop - e;
 +        double ww = w + 2 * e, hh = h + 2 * e, r = rounding + e;
@@ -228,7 +254,7 @@ index 89ec8d8..419dfb5 100644
 +    cairo_restore(d->cairo);
 +}
 diff --git a/drw.h b/drw.h
-index 060cb00..ec2a50f 100644
+index 060cb00..51eee24 100644
 --- a/drw.h
 +++ b/drw.h
 @@ -45,6 +45,11 @@ void drw_do_clear(struct drwsurf *ds, uint32_t x, uint32_t y,
@@ -243,10 +269,15 @@ index 060cb00..ec2a50f 100644
  void drw_fill_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                          uint32_t w, uint32_t h, int rounding);
  void drw_over_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
-@@ -54,6 +59,20 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+@@ -54,6 +59,25 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                     uint32_t w, uint32_t h, uint32_t b, const char *label,
                     PangoFontDescription *font_description);
  
++/* centred, one line, cut with "…" if it does not fit */
++void drw_draw_text_fit(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                       uint32_t w, uint32_t h, const char *label,
++                       PangoFontDescription *font_description);
++
 +void drw_draw_text_left(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
 +                        uint32_t w, uint32_t h, const char *label,
 +                        PangoFontDescription *font_description);
@@ -265,16 +296,32 @@ index 060cb00..ec2a50f 100644
  
  #endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..dd7e3e8 100644
+index ea3be7e..2f82a4b 100644
 --- a/keyboard.c
 +++ b/keyboard.c
-@@ -1,4 +1,5 @@
+@@ -1,9 +1,13 @@
  #include "proto/virtual-keyboard-unstable-v1-client-protocol.h"
 +#include "proto/input-method-unstable-v2-protocol.h"
  #include <linux/input-event-codes.h>
  #include <stddef.h>
  #include <stdio.h>
-@@ -107,6 +108,19 @@ kbd_next_layer(struct kbd *kb, struct key *k, bool invert)
+ #include <sys/mman.h>
+ #include <ctype.h>
++#include <math.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <time.h>
+ #include "keyboard.h"
+ #include <linux/input-event-codes.h>
+@@ -12,6 +16,7 @@
+ #include "os-compatibility.h"
+ 
+ #define MAX_LAYERS 25
++#define KBD_LATE_MS 60 /* backspaces first, then the text */
+ 
+ /* lazy die macro */
+ #define die(...)                                                               \
+@@ -107,6 +112,19 @@ kbd_next_layer(struct kbd *kb, struct key *k, bool invert)
      kbd_switch_layout(kb, &kb->layouts[layer], layer_index);
  }
  
@@ -294,7 +341,7 @@ index ea3be7e..dd7e3e8 100644
  uint8_t
  kbd_get_rows(struct layout *l)
  {
-@@ -204,13 +218,56 @@ kbd_init(struct kbd *kb, struct layout *layouts, char *layer_names_list,
+@@ -204,13 +222,56 @@ kbd_init(struct kbd *kb, struct layout *layouts, char *layer_names_list,
      create_and_upload_keymap(kb, kb->layout->keymap_name, 0);
  }
  
@@ -352,7 +399,7 @@ index ea3be7e..dd7e3e8 100644
  
      struct key *k = l->keys;
      double rowlength = kbd_get_row_length(k);
-@@ -218,15 +275,19 @@ kbd_init_layout(struct layout *l, uint32_t width, uint32_t height)
+@@ -218,15 +279,19 @@ kbd_init_layout(struct layout *l, uint32_t width, uint32_t height)
      while (k->type != Last) {
          if (k->type == EndRow) {
              y += l->keyheight;
@@ -377,7 +424,7 @@ index ea3be7e..dd7e3e8 100644
              if (x < (rowwidth / rowlength) * (double)width) {
                  k->w++;
                  x++;
-@@ -242,7 +303,7 @@ kbd_get_row_length(struct key *k)
+@@ -242,7 +307,7 @@ kbd_get_row_length(struct key *k)
  {
      double l = 0.0;
      while ((k->type != Last) && (k->type != EndRow)) {
@@ -386,7 +433,7 @@ index ea3be7e..dd7e3e8 100644
          k++;
      }
      return l;
-@@ -255,6 +316,12 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
+@@ -255,6 +320,12 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
      struct key *k = l->keys;
      if (kb->debug)
          fprintf(stderr, "get key: +%d+%d\n", x, y);
@@ -399,7 +446,131 @@ index ea3be7e..dd7e3e8 100644
      while (k->type != Last) {
          if ((k->type != EndRow) && (k->type != Pad) && (k->type != Pad) &&
              (x >= k->x) && (y >= k->y) && (x < k->x + k->w) &&
-@@ -294,9 +361,462 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
+@@ -266,6 +337,123 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
+     return NULL;
+ }
+ 
++/* Text field input as of now takes words: suggestions and odds make sense. */
++static bool
++kbd_words_ok(struct kbd *kb)
++{
++    return (!kb->im_active || kb->im_plain) && !kb->mid_word;
++}
++
++/* The letter a key types (1..27), 0 if it is not a letter key. */
++static int
++kbd_letter(const struct key *k)
++{
++    if (k->scheme != 0 || (k->type != Code && k->type != Copy) || !k->label[0])
++        return 0;
++    int l, c = predict_letter(k->label, &l);
++    return k->label[l] ? 0 : c;
++}
++
++/* Height of a row of letters */
++static double
++kbd_row_height(struct kbd *kb)
++{
++    int rows = kbd_get_rows(kb->layout);
++    return kb->h / (kbd_row_floats(kb->layout->keys)
++                    ? rows - 2 + KBD_STRIP_ROW + KBD_BOTTOM_ROW : rows);
++}
++
++/* The key meant by a touch at x, y: first the usual offset of this user's
++ * finger is taken off; then, near the edge between letters, the letter that
++ * goes on with a word gets a larger share. The middle of a key is always
++ * that key. */
++struct key *
++kbd_touch_key(struct kbd *kb, int32_t x, int32_t y)
++{
++    x -= kb->touch_dx * kb->w / 10;
++    y -= kb->touch_dy * kbd_row_height(kb);
++    struct key *hit = kbd_get_key(kb, x < 0 ? 0 : x, y < 0 ? 0 : y);
++    if (!hit || !kbd_letter(hit) || !kbd_words_ok(kb) ||
++        (kb->mods & (Ctrl | Alt | Super | AltGr)))
++        return hit;
++    double w = hit->w, h = hit->h;
++    if (fabs(x - (hit->x + w / 2)) < 0.3 * w && fabs(y - (hit->y + h / 2)) < 0.32 * h)
++        return hit;
++    char word[PREDICT_LEN], prev[PREDICT_LEN];
++    double p[PREDICT_LETTERS];
++    if (!predict_split(kb->ctx, word, prev) || !predict_letters(word, p))
++        return hit;
++    struct key *best = hit;
++    double top = -1e9;
++    for (struct key *k = kb->layout->keys; k->type != Last; k++) {
++        int c = kbd_letter(k);
++        if (!c || !k->w)
++            continue;
++        double dx = (x - (k->x + k->w / 2.0)) / w, dy = (y - (k->y + k->h / 2.0)) / h;
++        if (fabs(dx) > 1 || fabs(dy) > 1)
++            continue;
++        double s = -dx * dx / (2 * 0.26 * 0.26) - dy * dy / (2 * 0.18 * 0.18) +
++                   log(0.6 * p[c] + 0.4 / (PREDICT_LETTERS - 1));
++        if (s > top) {
++            top = s;
++            best = k;
++        }
++    }
++    return best;
++}
++
++/* A letter was tapped: follow slowly where in the key the finger lands. */
++static void
++kbd_touch_learn(struct kbd *kb, struct key *k)
++{
++    if (!kbd_letter(k) || kb->landscape)
++        return;
++    double dx = (kb->press_x - (k->x + k->w / 2.0)) / k->w;
++    double dy = (kb->press_y - (k->y + k->h / 2.0)) / k->h;
++    if (fabs(dx) > 0.8 || fabs(dy) > 0.8)
++        return;
++    kb->touch_dx += 0.02 * (dx - kb->touch_dx);
++    kb->touch_dy += 0.02 * (dy - kb->touch_dy);
++    kb->touch_dx = fmax(-0.15, fmin(0.15, kb->touch_dx));
++    kb->touch_dy = fmax(-0.15, fmin(0.15, kb->touch_dy));
++}
++
++/* Only the two averages are kept, never what was typed. */
++static FILE *
++kbd_touch_file(const char *mode)
++{
++    char path[512];
++    const char *h = getenv("HOME");
++    if (!h)
++        return NULL;
++    snprintf(path, sizeof path, "%s/.local/state/wvkbd-touch", h);
++    return fopen(path, mode);
++}
++
++void
++kbd_touch_load(struct kbd *kb)
++{
++    FILE *f = kbd_touch_file("r");
++    double x, y;
++    if (!f)
++        return;
++    if (fscanf(f, "%lf %lf", &x, &y) == 2 && fabs(x) <= 0.15 && fabs(y) <= 0.15) {
++        kb->touch_dx = x;
++        kb->touch_dy = y;
++    }
++    fclose(f);
++}
++
++void
++kbd_touch_save(struct kbd *kb)
++{
++    FILE *f = kbd_touch_file("w");
++    if (!f)
++        return;
++    fprintf(f, "%.4f %.4f\n", kb->touch_dx, kb->touch_dy);
++    fclose(f);
++}
++
+ size_t
+ kbd_get_layer_index(struct kbd *kb, struct layout *l)
+ {
+@@ -294,9 +482,652 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
          zwp_virtual_keyboard_v1_key(vkbd, time, KEY_RIGHTALT, state);
  }
  
@@ -492,13 +663,75 @@ index ea3be7e..dd7e3e8 100644
 +            kbd_draw_key(kb, k, None);
 +}
 +
++/* Recompute the suggestions from ctx and redraw their panel. */
++void
++kbd_sug_update(struct kbd *kb)
++{
++    char word[PREDICT_LEN], prev[PREDICT_LEN];
++    kb->nsug = 0;
++    if (kbd_words_ok(kb) && predict_split(kb->ctx, word, prev))
++        kb->nsug = predict(prev, word, kb->sug);
++    if (kb->visible)
++        kbd_preview_draw(kb);
++}
++
++static void
++kbd_ctx_clear(struct kbd *kb)
++{
++    kb->ctx[0] = 0;
++    kb->last_key = monotime();
++}
++
++static void
++kbd_ctx_add(struct kbd *kb, const char *s)
++{
++    size_t l = strlen(kb->ctx), n = strlen(s);
++    if (n >= sizeof kb->ctx / 2)
++        return;
++    if (l + n >= sizeof kb->ctx) { // keep the newer half
++        size_t cut = l / 2;
++        while ((kb->ctx[cut] & 0xC0) == 0x80)
++            cut++;
++        memmove(kb->ctx, kb->ctx + cut, l - cut + 1);
++    }
++    strcat(kb->ctx, s);
++    kb->last_key = monotime();
++}
++
++static void
++kbd_ctx_backspace(struct kbd *kb)
++{
++    size_t l = strlen(kb->ctx);
++    while (l > 0 && (kb->ctx[l - 1] & 0xC0) == 0x80)
++        l--;
++    kb->ctx[l > 0 ? l - 1 : 0] = 0;
++    kb->last_key = monotime();
++}
++
++/* What the app says is before the cursor (kb->surr) wins over what was
++ * typed here, except right after a key: that report may be a key behind. */
++void
++kbd_ctx_sync(struct kbd *kb, bool new_field)
++{
++    if (!new_field && !kb->surr_ok) // nothing new (kitty sends these often)
++        return;
++    if (new_field && !kb->surr_ok)
++        kb->ctx[0] = 0;
++    else if (kb->surr_ok && (new_field || !kb->ctx[0] ||
++                             monotime() - kb->last_key > 150) &&
++             strcmp(kb->ctx, kb->surr)) {
++        strcpy(kb->ctx, kb->surr);
++        kb->auto_space = false;
++    }
++    kbd_sug_update(kb);
++}
++
 +static void
 +kbd_preview_clear(struct kbd *kb)
 +{
-+    if (!kb->preview[0])
-+        return;
++    kbd_ctx_clear(kb);
 +    kb->preview[0] = 0;
-+    kbd_preview_draw(kb);
++    kbd_sug_update(kb);
 +}
 +
 +static void
@@ -516,19 +749,19 @@ index ea3be7e..dd7e3e8 100644
 +        memmove(kb->preview, kb->preview + cut, l - cut + 1);
 +    }
 +    strcat(kb->preview, s);
-+    kbd_preview_draw(kb);
++    kbd_ctx_add(kb, s);
++    kbd_sug_update(kb);
 +}
 +
 +static void
 +kbd_preview_backspace(struct kbd *kb)
 +{
++    kbd_ctx_backspace(kb);
 +    size_t l = strlen(kb->preview);
-+    if (!l)
-+        return;
 +    while (l > 0 && (kb->preview[l - 1] & 0xC0) == 0x80)
 +        l--;
 +    kb->preview[l > 0 ? l - 1 : 0] = 0;
-+    kbd_preview_draw(kb);
++    kbd_sug_update(kb);
 +}
 +
 +/* Send text to the active text field (input method commit_string). False
@@ -562,12 +795,135 @@ index ea3be7e..dd7e3e8 100644
 +    }
 +}
 +
++/* One character with no key of its own, through a temporary keymap. */
++static void
++kbd_key_unicode(struct kbd *kb, uint32_t chr, uint32_t time)
++{
++    create_and_upload_keymap(kb, kb->layout->keymap_name, chr);
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods & ~(Shift | CapsLock), 0, 0, 0);
++    zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, WL_KEYBOARD_KEY_STATE_PRESSED);
++    zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, WL_KEYBOARD_KEY_STATE_RELEASED);
++    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++}
++
++int
++kbd_late_timeout(struct kbd *kb)
++{
++    if (!kb->late_text[0])
++        return -1;
++    int64_t left = kb->late_at - monotime();
++    return left > 0 ? (int)left : 0;
++}
++
++void
++kbd_late_flush(struct kbd *kb)
++{
++    if (!kb->late_text[0])
++        return;
++    if (kb->im && kb->im_active) {
++        zwp_input_method_v2_commit_string(kb->im, kb->late_text);
++        zwp_input_method_v2_commit(kb->im, kb->im_serial);
++    }
++    kb->late_text[0] = 0;
++}
++
++/* Replace the last `del` (as typed, end of ctx) with `ins`. */
++static void
++kbd_replace_tail(struct kbd *kb, const char *del, const char *ins, uint32_t time)
++{
++    size_t dl = strlen(del), cl = strlen(kb->ctx), sl = strlen(kb->surr);
++    int chars = 0;
++    for (const char *s = del; *s; s++)
++        chars += (*s & 0xC0) != 0x80;
++
++    // the app agrees on what is there: one atomic change
++    size_t tail = cl < 16 ? cl : 16;
++    while (tail < cl && (kb->ctx[cl - tail] & 0xC0) == 0x80)
++        tail++;
++    bool agree = kb->surr_ok && sl >= tail && dl <= cl &&
++                 !memcmp(kb->surr + sl - tail, kb->ctx + cl - tail, tail);
++    bool field = kb->im && kb->im_active;
++    kbd_late_flush(kb);
++    if (field && (agree || !dl)) {
++        if (dl)
++            zwp_input_method_v2_delete_surrounding_text(kb->im, dl, 0);
++        zwp_input_method_v2_commit_string(kb->im, ins);
++        zwp_input_method_v2_commit(kb->im, kb->im_serial);
++    } else {
++        zwp_virtual_keyboard_v1_modifiers(kb->vkbd, 0, 0, 0, 0);
++        for (int i = 0; i < chars; i++) {
++            zwp_virtual_keyboard_v1_key(kb->vkbd, time, KEY_BACKSPACE, WL_KEYBOARD_KEY_STATE_PRESSED);
++            zwp_virtual_keyboard_v1_key(kb->vkbd, time, KEY_BACKSPACE, WL_KEYBOARD_KEY_STATE_RELEASED);
++        }
++        zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++        if (field) {
++            // keys and text reach the app by different ways: let the
++            // backspaces get there first
++            snprintf(kb->late_text, sizeof kb->late_text, "%s", ins);
++            kb->late_at = monotime() + KBD_LATE_MS;
++        } else {
++            for (const char *s = ins; *s; s++)
++                if ((*s & 0xC0) != 0x80)
++                    kbd_key_unicode(kb, utf8_first(s), time);
++        }
++    }
++    for (int i = 0; i < chars; i++)
++        kbd_preview_backspace(kb);
++    kbd_preview_add(kb, ins);
++}
++
++/* , . ? right after a suggestion: they take the place of its space. */
++static bool
++kbd_after_suggestion(struct kbd *kb, const char *s, uint32_t time)
++{
++    bool space = kb->auto_space;
++    kb->auto_space = false;
++    if (!space || (kb->mods & (Ctrl | Alt | Super | AltGr)) ||
++        !s[0] || s[1] || !strchr(".,;:!?)", s[0]))
++        return false;
++    kbd_replace_tail(kb, " ", s, time);
++    return true;
++}
++
++/* Panel slots from the left: 2nd, best, 3rd. With fewer, best first. */
++static int
++kbd_sug_at(struct kbd *kb, int slot)
++{
++    if (kb->nsug < 3)
++        return slot < kb->nsug ? slot : -1;
++    return slot == 0 ? 1 : slot == 1 ? 0 : 2;
++}
++
++static void
++kbd_sug_pick(struct kbd *kb, int slot, uint32_t time)
++{
++    char word[PREDICT_LEN], prev[PREDICT_LEN], ins[PREDICT_LEN + 2];
++    int i = kbd_sug_at(kb, slot);
++    if (i < 0 || !predict_split(kb->ctx, word, prev))
++        return;
++    const char *s = kb->sug[i];
++    size_t same = 0; // keep what is already right
++    while (word[same] && word[same] == s[same])
++        same++;
++    while (same && ((word[same] & 0xC0) == 0x80 || (s[same] & 0xC0) == 0x80))
++        same--;
++    snprintf(ins, sizeof ins, "%s ", s + same);
++    kbd_replace_tail(kb, word + same, ins, time);
++    kb->auto_space = true;
++    if (kb->mods & Shift)
++        kbd_unlatch_mods(kb, time);
++}
++
 +/* Type one unicode character: as text into the active field, else through
 + * a temporary keymap (as Copy keys do). */
 +static void
 +kbd_type_unicode(struct kbd *kb, const char *s, uint32_t time)
 +{
 +    uint32_t chr = utf8_first(s);
++    if (kbd_after_suggestion(kb, s, time)) {
++        kbd_unlatch_mods(kb, time);
++        return;
++    }
 +    kbd_preview_add(kb, s);
 +    char one[5];
 +    utf8_encode(chr, one);
@@ -575,11 +931,7 @@ index ea3be7e..dd7e3e8 100644
 +        kbd_unlatch_mods(kb, time);
 +        return;
 +    }
-+    create_and_upload_keymap(kb, kb->layout->keymap_name, chr);
-+    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods & ~(Shift | CapsLock), 0, 0, 0);
-+    zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, WL_KEYBOARD_KEY_STATE_PRESSED);
-+    zwp_virtual_keyboard_v1_key(kb->vkbd, time, 127, WL_KEYBOARD_KEY_STATE_RELEASED);
-+    zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
++    kbd_key_unicode(kb, chr, time);
 +    kbd_unlatch_mods(kb, time);
 +}
 +
@@ -755,7 +1107,9 @@ index ea3be7e..dd7e3e8 100644
 +    if (kb->pending_fired) // held: the flick char is chosen already
 +        return true;
 +    // stay on this key wherever the finger goes; down far enough = flick
-+    bool down = y - kb->press_y > (int32_t)p->h / 3;
++    // (and mostly down: a fast thumb also slides a bit sideways)
++    int32_t fx = abs(x - kb->press_x), fy = y - kb->press_y;
++    bool down = fy > (int32_t)p->h * 0.4 && fy > fx;
 +    if (down != kb->flick_active) {
 +        kb->flick_active = down;
 +        if (kb->show_popup)
@@ -824,6 +1178,12 @@ index ea3be7e..dd7e3e8 100644
  void
  kbd_unpress_key(struct kbd *kb, uint32_t time)
  {
++    if (kb->sug_press >= 0) {
++        int slot = kb->sug_press;
++        kb->sug_press = -1;
++        kbd_sug_pick(kb, slot, time);
++        kbd_preview_draw(kb);
++    }
 +    if (kb->pending) {
 +        struct key *p = kb->pending;
 +        bool fired = kb->pending_fired;
@@ -855,6 +1215,7 @@ index ea3be7e..dd7e3e8 100644
 +            kbd_clear_last_popup(kb);
 +        } else {
 +            // short press: do what the key normally does, then release it
++            kbd_touch_learn(kb, p);
 +            kbd_press_key_now(kb, p, time);
 +        }
 +    }
@@ -862,7 +1223,7 @@ index ea3be7e..dd7e3e8 100644
      bool unlatch_shift, unlatch_ctrl, unlatch_alt, unlatch_super, unlatch_altgr, unlatch_tab;
      unlatch_shift = unlatch_ctrl = unlatch_alt = unlatch_super = unlatch_altgr = unlatch_tab = false;
      if (kb->last_press) {
-@@ -308,8 +828,10 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -308,10 +1139,15 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
  
          if (kb->last_press->type == Copy) {
              if (kb->debug) fprintf(stderr, "release copy key (unlatch_shift=%d, mods=%d)\n", unlatch_shift, kb->mods);
@@ -874,8 +1235,13 @@ index ea3be7e..dd7e3e8 100644
 +            kb->copy_committed = false;
          } else {
              if (kb->debug) fprintf(stderr, "release key %d", kb->last_press->code);
++            // held: the app repeated it, no idea how much is gone
++            if (kb->last_press->code == KEY_BACKSPACE && monotime() - kb->last_key > 300)
++                kbd_preview_clear(kb), kbd_ctx_sync(kb, false);
              if ((kb->shift_space_is_tab) && (kb->last_press->code == KEY_SPACE) && (unlatch_shift)) {
-@@ -356,6 +878,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+                 // shift + space is tab
+                 unlatch_shift = false;
+@@ -356,6 +1192,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
          if (kb->compose >= 2) {
              kb->compose = 0;
              kbd_switch_layout(kb, kb->last_abc_layout, kb->last_abc_index);
@@ -890,7 +1256,26 @@ index ea3be7e..dd7e3e8 100644
          } else if (unlatch_shift||unlatch_ctrl||unlatch_alt||unlatch_super||unlatch_altgr||unlatch_tab) {
              kbd_draw_layout(kb);
          } else {
-@@ -379,6 +909,12 @@ kbd_release_key(struct kbd *kb, uint32_t time)
+@@ -366,6 +1210,18 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+     }
+ }
+ 
++/* The touch became something else (a gesture): type nothing. */
++void
++kbd_touch_cancel(struct kbd *kb, uint32_t time)
++{
++    kb->pending = NULL;
++    kb->pending_fired = kb->flick_active = kb->hide_pending = false;
++    kb->alt_n = 0;
++    kb->sug_press = -1;
++    kbd_release_key(kb, time);
++    kbd_draw_layout(kb);
++}
++
+ void
+ kbd_release_key(struct kbd *kb, uint32_t time)
+ {
+@@ -379,16 +1235,25 @@ kbd_release_key(struct kbd *kb, uint32_t time)
      }
  
      kbd_clear_last_popup(kb);
@@ -903,7 +1288,11 @@ index ea3be7e..dd7e3e8 100644
  }
  
  void
-@@ -388,7 +924,8 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+ {
+     struct key *intersect_key;
++    if (kb->sug_press >= 0) // a suggestion: picked where it was touched
++        return;
      intersect_key = kbd_get_key(kb, x, y);
  
      // Ignore keyboard motion until a new key is reached.
@@ -913,11 +1302,21 @@ index ea3be7e..dd7e3e8 100644
          return;
      }
  
-@@ -416,6 +953,30 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+@@ -416,6 +1281,40 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
  
  void
  kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
 +{
++    kbd_late_flush(kb);
++    if (k->type == Preview) {
++        int slot = (kb->press_x - (int32_t)k->x) * PREDICT_MAX / (int32_t)k->w;
++        slot = slot < 0 ? 0 : slot >= PREDICT_MAX ? PREDICT_MAX - 1 : slot;
++        if (kbd_sug_at(kb, slot) >= 0) {
++            kb->sug_press = slot;
++            kbd_preview_draw(kb);
++        }
++        return;
++    }
 +    if (k->type == Hide) {
 +        kb->hide_pending = true;
 +        kbd_draw_key(kb, k, Press);
@@ -944,7 +1343,7 @@ index ea3be7e..dd7e3e8 100644
  {
      if ((kb->compose == 1) && (k->type != Compose) && (k->type != Mod)) {
          if ((k->type == NextLayer) || (k->type == BackLayer) ||
-@@ -438,7 +999,31 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -438,7 +1337,40 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
      }
  
      switch (k->type) {
@@ -963,7 +1362,16 @@ index ea3be7e..dd7e3e8 100644
 +        kbd_draw_float_row(kb);
 +        break;
      case Code:
-+        if (!((kb->mods | k->code_mod) & (Ctrl | Alt | Super))) {
++        if (kb->auto_space && k->code == KEY_SPACE && !kb->mods && !k->code_mod) {
++            kb->auto_space = false; // the suggestion brought it already
++            kbd_draw_key(kb, k, Unpress);
++            break;
++        }
++        kb->auto_space = false;
++        if ((kb->mods | k->code_mod) & (Ctrl | Alt | Super)) {
++            kbd_ctx_clear(kb); // a shortcut: who knows where the cursor is
++            kbd_sug_update(kb);
++        } else {
 +            if (k->code == KEY_BACKSPACE)
 +                kbd_preview_backspace(kb);
 +            else if (k->code == KEY_SPACE && !(kb->mods & Shift))
@@ -976,7 +1384,7 @@ index ea3be7e..dd7e3e8 100644
          if (k->code_mod) {
              zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, k->code_mod, WL_KEYBOARD_KEY_STATE_PRESSED);
              if (k->reset_mod) {
-@@ -474,6 +1059,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -474,6 +1406,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Mod:
@@ -989,7 +1397,7 @@ index ea3be7e..dd7e3e8 100644
          kb->mods ^= k->code;
          if (kb->mods & k->code) {
              if (kb->debug)
-@@ -496,6 +1087,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -496,6 +1434,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
          break;
      case Layout:
@@ -1000,15 +1408,19 @@ index ea3be7e..dd7e3e8 100644
          // switch to the layout determined by the key
          kbd_switch_layout(kb, k->layout, kbd_get_layer_index(kb, k->layout));
          // reset previous layout to default/first so we don't get any weird
-@@ -540,10 +1135,21 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -540,10 +1482,25 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Copy:
 -        // copy code as unicode chr by setting a temporary keymap
-+        kbd_preview_add(kb, kbd_label(kb, k));
          kb->last_swipe = kb->last_press = k;
          kb->last_press_offset = time - monotime();
          kbd_draw_key(kb, k, Press);
++        if (kbd_after_suggestion(kb, kbd_label(kb, k), time)) {
++            kb->copy_committed = true;
++            break;
++        }
++        kbd_preview_add(kb, kbd_label(kb, k));
 +        {
 +            char u[5];
 +            utf8_encode((kb->mods & Shift) ? k->code_mod : k->code, u);
@@ -1023,7 +1435,7 @@ index ea3be7e..dd7e3e8 100644
          if (kb->mods & Shift) {
              if (kb->debug)
                      fprintf(stderr, "Pressing copy key (with shift)\n");
-@@ -640,63 +1246,194 @@ kbd_clear_last_popup(struct kbd *kb)
+@@ -640,63 +1597,229 @@ kbd_clear_last_popup(struct kbd *kb)
      }
  }
  
@@ -1051,8 +1463,9 @@ index ea3be7e..dd7e3e8 100644
 +kbd_draw_button(struct kbd *kb, struct key *k, enum key_draw_type type)
 +{
 +    static PangoFontDescription *icon_font, *btn_font, *tile_icon_font, *tile_font, *big_font,
-+        *key_icon_font, *key_text_font, *hint_font;
++        *key_icon_font, *key_text_font, *hint_font, *super_font;
 +    if (!icon_font) {
++        super_font = pango_font_description_from_string(KBD_SUPER_FONT);
 +        icon_font = pango_font_description_from_string(KBD_ICON_FONT);
 +        btn_font = pango_font_description_from_string(KBD_BTN_FONT);
 +        tile_icon_font = pango_font_description_from_string(KBD_TILE_ICON_FONT);
@@ -1119,6 +1532,7 @@ index ea3be7e..dd7e3e8 100644
 +    if (!tile) {
 +        drw_draw_text(kb->surf, ink, k->x, k->y, k->w, k->h, B, icon,
 +                      space     ? btn_font
++                      : cp == 0xF120 ? super_font
 +                      : !floats ? ((unsigned char)icon[0] < 0x80 ? key_text_font : key_icon_font)
 +                      : glyph ? icon_font : btn_font);
 +        return;
@@ -1127,6 +1541,35 @@ index ea3be7e..dd7e3e8 100644
 +                  glyph ? tile_icon_font : big_font);
 +    drw_draw_text(kb->surf, ink, k->x, k->y + B + h * 0.58, k->w, h * 0.32, 0, k->label,
 +                  tile_font);
++}
++
++/* The suggestions on the preview panel k, with opacity a. */
++static void
++kbd_draw_suggestions(struct kbd *kb, struct key *k, double a)
++{
++    static PangoFontDescription *font, *best_font;
++    if (!font) {
++        font = pango_font_description_from_string(KBD_SUG_FONT);
++        best_font = pango_font_description_from_string(KBD_SUG_BEST_FONT);
++    }
++    const uint32_t B = KBD_KEY_BORDER;
++    Color ink = KBD_BTN_TEXT, line = KBD_FLICK_COLOR, press = KBD_BTN_COLOR;
++    ink.bgra[3] *= a;
++    line.bgra[3] = 110 * a;
++    press.bgra[3] *= a;
++    uint32_t h = k->h - 2 * B;
++    for (int s = 0; s < PREDICT_MAX; s++) {
++        uint32_t x0 = k->x + k->w * s / PREDICT_MAX, x1 = k->x + k->w * (s + 1) / PREDICT_MAX;
++        int i = kbd_sug_at(kb, s);
++        if (i < 0)
++            continue;
++        if (s == kb->sug_press)
++            drw_over_rectangle(kb->surf, press, x0 + B, k->y + B, x1 - x0 - 2 * B, h, h / 2);
++        else if (s && s - 1 != kb->sug_press)
++            drw_over_rectangle(kb->surf, line, x0, k->y + B + h / 4, 1, h / 2, 0);
++        drw_draw_text_fit(kb->surf, ink, x0 + 2 * B, k->y, x1 - x0 - 4 * B, k->h,
++                          kb->sug[i], i == 0 ? best_font : font);
++    }
 +}
 +
  void
@@ -1199,6 +1642,10 @@ index ea3be7e..dd7e3e8 100644
 +        panel.bgra[3] *= a;
 +        pt.bgra[3] *= a;
 +        draw_over_inset(kb->surf, k->x, k->y, k->w, k->h, B, panel, r);
++        if (kb->nsug) {
++            kbd_draw_suggestions(kb, k, a);
++            return;
++        }
 +        drw_draw_text_left(kb->surf, pt, k->x + B + r, k->y, k->w - 2 * (B + r), k->h,
 +                           kb->preview, pf);
 +        return;
@@ -1264,7 +1711,7 @@ index ea3be7e..dd7e3e8 100644
      }
  }
  
-@@ -708,15 +1445,17 @@ kbd_draw_layout(struct kbd *kb)
+@@ -708,15 +1831,17 @@ kbd_draw_layout(struct kbd *kb)
      if (kb->debug)
          fprintf(stderr, "Draw layout\n");
  
@@ -1290,10 +1737,18 @@ index ea3be7e..dd7e3e8 100644
              continue;
          }
 diff --git a/keyboard.h b/keyboard.h
-index f1cf4c0..9b17dce 100644
+index f1cf4c0..fc5f99f 100644
 --- a/keyboard.h
 +++ b/keyboard.h
-@@ -24,6 +24,9 @@ enum key_type {
+@@ -2,6 +2,7 @@
+ #define __KEYBOARD_H
+ 
+ #include "drw.h"
++#include "predict.h"
+ 
+ #define MAX_LAYERS 25
+ 
+@@ -24,6 +25,9 @@ enum key_type {
  	NextLayer, // Layout switch to the next layout in the layers sequence
  	Compose,   // Compose modifier key, switches to a specific associated layout
  	           // upon next keypress
@@ -1303,7 +1758,7 @@ index f1cf4c0..9b17dce 100644
  	EndRow,    // Incidates the end of a key row
  	Last,      // Indicated the end of a layout
  };
-@@ -80,6 +83,25 @@ struct key {
+@@ -80,6 +84,25 @@ struct key {
  	uint8_t scheme;          // index of the scheme to use
  	bool reset_mod;          /* reset modifiers when clicked */
  
@@ -1329,7 +1784,7 @@ index f1cf4c0..9b17dce 100644
  	// actual coordinates on the surface (pixels), will be computed automatically
  	// for all keys
  	uint32_t x, y, w, h;
-@@ -91,6 +113,7 @@ struct layout {
+@@ -91,6 +114,7 @@ struct layout {
  	const char *name;
  	bool abc; //is this an alphabetical/abjad layout or not? (i.e. something that is a primary input layout)
  	uint32_t keyheight; // absolute height (pixels)
@@ -1337,7 +1792,7 @@ index f1cf4c0..9b17dce 100644
  };
  
  struct kbd {
-@@ -105,6 +128,8 @@ struct kbd {
+@@ -105,6 +129,8 @@ struct kbd {
  	bool print_intersect;
  	uint32_t w, h;
  	int corner_radius;
@@ -1346,7 +1801,7 @@ index f1cf4c0..9b17dce 100644
  	double scale;
  	double preferred_scale, preferred_fractional_scale;
  	bool landscape;
-@@ -120,6 +145,14 @@ struct kbd {
+@@ -120,6 +146,14 @@ struct kbd {
  	size_t last_abc_index; //the layer index of the last alphabetical layout
  	int64_t last_press_offset; // Delta between processor and compositor time during `last_press`
  
@@ -1361,7 +1816,7 @@ index f1cf4c0..9b17dce 100644
  	struct layout *layouts;
  	struct Output *output; //only used to keep track of landscape flipping, never dereferenced
  	enum layout_id *layers;
-@@ -129,7 +162,25 @@ struct kbd {
+@@ -129,7 +163,44 @@ struct kbd {
  	struct drwsurf *popup_surf;
  	struct zwp_virtual_keyboard_v1 *vkbd;
  
@@ -1384,10 +1839,29 @@ index f1cf4c0..9b17dce 100644
 +	bool strip_open;
 +	char preview[256];         // text typed since the last enter / cursor move
 +	void (*on_hide)(void);
++
++	/* Word suggestions, shown on the Preview panel (predict.c) */
++	bool visible;              // the surface can be drawn on
++	char ctx[256];             // text before the cursor, as far as known
++	bool mid_word;             // cursor inside a word, or a selection
++	char sug[PREDICT_MAX][PREDICT_LEN]; // best first
++	int nsug;
++	int sug_press;             // slot under the finger, -1 none
++	bool auto_space;           // the last space came with a suggestion
++	bool im_plain;             // the field takes words (not a password, url...)
++	bool surr_ok;              // the app reports the text around the cursor
++	char surr[256];            // ... up to the cursor
++	int64_t last_key;          // monotime() of the last change to ctx
++	char late_text[PREDICT_LEN + 2]; // sent at late_at, after backspaces
++	int64_t late_at;
++
++	/* Usual distance from the middle of a letter to where it is touched,
++	 * in letter keys (learned), taken off every touch */
++	double touch_dx, touch_dy;
  };
  
  void draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
-@@ -158,6 +209,13 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
+@@ -158,6 +229,21 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
  void kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index);
  void create_and_upload_keymap(struct kbd *kb, const char *name, uint32_t comp_unichr);
  int64_t monotime();
@@ -1397,15 +1871,23 @@ index f1cf4c0..9b17dce 100644
 +int kbd_anim_timeout(struct kbd *kb);
 +void kbd_anim_step(struct kbd *kb);
 +bool kbd_touch_motion(struct kbd *kb, uint32_t time, int32_t x, int32_t y);
++struct key *kbd_touch_key(struct kbd *kb, int32_t x, int32_t y);
++void kbd_touch_cancel(struct kbd *kb, uint32_t time);
++void kbd_touch_load(struct kbd *kb);
++void kbd_touch_save(struct kbd *kb);
++void kbd_sug_update(struct kbd *kb);
++void kbd_ctx_sync(struct kbd *kb, bool new_field);
++int kbd_late_timeout(struct kbd *kb);
++void kbd_late_flush(struct kbd *kb);
 +#define KBD_LONG_PRESS_MS 380
  
  #ifndef LAYOUT
  #error "make sure to define LAYOUT"
 diff --git a/layout.mobintl.h b/layout.mobintl.h
-index d42c19f..a4f56b4 100644
+index d42c19f..605221c 100644
 --- a/layout.mobintl.h
 +++ b/layout.mobintl.h
-@@ -6,11 +6,49 @@
+@@ -6,11 +6,52 @@
  #define KBD_PIXEL_LANDSCAPE_HEIGHT 120
  
  /* spacing around each key */
@@ -1415,12 +1897,15 @@ index d42c19f..a4f56b4 100644
 +#define KBD_ICON_FONT "Material Symbols Rounded 16 @wght=500"
 +#define KBD_TILE_ICON_FONT "Material Symbols Rounded 19 @FILL=1,wght=500"
 +#define KBD_KEY_ICON_FONT "Material Symbols Rounded 19 @wght=500" /* ⇧, ⏎, ❖, delete */
++#define KBD_SUPER_FONT "CaskaydiaCove Nerd Font Propo 17" /* terminal icon on Super */
++#define KBD_SUG_FONT "Roboto 14"        /* suggestions */
++#define KBD_SUG_BEST_FONT "Roboto Bold 14" /* the likeliest one, in the middle */
 +#define KBD_KEY_TEXT_FONT "Roboto Medium 15" /* ?123, ABC */
 +#define KBD_BTN_FONT "Roboto Medium 12"
 +#define KBD_TILE_FONT "Roboto Medium 10"
 +#define KBD_TILE_BIG_FONT "Roboto Medium 17"
 +#define KBD_BTN_COLOR {.bgra = {222, 203, 190, 255}}       /* tonal #BECBDE */
-+#define KBD_BTN_PRESS_COLOR {.bgra = {245, 235, 228, 255}} /* #E4EBF5 */
++#define KBD_BTN_PRESS_COLOR {.bgra = {255, 255, 255, 255}} /* pure white, no blue left */
 +#define KBD_BTN_TEXT {.bgra = {43, 28, 16, 255}}           /* #101C2B */
 +#define KBD_BTN_RED_COLOR {.bgra = {206, 210, 249, 255}}   /* #F9D2CE */
 +#define KBD_BTN_RED_PRESS_COLOR {.bgra = {232, 234, 253, 255}} /* #FDEAE8 */
@@ -1456,7 +1941,7 @@ index d42c19f..a4f56b4 100644
  	FullWide,
  	Special,
  	SpecialPad,
-@@ -64,11 +102,14 @@ enum layout_id {
+@@ -64,11 +105,14 @@ enum layout_id {
  	ComposeCyrChe,
  	ComposeCyrG,
  	ComposeCyrK,
@@ -1472,7 +1957,7 @@ index d42c19f..a4f56b4 100644
    keys_cyrillic[], keys_arabic[], keys_persian[], keys_georgian[], keys_greek[], keys_hebrew[],
    keys_emoji[], keys_nav[], keys_landscape[], keys_landscape_special[], keys_compose_a[],
    keys_compose_e[], keys_compose_y[], keys_compose_u[], keys_compose_i[],
-@@ -81,12 +122,20 @@ static struct key keys_full[], keys_full_wide[], keys_special[], keys_specialpad
+@@ -81,12 +125,20 @@ static struct key keys_full[], keys_full_wide[], keys_special[], keys_specialpad
    keys_compose_cyr_i[], keys_compose_cyr_j[], keys_compose_cyr_e[],
    keys_compose_cyr_u[], keys_compose_cyr_l[], keys_compose_cyr_n[],
    keys_compose_cyr_tse[], keys_compose_cyr_che[], keys_compose_cyr_g[],
@@ -1494,7 +1979,7 @@ index d42c19f..a4f56b4 100644
    [FullWide] = {keys_full_wide, "latin", "fullwide", true},
    [Special] = {keys_special, "latin", "special", false},
    [SpecialPad] = {keys_specialpad, "latin", "specialpad", false},
-@@ -244,6 +293,343 @@ static struct key keys_full[] = {
+@@ -244,6 +296,343 @@ static struct key keys_full[] = {
    {"", "", 0.0, Last},
  };
  
@@ -1715,7 +2200,7 @@ index d42c19f..a4f56b4 100644
 +  {"", "", 0.0, EndRow},
 +  {"?123", "?123", 1.5, Layout, .layout = &layouts[IPadNum], .scheme = 1, .icon = "?123"},
 +  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
-+  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "❖", .long_layout = &layouts[Shortcuts]},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "", .long_layout = &layouts[Shortcuts]},
 +  {"", "Tab", 4.0, Code, KEY_SPACE, .icon = ""},
 +  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
 +  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1, .icon = ""},
@@ -1758,7 +2243,7 @@ index d42c19f..a4f56b4 100644
 +  {"", "", 0.0, EndRow},
 +  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1, .icon = "ABC"},
 +  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
-+  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "❖", .long_layout = &layouts[Shortcuts]},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "", .long_layout = &layouts[Shortcuts]},
 +  {"", "Tab", 4.0, Code, KEY_SPACE, .icon = ""},
 +  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
 +  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1, .icon = ""},
@@ -1801,7 +2286,7 @@ index d42c19f..a4f56b4 100644
 +  {"", "", 0.0, EndRow},
 +  {"ABC", "ABC", 1.5, BackLayer, .scheme = 1, .icon = "ABC"},
 +  {",", ",", 1.0, Copy, 0x002C, 0, 0x002C, .flick = "!", .flick_chr = 0x0021, .alts = "¡ ; …"},
-+  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "❖", .long_layout = &layouts[Shortcuts]},
++  {"❖", "❖", 1.0, Mod, Super, .scheme = 1, .icon = "", .long_layout = &layouts[Shortcuts]},
 +  {"", "Tab", 4.0, Code, KEY_SPACE, .icon = ""},
 +  {".", ".", 1.0, Copy, 0x002E, 0, 0x002E, .flick = "?", .flick_chr = 0x003F, .alts = "¿ : …"},
 +  {"⏎", "⏎", 1.5, Code, KEY_ENTER, .scheme = 1, .icon = ""},
@@ -1839,7 +2324,7 @@ index d42c19f..a4f56b4 100644
    {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
    {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
 diff --git a/main.c b/main.c
-index 221fecc..6deaf7a 100644
+index 221fecc..9325298 100644
 --- a/main.c
 +++ b/main.c
 @@ -11,6 +11,10 @@
@@ -1873,7 +2358,13 @@ index 221fecc..6deaf7a 100644
  static void refresh_available_dimension();
  
  /* drawing */
-@@ -74,6 +91,25 @@ static uint32_t height, normal_height, landscape_height;
+@@ -69,11 +86,34 @@ static uint32_t anchor = ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
+ static bool run_display = true;
+ static int cur_x = -1, cur_y = -1;
+ static bool cur_press = false;
++static int32_t touch_id = -1; // the finger being followed
+ static struct kbd keyboard;
+ static uint32_t height, normal_height, landscape_height;
  static int rounding = DEFAULT_ROUNDING;
  static bool hidden = false;
  static bool im_auto = false;
@@ -1895,20 +2386,48 @@ index 221fecc..6deaf7a 100644
 +static bool im_pending = false; // activate/deactivate since the last done
 +static bool im_shown = false;   // currently visible because of a text field
 +static int64_t im_hide_at = 0;  // monotime() deadline of a pending hide
++// state of the text field, applied on done
++static bool im_new = false, im_plain = true, im_surr_set = false, im_mid_word = false;
++static char im_surr[256];
 +static void write_state(void);
  static uint32_t custom_width = 0;
  static double width_ratio = 1.0;
  static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
-@@ -269,6 +305,8 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
-     kbd_unpress_key(&keyboard, time);
+@@ -266,9 +306,14 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+     touch_x = wl_fixed_to_int(x);
+     touch_y = wl_fixed_to_int(y);
  
-     next_key = kbd_get_key(&keyboard, touch_x, touch_y);
++    // two thumbs: the new finger ends the other one's key and is the only
++    // one followed from now on
+     kbd_unpress_key(&keyboard, time);
++    touch_id = id;
+ 
+-    next_key = kbd_get_key(&keyboard, touch_x, touch_y);
++    next_key = kbd_touch_key(&keyboard, touch_x, touch_y);
 +    keyboard.press_x = touch_x;
 +    keyboard.press_y = touch_y;
      if (next_key) {
          kbd_press_key(&keyboard, next_key, time);
      } else if (keyboard.compose) {
-@@ -299,6 +337,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
+@@ -282,6 +327,9 @@ void
+ wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
+             uint32_t time, int32_t id)
+ {
++    if (id != touch_id)
++        return;
++    touch_id = -1;
+     if(!layer_surface_configured || !popup_xdg_surface_configured) {
+         return;
+     }
+@@ -293,12 +341,18 @@ void
+ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
+                 int32_t id, wl_fixed_t x, wl_fixed_t y)
+ {
++    if (id != touch_id)
++        return;
+     if(!layer_surface_configured || !popup_xdg_surface_configured) {
+         return;
+     }
  
      uint32_t touch_x, touch_y;
  
@@ -1919,12 +2438,34 @@ index 221fecc..6deaf7a 100644
      touch_x = wl_fixed_to_int(x);
      touch_y = wl_fixed_to_int(y);
  
-@@ -529,13 +571,13 @@ static const struct wp_fractional_scale_v1_listener
+@@ -317,7 +371,8 @@ wl_touch_cancel(void *data, struct wl_touch *wl_touch)
+         return;
+     }
+ 
+-    kbd_release_key(&keyboard, 0);
++    touch_id = -1;
++    kbd_touch_cancel(&keyboard, (uint32_t)(monotime() + keyboard.last_press_offset));
+ }
+ 
+ void
+@@ -381,6 +436,8 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer, uint32_t serial,
+ 
+     if (cur_press && cur_x >= 0 && cur_y >= 0) {
+         next_key = kbd_get_key(&keyboard, cur_x, cur_y);
++        keyboard.press_x = cur_x;
++        keyboard.press_y = cur_y;
+         if (next_key) {
+             kbd_press_key(&keyboard, next_key, time);
+         } else if (keyboard.compose) {
+@@ -529,19 +586,34 @@ static const struct wp_fractional_scale_v1_listener
  void
  im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
 -    show();
 +    im_pending = true;
++    im_new = true; // surrounding text and type start afresh
++    im_surr_set = false;
++    im_plain = true;
  }
  
  void
@@ -1935,12 +2476,48 @@ index 221fecc..6deaf7a 100644
  }
  
  void
-@@ -557,6 +599,18 @@ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2
+ im_surrounding_text(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+                     const char *text, uint32_t cursor, uint32_t anchor)
+ {
++    size_t len = strlen(text);
++    if (cursor > len)
++        cursor = len;
++    // the last bytes before the cursor, from the start of a character
++    size_t from = cursor >= sizeof im_surr ? cursor - sizeof im_surr + 1 : 0;
++    while (from < cursor && (text[from] & 0xC0) == 0x80)
++        from++;
++    memcpy(im_surr, text + from, cursor - from);
++    im_surr[cursor - from] = 0;
++    int l;
++    im_mid_word = cursor != anchor || predict_letter(text + cursor, &l) != 0;
++    im_surr_set = true;
+ }
+ 
+ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+@@ -552,11 +624,36 @@ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_meth
+ void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
+                      uint32_t hint, uint32_t purpose)
+ {
++    // zwp_text_input_v3: hidden_text 0x40, sensitive_data 0x80; purposes
++    // normal 0, alpha 1, name 7, terminal 13 take words
++    im_plain = !(hint & 0xC0) && (purpose == 0 || purpose == 1 ||
++                                  purpose == 7 || purpose == 13);
+ }
+ 
  void
  im_done(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
 +    keyboard.im_serial++;            // commit() echoes the done count
 +    keyboard.im_active = im_pending; // characters go as text while true
++    keyboard.im_plain = im_plain;
++    keyboard.surr_ok = im_pending && im_surr_set;
++    keyboard.mid_word = keyboard.surr_ok && im_mid_word;
++    strcpy(keyboard.surr, keyboard.surr_ok ? im_surr : "");
++    if (im_pending) {
++        keyboard.visible = layer_surface_configured;
++        kbd_ctx_sync(&keyboard, im_new);
++        im_new = false;
++    }
 +    if (im_pending) {
 +        im_hide_at = 0;
 +        if (hidden && !im_show_at && im_tap_at &&
@@ -1954,7 +2531,7 @@ index 221fecc..6deaf7a 100644
  }
  
  void
-@@ -582,6 +636,8 @@ redimension_keyboard()
+@@ -582,6 +679,8 @@ redimension_keyboard()
          keyboard.w = custom_width;
      } else if (dock_mode != DOCK_FULL) {
          keyboard.w = (uint32_t)((double)available_width * width_ratio);
@@ -1963,7 +2540,7 @@ index 221fecc..6deaf7a 100644
      } else {
          keyboard.w = available_width;
      }
-@@ -606,8 +662,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+@@ -606,8 +705,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
      // Not what we expected, or redimension, refresh and restart
      if (keyboard.w != w || keyboard.h != h) {
          zwlr_layer_surface_v1_ack_configure(surface, serial);
@@ -1974,7 +2551,27 @@ index 221fecc..6deaf7a 100644
          return;
      };
  
-@@ -793,6 +851,26 @@ hide()
+@@ -656,6 +757,7 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+ 
+     zwlr_layer_surface_v1_ack_configure(surface, serial);
+ 
++    keyboard.visible = true;
+     kbd_resize(&keyboard, layouts, NumLayouts);
+     drwsurf_attach(&draw_surf);
+ }
+@@ -752,7 +854,11 @@ hide()
+ 
+     // Ensure active keys are released, so they're not repeated infinitely.
+     uint32_t time = (uint32_t) (monotime() + keyboard.last_press_offset);
++    keyboard.sug_press = -1;
+     kbd_unpress_key(&keyboard, time);
++    kbd_late_flush(&keyboard);
++    kbd_touch_save(&keyboard);
++    keyboard.visible = false;
+ 
+     if (wfs_draw_surf) {
+         wp_fractional_scale_v1_destroy(wfs_draw_surf);
+@@ -793,6 +899,26 @@ hide()
      draw_surf.attached = false;
  
      hidden = true;
@@ -2001,7 +2598,7 @@ index 221fecc..6deaf7a 100644
  }
  
  void
-@@ -803,6 +881,9 @@ show()
+@@ -803,6 +929,9 @@ show()
      }
  
      refresh_available_dimension();
@@ -2011,7 +2608,7 @@ index 221fecc..6deaf7a 100644
      redimension_keyboard();
  
      draw_surf.surf = wl_compositor_create_surface(compositor);
-@@ -836,13 +917,115 @@ show()
+@@ -836,13 +965,115 @@ show()
      }
      zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
      zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
@@ -2127,7 +2724,7 @@ index 221fecc..6deaf7a 100644
  }
  
  void
-@@ -922,6 +1105,7 @@ main(int argc, char **argv)
+@@ -922,6 +1153,7 @@ main(int argc, char **argv)
      keyboard.layers = (enum layout_id *)&layers;
      keyboard.landscape_layers = (enum layout_id *)&landscape_layers;
      keyboard.schemes = schemes;
@@ -2135,15 +2732,25 @@ index 221fecc..6deaf7a 100644
      keyboard.landscape = true;
      keyboard.layer_index = 0;
      keyboard.preferred_scale = 1;
-@@ -930,6 +1114,7 @@ main(int argc, char **argv)
+@@ -930,6 +1162,9 @@ main(int argc, char **argv)
      keyboard.corner_radius = 0;
      keyboard.show_popup = true;
      keyboard.show_highlight = true;
 +    keyboard.on_hide = hide;
++    keyboard.im_plain = true;
++    keyboard.sug_press = -1;
  
      uint8_t alpha = 0;
      bool alpha_defined = false;
-@@ -1266,6 +1451,7 @@ main(int argc, char **argv)
+@@ -1262,10 +1497,15 @@ main(int argc, char **argv)
+     kbd_init(&keyboard, (struct layout *)&layouts, layer_names_list,
+              landscape_layer_names_list);
+ 
++    if (!predict_load())
++        fprintf(stderr, "No word lists in ~/.local/share/wvkbd: no suggestions\n");
++    kbd_touch_load(&keyboard);
++
+     if (im_mgr != NULL) {
          struct zwp_input_method_v2 *input_method =
              zwp_input_method_manager_v2_get_input_method(im_mgr, seat);
          zwp_input_method_v2_add_listener(input_method, &input_method_listener, NULL);
@@ -2151,7 +2758,7 @@ index 221fecc..6deaf7a 100644
      }
  
      for (i = 0; i < countof(schemes); i++) {
-@@ -1275,8 +1461,10 @@ main(int argc, char **argv)
+@@ -1275,8 +1515,10 @@ main(int argc, char **argv)
  
      if (!hidden)
          show();
@@ -2163,7 +2770,7 @@ index 221fecc..6deaf7a 100644
      int WAYLAND_FD = 0;
      int SIGNAL_FD = 1;
      fds[WAYLAND_FD].events = POLLIN;
-@@ -1292,6 +1480,7 @@ main(int argc, char **argv)
+@@ -1292,6 +1534,7 @@ main(int argc, char **argv)
      sigaddset(&signal_mask, SIGUSR1);
      sigaddset(&signal_mask, SIGUSR2);
      sigaddset(&signal_mask, SIGRTMIN);
@@ -2171,7 +2778,7 @@ index 221fecc..6deaf7a 100644
      sigaddset(&signal_mask, SIGPIPE);
      if (sigprocmask(SIG_BLOCK, &signal_mask, NULL) == -1) {
          die("Failed to disable handled signals: %d\n", errno);
-@@ -1302,9 +1491,49 @@ main(int argc, char **argv)
+@@ -1302,9 +1545,54 @@ main(int argc, char **argv)
          die("Failed to get signalfd: %d\n", errno);
      }
  
@@ -2188,6 +2795,9 @@ index 221fecc..6deaf7a 100644
 +        int anim = kbd_anim_timeout(&keyboard);
 +        if (anim >= 0 && (timeout < 0 || anim < timeout))
 +            timeout = anim;
++        int late = kbd_late_timeout(&keyboard);
++        if (late >= 0 && (timeout < 0 || late < timeout))
++            timeout = late;
 +        if (im_hide_at) {
 +            int64_t left = im_hide_at - monotime();
 +            int t = left > 0 ? (int)left : 0;
@@ -2201,6 +2811,8 @@ index 221fecc..6deaf7a 100644
 +                timeout = t;
 +        }
 +        int ready = poll(fds, 3, timeout);
++        if (kbd_late_timeout(&keyboard) == 0)
++            kbd_late_flush(&keyboard);
 +        if (im_show_at && monotime() >= im_show_at) {
 +            im_show_at = 0;
 +            if (im_pending && hidden) {
@@ -2222,7 +2834,7 @@ index 221fecc..6deaf7a 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
-@@ -1315,17 +1544,44 @@ main(int argc, char **argv)
+@@ -1315,17 +1603,44 @@ main(int argc, char **argv)
              die("Wayland socket has been disconnected.\n");
          }
  
@@ -2270,3 +2882,523 @@ index 221fecc..6deaf7a 100644
              else if (si.ssi_signo == SIGPIPE)
                  pipewarn();
          }
+diff --git a/predict.c b/predict.c
+new file mode 100644
+index 0000000..f90bfcf
+--- /dev/null
++++ b/predict.c
+@@ -0,0 +1,479 @@
++/* Spanish word prediction for the top row, and next-letter odds for the
++ * touch targets. Words are kept sorted by their letters without accents, so
++ * the words sharing a prefix are together (a trie without nodes). */
++#include "predict.h"
++#include <math.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define MAXW 30 /* letters */
++
++struct word {
++    const char *raw;  // UTF-8, as written
++    uint8_t *fold;    // letters 1..27, 0 terminated
++    uint8_t len, lcp; // letters; letters shared with the previous word
++    float lf;         // log(count)
++    double count;
++};
++
++static struct word *words;
++static int nwords;
++static double *cum; // cum[i] = counts of words[0..i-1]
++static char **next_lines;
++static int nnext;
++
++int
++predict_letter(const char *s, int *len)
++{
++    unsigned char c = s[0];
++    *len = 1;
++    if (c >= 'a' && c <= 'z')
++        return c - 'a' + 1;
++    if (c >= 'A' && c <= 'Z')
++        return c - 'A' + 1;
++    if (c != 0xC3 || !s[1])
++        return 0;
++    *len = 2;
++    unsigned char d = (unsigned char)s[1] | 0x20; // lower case
++    if (d >= 0xA0 && d <= 0xA5) return 'a' - 'a' + 1;
++    if (d == 0xA7) return 'c' - 'a' + 1;
++    if (d >= 0xA8 && d <= 0xAB) return 'e' - 'a' + 1;
++    if (d >= 0xAC && d <= 0xAF) return 'i' - 'a' + 1;
++    if (d == 0xB1) return 27;
++    if (d >= 0xB2 && d <= 0xB6) return 'o' - 'a' + 1;
++    if (d >= 0xB9 && d <= 0xBC) return 'u' - 'a' + 1;
++    return 0;
++}
++
++/* letters of s; -1 if it has anything else or is too long */
++static int
++fold(const char *s, uint8_t out[MAXW + 1])
++{
++    int n = 0, l;
++    while (*s) {
++        int c = predict_letter(s, &l);
++        if (!c || n == MAXW)
++            return -1;
++        out[n++] = c;
++        s += l;
++    }
++    out[n] = 0;
++    return n;
++}
++
++static bool
++is_upper(const char *s)
++{
++    unsigned char c = s[0], d = s[0] ? s[1] : 0;
++    return (c >= 'A' && c <= 'Z') || (c == 0xC3 && d >= 0x80 && d <= 0x9E);
++}
++
++static void
++set_case(char *s, bool upper, bool only_first)
++{
++    while (*s) {
++        int l;
++        predict_letter(s, &l);
++        char *b = s + l - 1;
++        if (upper && !is_upper(s) && (*s != (char)0xC3 || (unsigned char)*b >= 0xA0))
++            *b &= ~0x20;
++        else if (!upper && is_upper(s))
++            *b |= 0x20;
++        if (only_first)
++            return;
++        s += l;
++    }
++}
++
++static int
++cmp_word(const void *a, const void *b)
++{
++    const struct word *x = a, *y = b;
++    int c = strcmp((const char *)x->fold, (const char *)y->fold);
++    return c ? c : strcmp(x->raw, y->raw);
++}
++
++static char *
++read_file(const char *name)
++{
++    char path[2][512] = {"", ""};
++    const char *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
++    if (x && *x)
++        snprintf(path[0], sizeof path[0], "%s/wvkbd/%s", x, name);
++    else if (h)
++        snprintf(path[0], sizeof path[0], "%s/.local/share/wvkbd/%s", h, name);
++    snprintf(path[1], sizeof path[1], "/usr/local/share/wvkbd/%s", name);
++    for (int i = 0; i < 2; i++) {
++        FILE *f = path[i][0] ? fopen(path[i], "r") : NULL;
++        if (!f)
++            continue;
++        fseek(f, 0, SEEK_END);
++        long n = ftell(f);
++        rewind(f);
++        char *buf = n >= 0 ? malloc(n + 1) : NULL;
++        if (buf)
++            buf[fread(buf, 1, n, f)] = 0;
++        fclose(f);
++        if (buf)
++            return buf;
++    }
++    return NULL;
++}
++
++/* buf must outlive the words: raw points into it */
++static void
++add_words(char *buf, double fallback)
++{
++    static int cap;
++    for (char *save, *l = strtok_r(buf, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
++        double count = fallback;
++        char *sp = strpbrk(l, " \t\r");
++        if (sp) {
++            *sp = 0;
++            if (atof(sp + 1) > 0)
++                count = atof(sp + 1);
++        }
++        uint8_t f[MAXW + 1];
++        int n = fold(l, f);
++        if (n < 1 || strlen(l) > PREDICT_LEN - 4)
++            continue;
++        if (nwords == cap) {
++            cap = cap ? cap * 2 : 1 << 17;
++            struct word *w = realloc(words, cap * sizeof *w);
++            if (!w)
++                return;
++            words = w;
++        }
++        uint8_t *fc = malloc(n + 1);
++        if (!fc)
++            return;
++        memcpy(fc, f, n + 1);
++        words[nwords++] = (struct word){l, fc, n, 0, logf(count), count};
++    }
++}
++
++bool
++predict_load(void)
++{
++    char *b = read_file("es.words");
++    if (!b)
++        return false;
++    add_words(b, 1);
++    if ((b = read_file("user.words")))
++        add_words(b, 20000); // as common as an everyday word
++    qsort(words, nwords, sizeof *words, cmp_word);
++    cum = malloc((nwords + 1) * sizeof *cum);
++    if (!cum || !nwords) {
++        nwords = 0;
++        return false;
++    }
++    cum[0] = 0;
++    for (int i = 0; i < nwords; i++) {
++        cum[i + 1] = cum[i] + words[i].count;
++        int k = 0;
++        if (i)
++            while (words[i].fold[k] && words[i].fold[k] == words[i - 1].fold[k])
++                k++;
++        words[i].lcp = k;
++    }
++    if ((b = read_file("es.next"))) { // sorted by byte order
++        int n = 0;
++        for (char *p = b; *p; p++)
++            n += *p == '\n';
++        next_lines = malloc((n + 1) * sizeof *next_lines);
++        if (next_lines)
++            for (char *save, *l = strtok_r(b, "\n", &save); l; l = strtok_r(NULL, "\n", &save))
++                next_lines[nnext++] = l;
++    }
++    return true;
++}
++
++bool
++predict_split(const char *text, char word[PREDICT_LEN], char prev[PREDICT_LEN])
++{
++    word[0] = prev[0] = 0;
++    const char *end = text + strlen(text), *p = end;
++    for (int pass = 0; pass < 2; pass++) {
++        const char *e = p;
++        while (p > text) { // back over letters
++            const char *q = p - 1;
++            while (q > text && ((unsigned char)*q & 0xC0) == 0x80)
++                q--;
++            int l;
++            if (!predict_letter(q, &l) || q + l != p)
++                break;
++            p = q;
++        }
++        size_t n = e - p;
++        if (n >= PREDICT_LEN)
++            return false;
++        // glued to something else: foo_bar, ~/src, --help, a@b, 3d
++        bool plain = p == text || strchr(" \n\t(\"'", p[-1]) ||
++                     (p - text >= 2 && (unsigned char)p[-2] == 0xC2 &&
++                      ((unsigned char)p[-1] == 0xBF || (unsigned char)p[-1] == 0xA1)); // ¿ ¡
++        if (pass == 0) {
++            if (!plain && (n || !strchr(".,;:!?)", p[-1])))
++                return false;
++            memcpy(word, p, n);
++            word[n] = 0;
++            if (p == text || p[-1] != ' ')
++                return true;
++            while (p > text && p[-1] == ' ')
++                p--;
++        } else if (plain) {
++            memcpy(prev, p, n);
++            prev[n] = 0;
++        }
++    }
++    return true;
++}
++
++/* words[lo..hi) start with the n letters of f */
++static int
++bound(const uint8_t *f, int n, int lo, int hi, bool upper)
++{
++    while (lo < hi) {
++        int m = (lo + hi) / 2;
++        int c = strncmp((const char *)words[m].fold, (const char *)f, n);
++        if (c < 0 || (upper && c == 0))
++            lo = m + 1;
++        else
++            hi = m;
++    }
++    return lo;
++}
++
++bool
++predict_letters(const char *word, double p[PREDICT_LETTERS])
++{
++    uint8_t f[MAXW + 2];
++    int n = fold(word, f);
++    if (!nwords || n < 0 || n >= MAXW)
++        return false;
++    int lo = n ? bound(f, n, 0, nwords, false) : 0;
++    int hi = n ? bound(f, n, lo, nwords, true) : nwords;
++    double total = 0;
++    p[0] = 0;
++    f[n + 1] = 0;
++    for (int c = 1; c < PREDICT_LETTERS; c++) {
++        f[n] = c;
++        int a = bound(f, n + 1, lo, hi, false), b = bound(f, n + 1, a, hi, true);
++        p[c] = cum[b] - cum[a];
++        total += p[c];
++    }
++    if (total <= 0)
++        return false;
++    for (int c = 1; c < PREDICT_LETTERS; c++)
++        p[c] /= total;
++    return true;
++}
++
++static const char *
++followers(const char *prev)
++{
++    char k[PREDICT_LEN];
++    snprintf(k, sizeof k, "%s", prev);
++    set_case(k, false, false);
++    for (int t = 0; t < 2 && k[0]; t++) {
++        size_t n = strlen(k);
++        int lo = 0, hi = nnext;
++        while (lo < hi) {
++            int m = (lo + hi) / 2;
++            size_t ln = strcspn(next_lines[m], " ");
++            int c = memcmp(next_lines[m], k, ln < n ? ln : n);
++            if (!c)
++                c = (ln > n) - (ln < n);
++            if (!c)
++                return next_lines[m] + ln;
++            if (c < 0)
++                lo = m + 1;
++            else
++                hi = m;
++        }
++        set_case(k, true, true); // Madrid
++    }
++    return NULL;
++}
++
++/* 0 based place of w in a followers() list, -1 if not there */
++static int
++follower_rank(const char *list, const char *w)
++{
++    size_t n = strlen(w);
++    for (int i = 0; list && *list; i++) {
++        list += strspn(list, " ");
++        size_t l = strcspn(list, " ");
++        if (l == n && !memcmp(list, w, n))
++            return i;
++        list += l;
++    }
++    return -1;
++}
++
++/* cost of having typed a for b: near keys, and usual spelling mistakes */
++static float sub[PREDICT_LETTERS][PREDICT_LETTERS];
++static void
++init_sub(void)
++{
++    static const char *rows[] = {"qwertyuiop", "asdfghjkl{", " zxcvbnm"}; // { = ñ
++    static const double off[] = {0, 0, 0.5}; // z starts at 1.5 keys
++    double x[PREDICT_LETTERS] = {0}, y[PREDICT_LETTERS] = {0};
++    for (int r = 0; r < 3; r++)
++        for (int i = 0; rows[r][i]; i++)
++            if (rows[r][i] != ' ') {
++                int c = rows[r][i] - 'a' + 1;
++                x[c] = i + off[r];
++                y[c] = r * 1.4; // keys are taller than wide
++            }
++    for (int a = 1; a < PREDICT_LETTERS; a++)
++        for (int b = 1; b < PREDICT_LETTERS; b++) {
++            double d = hypot(x[a] - x[b], y[a] - y[b]);
++            sub[a][b] = a == b ? 0 : d < 1.1 ? 0.6 : d < 1.6 ? 0.8 : 1.1;
++        }
++    static const char *pairs[] = {"bv", "sz", "cz", "cs", "gj", "yl", "ck", "qk", "n{"};
++    for (size_t i = 0; i < sizeof pairs / sizeof *pairs; i++) {
++        int a = pairs[i][0] - 'a' + 1, b = pairs[i][1] - 'a' + 1;
++        sub[a][b] = sub[b][a] = 0.5;
++    }
++}
++
++struct cand {
++    double score;
++    char text[PREDICT_LEN];
++};
++
++static void
++offer(struct cand *best, double score, const char *text)
++{
++    int i = PREDICT_MAX;
++    while (i > 0 && score > best[i - 1].score)
++        i--;
++    if (i == PREDICT_MAX)
++        return;
++    memmove(best + i + 1, best + i, (PREDICT_MAX - 1 - i) * sizeof *best);
++    best[i].score = score;
++    snprintf(best[i].text, PREDICT_LEN, "%s", text);
++}
++
++#define COST 8.0   /* log units per whole mistake */
++#define REST 0.35  /* per letter still to come */
++
++int
++predict(const char *prev, const char *word, char out[PREDICT_MAX][PREDICT_LEN])
++{
++    if (!nwords)
++        return 0;
++    const char *list = prev && prev[0] ? followers(prev) : NULL;
++    int count = 0;
++    if (!word[0]) {
++        while (list && *list && count < PREDICT_MAX) {
++            list += strspn(list, " ");
++            size_t l = strcspn(list, " ");
++            if (l && l < PREDICT_LEN) {
++                memcpy(out[count], list, l);
++                out[count++][l] = 0;
++            }
++            list += l;
++        }
++        return count;
++    }
++
++    uint8_t t[MAXW + 1];
++    int n = fold(word, t);
++    if (n < 1)
++        return 0;
++    if (sub[1][2] == 0)
++        init_sub();
++    char low[PREDICT_LEN];
++    snprintf(low, sizeof low, "%s", word);
++    set_case(low, false, false);
++    size_t lown = strlen(low);
++    bool accents = (int)lown > n;
++    int l;
++    predict_letter(word, &l);
++    bool first = is_upper(word), caps = first && word[l];
++    for (const char *s = word; caps && *s; s += l) {
++        predict_letter(s, &l);
++        caps = is_upper(s);
++    }
++    float max = n <= 2 ? 0 : n == 3 ? 0.8 : n == 4 ? 1.0 : n < 8 ? 1.5 : 2.0;
++
++    struct cand best[PREDICT_MAX];
++    for (int i = 0; i < PREDICT_MAX; i++)
++        best[i] = (struct cand){-1e9, ""};
++
++    // d[i][j]: cost of typing t[0..j) for the word's first i letters.
++    // pre[i]: best value (in log units) of taking all of t as a mistyped
++    // version of some prefix up to i letters long.
++    static float d[MAXW + 1][MAXW + 1], pre[MAXW + 1];
++    for (int j = 0; j <= n; j++)
++        d[0][j] = j * 0.9f;
++    pre[0] = d[0][n] <= max ? COST * d[0][n] : 1e6;
++    int skip = 255, from = 0; // dead below this depth; rows valid up to from
++    for (int w = 0; w < nwords; w++) {
++        struct word *o = &words[w];
++        if (o->lcp < from)
++            from = o->lcp;
++        if (o->lcp >= skip)
++            continue;
++        skip = 255;
++        int i = from;
++        for (; i < o->len; i++) {
++            uint8_t c = o->fold[i];
++            // a letter left out: cheap for a silent h or a doubled one
++            float miss = c == 8 ? 0.5 : i && o->fold[i - 1] == c ? 0.5 : 0.9;
++            float *r = d[i + 1], *q = d[i], m;
++            m = r[0] = q[0] + miss;
++            for (int j = 1; j <= n; j++) {
++                float v = q[j - 1] + sub[t[j - 1]][c], u;
++                if ((u = q[j] + miss) < v) v = u;
++                float extra = j > 1 && t[j - 2] == t[j - 1] ? 0.5 : 0.9;
++                if ((u = r[j - 1] + extra) < v) v = u;
++                if (i && j > 1 && t[j - 1] == o->fold[i - 1] && t[j - 2] == c &&
++                    (u = d[i - 1][j - 2] + 0.6f) < v)
++                    v = u;
++                r[j] = v;
++                if (v < m) m = v;
++            }
++            float here = r[n] <= max ? COST * r[n] - REST * (i + 1) : 1e6;
++            pre[i + 1] = here < pre[i] ? here : pre[i];
++            // a swap can still use the row before the last one
++            float mq = 1e6;
++            for (int j = 0; j <= n; j++)
++                if (q[j] < mq) mq = q[j];
++            if (m > max && mq > max && pre[i + 1] >= 1e5) {
++                i++;
++                skip = i;
++                break;
++            }
++        }
++        from = i;
++        if (skip != 255 || pre[o->len] >= 1e5)
++            continue;
++        double s = o->lf - pre[o->len] - REST * o->len;
++        if (s + 4 <= best[PREDICT_MAX - 1].score)
++            continue;
++        int r = follower_rank(list, o->raw);
++        if (r >= 0)
++            s += 4 - 0.3 * r;
++        if (s <= best[PREDICT_MAX - 1].score)
++            continue;
++        char lraw[PREDICT_LEN];
++        snprintf(lraw, sizeof lraw, "%s", o->raw);
++        set_case(lraw, false, false);
++        if (strncmp(lraw, low, lown))
++            s -= accents ? 3 : 0.5; // accents as typed go first
++        char show[PREDICT_LEN];
++        snprintf(show, sizeof show, "%s", o->raw);
++        if (first)
++            set_case(show, true, !caps);
++        if (!strcmp(show, word)) // already written
++            continue;
++        offer(best, s, show);
++    }
++    for (int i = 0; i < PREDICT_MAX && best[i].score > -1e8; i++)
++        strcpy(out[count++], best[i].text);
++    return count;
++}
+diff --git a/predict.h b/predict.h
+new file mode 100644
+index 0000000..27dcaef
+--- /dev/null
++++ b/predict.h
+@@ -0,0 +1,29 @@
++#ifndef PREDICT_H
++#define PREDICT_H
++#include <stdbool.h>
++#include <stddef.h>
++
++#define PREDICT_MAX 3
++#define PREDICT_LEN 64
++#define PREDICT_LETTERS 28 /* 1..26 = a..z, 27 = ñ (0 unused) */
++
++/* Word lists (es.words: "word count", es.next: "word follower follower...",
++ * user.words: one word per line, optional) from $XDG_DATA_HOME/wvkbd or
++ * /usr/local/share/wvkbd. False: no lists, every call below does nothing. */
++bool predict_load(void);
++
++/* Split the end of `text` into the word being typed (may be "") and the one
++ * before it (""  if none). False if what is being typed is not plain words
++ * (a path, an option, an address...). */
++bool predict_split(const char *text, char word[PREDICT_LEN], char prev[PREDICT_LEN]);
++
++/* Best completions / corrections of `word` after `prev`, or the likely next
++ * words if `word` is "". Best first. Returns how many. */
++int predict(const char *prev, const char *word, char out[PREDICT_MAX][PREDICT_LEN]);
++
++/* Probability of each next letter after `word`. False if unknown. */
++bool predict_letters(const char *word, double p[PREDICT_LETTERS]);
++
++/* 1..27 for a (possibly accented) letter at s, 0 if not one; *len = bytes. */
++int predict_letter(const char *s, int *len);
++#endif

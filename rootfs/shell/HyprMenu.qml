@@ -64,7 +64,7 @@ Item {
     property real pageT: onPage ? 1 : 0     // 0 home .. 1 page (Material's shared axis)
     Behavior on pageT { enabled: hp.isOpen; NumberAnimation { duration: 320; easing.type: Easing.BezierSpline
                                                               easing.bezierCurve: [0.2, 0, 0, 1, 1, 1] } }
-    function showPage(i) { current = i; pageFlick.contentY = 0; armed = false; onPage = true }
+    function showPage(i) { current = i; pageFlick.contentY = 0; armed = false; editing = ""; onPage = true }
     // the arrow at the bottom and the back gesture
     function back() { if (onPage) onPage = false; else close() }
 
@@ -84,6 +84,7 @@ Item {
         fromColor = tile.bg
         armed = false
         onPage = false
+        editing = ""
         homeFlick.contentY = 0
         isOpen = true
         HyprSettings.refresh()
@@ -103,13 +104,16 @@ Item {
     NumberAnimation { id: closeAnim; target: hp; property: "t"; to: 0
                       duration: Theme.animShrink; easing.type: Easing.OutCubic }
 
-    // active borders, aarrggbb; the first is the config's
-    readonly property var borders: [
-        ["ee33ccff", "ee00ff99"], ["ff00ffb7"], ["ffffffff"],
-        ["ffff3b30", "ffff9f0a"], ["ffbf5af2", "ff0a84ff"], ["ff595959"],
-    ]
-    readonly property string border: String(HyprSettings.values["general.col.active_border"] ?? "")
-    readonly property var borderColors: border.split(" ").filter(c => /^[0-9a-f]{8}$/i.test(c)).map(c => "#" + c)
+    // border colours, aarrggbb; the first is Hyprland's default, the last none
+    readonly property var activeBorders: [["ee33ccff", "ee00ff99"], ["ff00ffb7"], ["ffffffff"], ["ff000000"]]
+    readonly property var inactiveBorders: [["aa595959"], ["ff00ffb7"], ["ffffffff"], ["ff000000"]]
+    readonly property var noBorder: ["00000000"]
+    property string editing: ""     // the border option whose hex keypad is open
+    // the colours in use, without the angle (Hyprland drops leading zeros)
+    function borderOf(option) {
+        return String(HyprSettings.values[option] ?? "").split(" ")
+            .filter(c => /^[0-9a-f]{1,8}$/i.test(c)).map(c => c.toLowerCase().padStart(8, "0"))
+    }
 
     // ── drawing ─────────────────────────────────────────────────────────
     visible: shown
@@ -282,7 +286,8 @@ Item {
         Section { text: "Borde" }
         Group {
             SliderRow { title: "Grosor"; option: "general.border_size"; max: 8; unit: "px" }
-            SwatchRow { title: "Color de la ventana activa" }
+            SwatchRow { title: "Color de la ventana activa"; option: "general.col.active_border"; presets: hp.activeBorders }
+            SwatchRow { title: "Color de las inactivas"; option: "general.col.inactive_border"; presets: hp.inactiveBorders }
         }
     } }
     Component { id: effectsPage; Page {
@@ -520,42 +525,147 @@ Item {
         }
     }
 
+    // Presets, a colour of one's own (#: opens the keypad below) and no border
+    // (transparent, so each window kind has its own choice).
     component SwatchRow: Row_ {
         id: swr
-        implicitHeight: 16 + 22 + 12 + 48 + 16
+        property string option
+        property var presets: []
+        readonly property var colors: hp.borderOf(option)
+        readonly property string key: colors.join(" ")
+        readonly property bool custom: isCustom(key)
+        function isCustom(key) {
+            return key !== "" && key !== hp.noBorder[0] && !presets.some(p => p.join(" ") === key)
+        }
+        readonly property bool open: hp.editing === option
+        property string draft           // hex digits typed
+        property string own             // the last colour of one's own, aarrggbb
+        onKeyChanged: if (isCustom(key)) own = key.split(" ")[0]
+        readonly property string name: key === "" ? "" : key === hp.noBorder[0] ? "Sin borde"
+            : key === presets[0].join(" ") ? "Predeterminado" : "#" + colors[0].slice(2).toUpperCase()
+
+        function toggle() {
+            if (open) { hp.editing = ""; return }
+            draft = own.slice(2).toUpperCase()
+            if (own !== "") HyprSettings.setBorder(option, [own])
+            hp.editing = option
+        }
+        function type(k) {
+            if (k === "ok") { hp.editing = ""; return }
+            if (k === "back") { draft = draft.slice(0, -1); return }
+            draft = draft.length >= 6 ? k : draft + k       // a full one: start again
+            if (draft.length === 6) HyprSettings.setBorder(option, ["ff" + draft.toLowerCase()])
+        }
+
+        readonly property real baseH: 16 + 22 + 12 + 48 + 16
+        implicitHeight: baseH + (open ? editor.height + 16 : 0)
+        Behavior on implicitHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        // keep the keypad in sight as it opens
+        onHeightChanged: if (open) {
+            const end = mapToItem(pageFlick.contentItem, 0, height).y
+            if (end > pageFlick.contentY + pageFlick.height) pageFlick.contentY = end - pageFlick.height
+        }
+        clip: true
+
         Texts {
-            anchors { left: parent.left; leftMargin: 20; right: parent.right; rightMargin: 20; top: parent.top; topMargin: 16 }
+            anchors { left: parent.left; leftMargin: 20; right: nameText.left; rightMargin: 8; top: parent.top; topMargin: 16 }
             title: swr.title
+        }
+        Text {
+            id: nameText
+            anchors { right: parent.right; rightMargin: 20; top: parent.top; topMargin: 18 }
+            text: swr.name
+            color: m3.textDim
+            font { family: m3.font; pixelSize: 14; weight: Font.Medium }
         }
         Row {
             id: swatches
-            anchors { left: parent.left; leftMargin: 20; right: parent.right; rightMargin: 20; bottom: parent.bottom; bottomMargin: 16 }
-            spacing: (width - 48 * hp.borders.length) / (hp.borders.length - 1)
+            x: 20; y: 50
+            width: parent.width - 40
+            spacing: (width - 48 * (swr.presets.length + 2)) / (swr.presets.length + 1)
             Repeater {
-                model: hp.borders
-                delegate: Rectangle {
-                    id: dot
+                model: swr.presets
+                delegate: BorderSwatch {
                     required property var modelData
-                    readonly property bool current: hp.border === modelData.join(" ") + " 45deg"
-                    width: 48; height: 48
-                    radius: current ? 16 : 24       // the chosen one, a squircle
-                    Behavior on radius { Spatial {} }
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: "#" + dot.modelData[0] }
-                        GradientStop { position: 1; color: "#" + dot.modelData[dot.modelData.length - 1] }
+                    c0: "#" + modelData[0]
+                    c1: "#" + modelData[modelData.length - 1]
+                    current: swr.key === modelData.join(" ")
+                    onClicked: { hp.editing = ""; HyprSettings.setBorder(swr.option, modelData) }
+                }
+            }
+            BorderSwatch {
+                c0: swr.own !== "" ? "#" + swr.own : m3.secondary
+                c1: c0
+                current: swr.custom
+                glyph: "#"
+                onClicked: swr.toggle()
+            }
+            BorderSwatch {
+                c0: "transparent"; c1: c0
+                current: swr.key === hp.noBorder[0]
+                icon: "block"
+                onClicked: { hp.editing = ""; HyprSettings.setBorder(swr.option, hp.noBorder) }
+            }
+        }
+
+        // ── the hex keypad: the on-screen keyboard is under this window ──
+        Column {
+            id: editor
+            x: 20; y: swr.baseH
+            width: parent.width - 40
+            spacing: 8
+            visible: swr.height > swr.baseH + 1
+            enabled: swr.open
+            Rectangle {
+                width: parent.width; height: 48; radius: 24
+                color: m3.surface
+                Text {
+                    anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
+                    textFormat: Text.StyledText
+                    text: "#" + swr.draft + '<font color="#5a5a5e">' + "RRGGBB".slice(swr.draft.length) + "</font>"
+                    color: m3.text
+                    font { family: m3.font; pixelSize: 20; weight: Font.Medium; letterSpacing: 2 }
+                }
+                Rectangle {
+                    anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    width: 28; height: 28; radius: 14
+                    visible: swr.draft.length === 6
+                    color: visible ? "#" + swr.draft : "transparent"
+                    border { width: 1; color: m3.outline }
+                }
+            }
+            Grid {
+                columns: 6
+                spacing: 6
+                Repeater {
+                    model: [..."0123456789ABCDEF", "back", "ok"]
+                    delegate: Rectangle {
+                        id: cap
+                        required property string modelData
+                        readonly property bool ok: modelData === "ok"
+                        width: (editor.width - 30) / 6; height: 46
+                        radius: capTap.pressed ? 10 : 16
+                        color: ok ? Theme.qsWhite : capTap.pressed ? m3.outline : m3.secondary
+                        Text {
+                            anchors.centerIn: parent
+                            visible: cap.modelData.length === 1
+                            text: cap.modelData
+                            color: m3.text
+                            font { family: m3.font; pixelSize: 19; weight: Font.Medium }
+                        }
+                        Icon {
+                            anchors.centerIn: parent
+                            visible: cap.modelData.length > 1
+                            text: cap.ok ? "check" : "keyboard_backspace"
+                            font.pixelSize: 22
+                            color: cap.ok ? m3.primaryInk : m3.text
+                        }
+                        MouseArea { id: capTap; anchors.fill: parent; onClicked: swr.type(cap.modelData) }
                     }
-                    Icon {
-                        anchors.centerIn: parent
-                        visible: dot.current
-                        text: "check"; font.pixelSize: 26; color: "#101010"
-                    }
-                    MouseArea { anchors.fill: parent; onClicked: HyprSettings.setBorder(dot.modelData) }
                 }
             }
         }
     }
-
     // Material's slider: thick track cut by a thin handle, a dot at its end.
     // In a page that scrolls: a drag moves it only once it goes sideways; a
     // tap jumps there.
@@ -698,8 +808,9 @@ Item {
         id: win
         property bool focused: false
         readonly property real line: HyprSettings.num("general.border_size", 2)
-        readonly property color c0: focused && hp.borderColors.length ? hp.borderColors[0] : "#aa595959"
-        readonly property color c1: focused && hp.borderColors.length ? hp.borderColors[hp.borderColors.length - 1] : "#aa595959"
+        readonly property var cols: hp.borderOf(focused ? "general.col.active_border" : "general.col.inactive_border")
+        readonly property color c0: cols.length ? "#" + cols[0] : "#aa595959"
+        readonly property color c1: cols.length ? "#" + cols[cols.length - 1] : "#aa595959"
         radius: Math.min(HyprSettings.num("decoration.rounding", 30), height / 2)
         opacity: HyprSettings.num(focused ? "decoration.active_opacity" : "decoration.inactive_opacity", 1)
         gradient: Gradient {

@@ -14,7 +14,7 @@ Singleton {
 
     readonly property var options: [
         "general.layout", "scrolling.column_width",
-        "general.gaps_in", "general.gaps_out", "general.border_size", "general.col.active_border",
+        "general.gaps_in", "general.gaps_out", "general.border_size", "general.col.active_border", "general.col.inactive_border",
         "decoration.rounding", "decoration.active_opacity", "decoration.inactive_opacity",
         "decoration.blur.enabled", "decoration.blur.size", "decoration.blur.passes",
         "decoration.shadow.enabled", "animations.enabled",
@@ -35,9 +35,9 @@ Singleton {
     }
     function set(k, v) { put(k, v, lua(v)) }
     // a border: colours as aarrggbb, at 45 degrees
-    function setBorder(colors) {
+    function setBorder(k, colors) {
         const rgba = colors.map(c => '"rgba(' + c.slice(2) + c.slice(0, 2) + ')"')
-        put("general.col.active_border", colors.join(" ") + " 45deg", "{ colors = { " + rgba.join(", ") + " }, angle = 45 }")
+        put(k, colors.join(" ") + " 45deg", "{ colors = { " + rgba.join(", ") + " }, angle = 45 }")
     }
     function put(k, v, text) {
         if (values[k] === v) return

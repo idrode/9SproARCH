@@ -3,6 +3,8 @@
 Newest first. / Lo más reciente primero.
 
 ## 2026-12-10
+- **EN:** The keyboard suggests Spanish words (completion, correction, next word) on its top row and aims better: follows one finger at a time, favours letters that continue a word and learns the finger's usual offset. Not tested with a finger yet.
+- **ES:** El teclado sugiere palabras en español (completar, corregir, palabra siguiente) en su fila superior y apunta mejor: sigue un solo dedo a la vez, favorece las letras que continúan una palabra y aprende el desvío habitual del dedo. Aún sin probar con el dedo.
 - **EN:** ModemManager no longer crashes on suspend or on connecting (1.24.2 with seven upstream fixes, `rootfs/modemmanager/`). SMS with Chatty, kept in the background: sending works, receiving tested with the phone awake; not yet while suspended. No calls yet.
 - **ES:** ModemManager ya no se cae al suspender ni al conectar (1.24.2 con siete arreglos de upstream, `rootfs/modemmanager/`). SMS con Chatty, que queda en segundo plano: enviar funciona y recibir está probado con el móvil despierto; suspendido, todavía no. Sin llamadas aún.
 - **EN:** The dock is edited by dragging: long press to move an icon, drop it outside to remove it, bring apps from the drawer; five at most, saved. Quick settings without a background, over a blur that rises with the finger; Bluetooth panel on a long press; brightness moon. Material buttons on the keyboard.

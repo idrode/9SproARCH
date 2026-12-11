@@ -55,6 +55,32 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-11 (10:30): pacman -Syu (Hyprland 0.57.2-4); notification bridge's boot cycle fixed (from the laptop)
+
+- `pacman -Syu`: Hyprland 0.57.2-3 -> -4 (same commit, same plugin ABI string), hyprutils 0.14.5, Neovim 0.13, Droidloom 0.1.0-64. scrolloverview loads without rebuilding; our ModemManager and Quickshell builds stay. Checked after a reboot.
+- `nx769j-notif-bridge.service`: `After=graphical-session.target droidloom.service` (was only `droidloom.service`). `droidloom.service` starts after the target and the target waited for the bridge: systemd broke the cycle by dropping one of the two, Droidloom on one boot, the bridge on the next (no Telegram notices or call card). Checked: the target no longer waits for the bridge, which runs. Not checked: a reboot with the fix. Backup `*.bak-2026-12-11`.
+- The internal microphone was muted in PipeWire, also after the reboot; unmuted with `wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0`. Who muted it: unknown.
+
+### 2026-12-11 (01:35): Hyprland menu: border colours, also for inactive windows (on the phone)
+
+- `HyprMenu.qml`, `HyprSettings.qml`, `BorderSwatch.qml` (new), user request: the border page has a row for the active window and one for the inactive ones: Hyprland's default, `#00ffb7`, `#ffffff`, `#000000`, one's own in hex (`#`) and no border. No border = a transparent colour, so each row has its own; thickness 0 is still the slider.
+- The hex keypad is inside the panel: the quick settings are drawn over the on-screen keyboard. Applied at the sixth digit.
+- **A new inline `component` in a file already loaded failed on hot reload** (`Swatch is not a type`; the same file loads in a new process): as a file of its own it loaded.
+- Checked off screen (portrait, landscape, fake `hyprctl`); loads live. Not checked: a real finger. Backups `*.bak-2026-12-11-borders`.
+
+### 2026-12-11 (00:30): keyboard: terminal icon on Super, pressed buttons pure white (on the phone)
+
+- **wvkbd** (`layout.mobintl.h`, `keyboard.c`, `drw.c`; patch regenerated), looks only, user request: the Super key shows U+F120 (terminal, `KBD_SUPER_FONT`) instead of the Hyprland logo of the entry below. Pressed buttons are `#FFFFFF` (were `#E4EBF5`) and the shadow under a pressed key is neutral black (was bluish): together they looked like the blue button still showing underneath. Checked off screen. Backups `*.bak-2026-12-11-press`.
+
+### 2026-12-10 (23:15): keyboard: Spanish word suggestions, better aim, Hyprland logo on Super (on the phone)
+
+- **wvkbd**, new `predict.c` / `predict.h` (no Wayland in them, testable alone): completions, corrections (missing accents, neighbouring keys, swaps, b/v, silent h...) and next words, at most 5 ms per key. Three on the typing panel of the top row, likeliest in the middle in bold; a tap writes it plus a space (which `, . ; : ! ? )` and a typed space replace). Nothing is corrected by itself. With no suggestions the panel shows the typing preview as before. Off in password, pin, number, phone, mail and url fields, and for words glued to other things (paths, options).
+- Word lists in `~/.local/share/wvkbd/` (copy: `rootfs/wvkbd/words/`): `es.words` (120,000 words with counts: FrequencyWords es 2018, CC BY-SA 4.0, kept only if hunspell es_ES accepts them), `es.next` (followers, from Tatoeba, CC BY 2.0). Built by `words/build_dict.py`. Own words: `user.words` there, one per line, read at start. What is typed is never saved.
+- Replacing the typed word: `delete_surrounding_text` + `commit_string` if the app reports its text (GTK); else (kitty) backspace keys and the text 60 ms later, as keys and text reach the app separately.
+- Aim: (1) the keyboard ignored touch ids, so the first thumb's movement was taken as the second one's drag; now only the last finger down is followed. (2) Near the edge between two letters, the one that continues a word wins; the middle of a key is always that key. (3) The usual offset of the finger is learned (average only, `~/.local/state/wvkbd-touch`) and taken off. (4) Drag down for the grey character: 40 % of the key and mostly downwards. (5) A cancelled touch (gesture) types nothing. Simulated taps: wrong keys 5.7 % -> 2.5 % (14 px spread).
+- Super key: the Hyprland logo (U+F359, CaskaydiaCove Nerd Font), as in the quick settings.
+- Checked off screen with a mouse, not with a finger: Hyprland nested in a headless cage (cage needs an `LD_PRELOAD` that makes `wlr_xdg_shell_create` use version 6, and a short `XDG_RUNTIME_DIR`), GTK entry, password entry, kitty; address sanitizer clean. Not checked: a real finger, Firefox, Droidloom. Backups `*.bak-2026-12-10-predict`.
+
 ### 2026-12-10 (11:25): mobile data button turns data on and off (on the phone)
 
 - `nx769j-mobile-data`: a switch. `on` / `off` written to `/run/nx769j-mobile-data.ctl` (FIFO, group wheel) acts at once; kept across reboots in `/var/lib/nx769j-mobile-data/switch`. Off only disconnects the bearer: the modem stays registered, for calls. Also configures the interface 1 s after connecting, not 15.

@@ -12,6 +12,18 @@ ALLOW_ROAMING=yes
 SET_ATTACH_APN=yes
 ATTACH_APN=
 ATTACH_IP_TYPE=ipv4v6
+# Radio technologies allowed, set on every modem start, in this order:
+# gsm|umts|lte|5gnr. Without umts / gsm no calls if the network has no VoLTE
+# for this SIM. Empty: leave the modem as it is (a reboot allows them all,
+# 5G first, 3G / 2G for calls).
+NETWORK_MODES=
+# Networks that take the SIM but reject data (Free in France, roaming):
+# on one of them, register in the first PREFER_OPERATORS of the same
+# country that accepts. Back to automatic after NOSERVICE_AUTO s without
+# service. AVOID_OPERATORS= turns it off.
+PREFER_OPERATORS='20801 20810 20820'
+AVOID_OPERATORS='20815'
+NOSERVICE_AUTO=90
 # Restart the radio when the modem stays off LTE/5G (or detached) for
 # RADIO_STUCK seconds: clears the "ps-invalid" state that keeps it on 3G.
 RADIO_RESTART=yes

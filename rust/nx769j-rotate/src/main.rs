@@ -14,21 +14,25 @@
 //! the lock screen and sends SIGUSR1 when it is gone, to catch up).
 //! Rotation lock: while ~/.local/state/nx769j-rotation-locked exists, stays
 //! portrait (SIGUSR1 after toggling it).
+//! Screen off: monitor-sensor is stopped, so iio-sensor-proxy drops the
+//! claim and stops polling the accelerometer; nx769j-screen sends SIGUSR2
+//! after turning the screen off or on, and it is started again when on.
 
-use signal_hook::consts::SIGUSR1;
+use signal_hook::consts::{SIGUSR1, SIGUSR2};
 use signal_hook::iterator::Signals;
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Child, Command, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::thread;
 
 enum Event {
-    Line(String),
+    Line(u64, String),
     Usr1,
-    SensorGone,
+    Screen,
+    SensorGone(u64),
 }
 
 struct Paths {
@@ -89,6 +93,48 @@ fn apply(p: &Paths, orientation: &str) {
     println!("rotation {want} ({orientation})");
 }
 
+fn screen_on() -> bool {
+    Command::new("hyprctl").args(["-j", "monitors"]).output()
+        .map(|o| {
+            let s = String::from_utf8_lossy(&o.stdout).replace(' ', "");
+            s.contains("\"dpmsStatus\":true")
+        })
+        .unwrap_or(true) // no answer: keep rotating
+}
+
+/// Starts monitor-sensor; its lines (and its end) come tagged with `run`, so
+/// a stopped one cannot be mistaken for the current one.
+fn start_sensor(tx: &mpsc::Sender<Event>, run: u64) -> Option<Child> {
+    let mut mon = match Command::new("monitor-sensor").arg("--accel")
+        .stdout(Stdio::piped()).spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("nx769j-rotate: monitor-sensor: {e}");
+            return None;
+        }
+    };
+    let out = mon.stdout.take().unwrap();
+    let tx = tx.clone();
+    thread::spawn(move || {
+        for line in BufReader::new(out).lines() {
+            match line {
+                Ok(l) => { let _ = tx.send(Event::Line(run, l)); }
+                Err(_) => break,
+            }
+        }
+        let _ = tx.send(Event::SensorGone(run));
+    });
+    Some(mon)
+}
+
+fn stop_sensor(mon: &mut Option<Child>) {
+    if let Some(mut c) = mon.take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
 /// The orientation a monitor-sensor line reports, if any:
 ///   "=== Has accelerometer (orientation: normal, tilt: ...)"
 ///   "    Accelerometer orientation changed: left-up"
@@ -106,7 +152,7 @@ fn main() -> ExitCode {
     let paths = Paths::new();
     let (tx, rx) = mpsc::channel();
 
-    let mut signals = match Signals::new([SIGUSR1]) {
+    let mut signals = match Signals::new([SIGUSR1, SIGUSR2]) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("nx769j-rotate: signals: {e}");
@@ -115,46 +161,47 @@ fn main() -> ExitCode {
     };
     let tx_sig = tx.clone();
     thread::spawn(move || {
-        for _ in signals.forever() {
-            let _ = tx_sig.send(Event::Usr1);
+        for sig in signals.forever() {
+            let ev = if sig == SIGUSR2 { Event::Screen } else { Event::Usr1 };
+            let _ = tx_sig.send(ev);
         }
     });
 
-    let mut mon = match Command::new("monitor-sensor").arg("--accel")
-        .stdout(Stdio::piped()).spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("nx769j-rotate: monitor-sensor: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let out = mon.stdout.take().unwrap();
-    thread::spawn(move || {
-        for line in BufReader::new(out).lines() {
-            match line {
-                Ok(l) => { let _ = tx.send(Event::Line(l)); }
-                Err(_) => break,
-            }
-        }
-        let _ = tx.send(Event::SensorGone);
-    });
+    let mut run = 0;
+    let mut mon = start_sensor(&tx, run);
+    if mon.is_none() {
+        return ExitCode::FAILURE;
+    }
 
     let mut orientation = String::from("normal");
     for ev in rx {
         match ev {
             Event::Usr1 => apply(&paths, &orientation),
-            Event::Line(l) => {
+            Event::Screen => {
+                if screen_on() {
+                    if mon.is_none() {
+                        run += 1;
+                        mon = start_sensor(&tx, run);
+                        if mon.is_none() {
+                            break;
+                        }
+                    }
+                } else {
+                    stop_sensor(&mut mon);
+                }
+            }
+            Event::Line(g, l) if g == run => {
                 if let Some(o) = parse(&l) {
                     orientation = o;
                     apply(&paths, &orientation);
                 }
             }
-            Event::SensorGone => break,
+            Event::Line(..) => {}
+            Event::SensorGone(g) if g == run && mon.is_some() => break,
+            Event::SensorGone(_) => {}
         }
     }
-    let _ = mon.kill();
-    let _ = mon.wait();
+    stop_sensor(&mut mon);
     eprintln!("monitor-sensor exited");
     ExitCode::FAILURE
 }

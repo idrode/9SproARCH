@@ -9,6 +9,18 @@
 #     only). Empty lets the network pick it, which roaming partners
 #     expect: with the operator's own APN they reject the LTE attach
 #     (cause 17, network failure) and the phone stays on 3G;
+#   - limits the modem to NETWORK_MODES, also once per modem start. Empty
+#     (the default) keeps them all: 5G / LTE first for data, 3G / 2G
+#     for calls (no VoLTE). 'lte|5gnr' drops 3G / 2G (and calls); LTE has
+#     to stay: 5G NSA is anchored on it;
+#   - steers away from AVOID_OPERATORS: roaming in France, Free (20815)
+#     takes the SIM for calls but rejects packet service (cause 7 / 9)
+#     every few minutes, and the modem keeps searching and coming back.
+#     On one of them it registers manually in the first of
+#     PREFER_OPERATORS that accepts; the connection then names the
+#     operator it is on, because a plain simple-connect registers again
+#     in automatic mode. Without service for NOSERVICE_AUTO seconds it
+#     goes back to automatic (another country, no coverage);
 #   - enables the modem and connects with the APN of /etc/nx769j-mobile-data.conf;
 #   - applies the bearer's address, a default route with a high metric
 #     (wifi, from iwd, has a lower one and wins while it is up) and the
@@ -40,6 +52,10 @@ ALLOW_ROAMING=yes
 SET_ATTACH_APN=yes
 ATTACH_APN=
 ATTACH_IP_TYPE=ipv4v6
+NETWORK_MODES=
+PREFER_OPERATORS='20801 20810 20820'
+AVOID_OPERATORS='20815'
+NOSERVICE_AUTO=90
 RADIO_RESTART=yes
 RADIO_STUCK=120
 QMI_DEVICE=qrtr://0
@@ -98,6 +114,23 @@ attach() { # attach MODEM OUTPUT: the LTE attach APN, once per modem object
 		--3gpp-set-initial-eps-bearer-settings="apn=$ATTACH_APN,ip-type=$ATTACH_IP_TYPE"
 }
 
+modes_set=
+
+modes() { # modes MODEM: radio technologies allowed, once per modem object
+	[ -n "$NETWORK_MODES" ] || return 0
+	local key="$1:$(pidof ModemManager)" cur
+	[ "$modes_set" = "$key" ] && return 0
+	cur=$(timeout 20 qmicli -d "$QMI_DEVICE" --nas-get-system-selection-preference 2>/dev/null |
+		sed -n "s/^[[:space:]]*Mode preference: '\(.*\)'$/\1/p")
+	if [ "${cur//, /|}" != "$NETWORK_MODES" ]; then
+		log "allowing only $NETWORK_MODES (was: ${cur:-unknown})"
+		timeout 20 qmicli -d "$QMI_DEVICE" \
+			--nas-set-system-selection-preference="$NETWORK_MODES" >/dev/null ||
+			{ log "setting the network modes failed"; return 0; }
+	fi
+	modes_set=$key
+}
+
 stuck_since=
 radio_wait=300
 radio_last=0
@@ -126,13 +159,85 @@ radio_check() { # radio_check OUTPUT: restart the radio when stuck off LTE/5G
 	radio_wait=$((radio_wait * 2 > 3600 ? 3600 : radio_wait * 2))
 }
 
-connect() { # connect MODEM
+in_list() { # in_list WORD LIST
+	[[ " $2 " == *" $1 "* ]]
+}
+
+pinned=
+noservice_since=
+avoid_wait=0
+avoid_last=0
+
+operator_check() { # operator_check MODEM OUTPUT: leave AVOID_OPERATORS
+	local op state now pref
+	op=$(kv modem.3gpp.operator-code <<<"$2")
+	[ "$op" = -- ] && op=
+	state=$(kv modem.generic.state <<<"$2")
+	now=$(date +%s)
+	case $state in
+	registered|connected|connecting|disconnecting) noservice_since= ;;
+	enabled|searching)
+		# also after a restart of this service, which forgets $pinned
+		# while the modem may still be in manual mode: once per outage
+		[ -n "$noservice_since" ] || noservice_since=$now
+		if [ "$noservice_since" != done ] &&
+			[ $((now - noservice_since)) -ge "$NOSERVICE_AUTO" ]; then
+			log "no service for ${NOSERVICE_AUTO}s: automatic network selection"
+			timeout 60 mmcli -m "$1" --3gpp-register-home >/dev/null || true
+			pinned=
+			noservice_since=done
+		fi
+		return 0
+		;;
+	*) return 0
+		;;
+	esac
+	in_list "$op" "$PREFER_OPERATORS" && { avoid_wait=0; return 0; }
+	[ -n "$op" ] && in_list "$op" "$AVOID_OPERATORS" || return 0
+	[ $((now - avoid_last)) -ge "$avoid_wait" ] || return 0
+	avoid_last=$now
+	for pref in $PREFER_OPERATORS; do
+		[ "${pref:0:3}" = "${op:0:3}" ] || continue
+		log "on $op (avoided): registering in $pref"
+		if timeout 90 mmcli -m "$1" --3gpp-register-in-operator="$pref" >/dev/null 2>&1; then
+			pinned=$pref
+			avoid_wait=0
+			return 1        # the state changed: read it again
+		fi
+	done
+	log "no preferred operator accepted: staying on $op"
+	timeout 60 mmcli -m "$1" --3gpp-register-home >/dev/null || true
+	pinned=
+	avoid_wait=$((avoid_wait ? avoid_wait * 2 : 120))
+	[ "$avoid_wait" -gt 3600 ] && avoid_wait=3600
+	return 0
+}
+
+connect_wait=0
+connect_last=0
+
+connect() { # connect MODEM OUTPUT
+	local now op
+	now=$(date +%s)
+	# after failures, try again less often: each try wakes the radio
+	[ $((now - connect_last)) -ge "$connect_wait" ] || return 1
+	connect_last=$now
+	op=$(kv modem.3gpp.operator-code <<<"$2")
+	in_list "$op" "$AVOID_OPERATORS" && return 1    # it rejects data anyway
 	local args="apn=$APN,ip-type=$IP_TYPE,allow-roaming=$ALLOW_ROAMING"
+	# naming the operator keeps a manual registration (see the top)
+	[ -n "$pinned" ] && [ "$op" = "$pinned" ] && args="$args,operator-id=$op"
 	[ -n "$USER" ] && args="$args,user=$USER"
 	[ -n "$PASSWORD" ] && args="$args,password=$PASSWORD"
 	[ -n "$AUTH" ] && args="$args,allowed-auth=$AUTH"
-	log "connecting (apn $APN)"
-	timeout 90 mmcli -m "$1" --simple-connect="$args"
+	log "connecting (apn $APN${pinned:+, operator $pinned})"
+	if timeout 90 mmcli -m "$1" --simple-connect="$args"; then
+		connect_wait=0
+		return 0
+	fi
+	connect_wait=$((connect_wait ? connect_wait * 2 : 30))
+	[ "$connect_wait" -gt 600 ] && connect_wait=600
+	return 1
 }
 
 disconnect() { # disconnect MODEM
@@ -184,6 +289,8 @@ while :; do
 	fi
 	out=$(mmcli -m "$m" --output-keyvalue 2>/dev/null)
 	state=$(kv modem.generic.state <<<"$out")
+	case $state in enabled|searching|registered|connected) modes "$m" ;; esac
+	operator_check "$m" "$out" || { pause 3; continue; }
 	case $state in
 	locked)
 		[ "$waiting" = pin ] || log "SIM locked: waiting for the PIN"
@@ -215,7 +322,7 @@ while :; do
 		attach "$m" "$out"
 		radio_check "$out"
 		# connected: come back at once to configure the interface
-		[ "$data" = off ] || { connect "$m" && next=1; }
+		[ "$data" = off ] || { connect "$m" "$out" && next=1; }
 		;;
 	*)
 		applied=

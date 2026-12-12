@@ -5,6 +5,8 @@
 #      for 10 minutes, pam_faillock);
 # on:  panel and touchscreen back, and the lock screen forgets anything
 #      typed meanwhile.
+# Both tell nx769j-rotate (SIGUSR2), which stops the accelerometer while
+# the screen is off.
 dpms() { hyprctl dispatch "hl.dsp.dpms({ action = \"$1\" })" >/dev/null; }
 touch_input() { hyprctl eval "hl.config({ input = { touchdevice = { enabled = $1 } } })" >/dev/null; }
 is_on() { hyprctl -j monitors | grep -q '"dpmsStatus": *true'; }
@@ -16,10 +18,12 @@ case $1 in
 off)
 	touch_input false
 	dpms off
+	pkill -USR2 -x nx769j-rotate
 	;;
 on)
 	dpms on
 	touch_input true
+	pkill -USR2 -x nx769j-rotate
 	pkill -USR1 -f 'nx769j-greeter --lock'
 	;;
 *)

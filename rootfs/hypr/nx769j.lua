@@ -86,8 +86,9 @@ hl.bind("XF86PowerOff", hl.dsp.exec_cmd("nx769j-power-key"), { locked = true })
 
 hl.on("hyprland.start", function ()
     hl.exec_cmd("hypridle")
-    -- Back to sleep when woken without the user (screen still off).
-    hl.exec_cmd("nx769j-autosleep")
+    -- Back to sleep when woken without the user (screen still off). 15 s
+    -- awake after each wake (default 30): enough for a push message.
+    hl.exec_cmd("GRACE=15 nx769j-autosleep")
     -- A virtual mouse that never moves: without any pointer device Hyprland
     -- gives the apps no pointer, and the plugin's touch selection on kitty
     -- (PhoneTouch.cpp: a long press = a double click) needs one.

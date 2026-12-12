@@ -55,6 +55,22 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-12 (19:45): the SoC never sleeps; kernel patch 0031 to build (on the phone, for the laptop)
+
+- **Measured.** Screen off, data off: ~230 mA while suspended, ~5 %/h. `qcom_stats` since boot: `cxsd`, `aosd`, `ddr` counts all **0** (no CX collapse, no AOSS sleep, ever) and DDR at 4224 MHz ~100 % of the time. dmesg: `qnoc-sm8650 interconnect-1` and `1700000.interconnect`: `sync_state() pending due to 1dfa000.crypto` (no driver: `CONFIG_CRYPTO_DEV_QCE` not built); `gcc-sm8650` and `sm8650-gpucc`: pending due to `3d6a000.gmu`. So the interconnects keep every path at max bandwidth for ever.
+- **To build and flash:** `kernel/patches/0031-...Time-out-pending-.patch` adds `fw_devlink.sync_state=timeout` to `bootargs` (sync_state runs after the deferred probe timeout). Checked only that the series applies to the DTS. After boot check: dmesg `sync_state`, `cxsd` / `ddr` counts in `/sys/kernel/debug/qcom_stats` growing while suspended, mA in `/var/log/nx769j-sleep.log`. If the display glitches (a consumer without its own bandwidth vote), drop 0031.
+- Next, one at a time: drop `clk_ignore_unused`, `pd_ignore_unused`, `regulator_ignore_unused` (patch 0009).
+- Also found: WoWLAN wakes on any TCP packet, so Tailscale (DERP / control keepalives) woke the phone 84 times/h (17/h with `tailscale down`); the drain did not change, so it is secondary. Fix later: WoWLAN patterns only for Telegram's addresses.
+- `rootfs/shell/BarIcons.qml` + `Status.qml`: the cell indicator (tech, bars, R) is dimmed while the mobile data switch is off; the switch file is watched. Live.
+
+### 2026-12-12 (12:00): avoid Free in France; less awake time; accelerometer off with the screen (on the phone)
+
+- **Modem.** Modes: all again (`NETWORK_MODES=` is now the default): 5G / LTE first for data, 3G / 2G for calls (no VoLTE). Free (20815) took the SIM, rejected data (cause 7 / 9) and the modem kept searching: 51 rejects and 414 registration changes in 4 h, which also kept waking the phone. `nx769j-mobile-data`: on an operator in `AVOID_OPERATORS` it runs `mmcli --3gpp-register-in-operator` with the first of `PREFER_OPERATORS` (Orange, SFR, Bouygues) of the same country that accepts; the connection then names the operator (`operator-id=`), because a plain `--simple-connect` registers again in automatic mode (that is why the manual registration never held). It does not connect on an avoided operator. Back to automatic after `NOSERVICE_AUTO` s without service (another country). Failed connects back off 30 s -> 10 min. Checked by hand: manual registration in 20801 holds, and connect with `operator-id` stays in manual on LTE + 5G. Script logic checked with a fake `mmcli`; the service itself is not installed yet (needs sudo).
+- Careful: a second bearer left by a manual `--simple-connect` makes the script read `bearers.value[1]` (the dead one): delete it (`mmcli -m any --delete-bearer=N`).
+- **Awake time.** Asleep only ~40 % of the time: woken every 8-30 s (RTC wake source 382 events / 195 suspends; the Free loop), then 35 s awake each. `nx769j.lua`: `GRACE=15 nx769j-autosleep` (was 30). `hypridle.conf`: suspend at 70 s (was 90; screen off at 65). Both live. Not checked yet: a Telegram call while asleep with 15 s.
+- **Accelerometer.** `iio-sensor-proxy` was the second process by CPU time (1:11 in 4 h) and kept polling with the screen off. `nx769j-rotate` stops `monitor-sensor` on SIGUSR2 while the screen is off and starts it again when on; `nx769j-screen` sends SIGUSR2 after off / on. Checked live with the new binary (sensor stops / starts); then put back the installed one: the old `nx769j-rotate` dies on SIGUSR2, so install both together and restart it.
+- Left as is: Droidloom (keeps Telegram connected; `system_server` 12 s CPU in 4 h). qs and Hyprland are low.
+
 ### 2026-12-11 (10:30): pacman -Syu (Hyprland 0.57.2-4); notification bridge's boot cycle fixed (from the laptop)
 
 - `pacman -Syu`: Hyprland 0.57.2-3 -> -4 (same commit, same plugin ABI string), hyprutils 0.14.5, Neovim 0.13, Droidloom 0.1.0-64. scrolloverview loads without rebuilding; our ModemManager and Quickshell builds stay. Checked after a reboot.

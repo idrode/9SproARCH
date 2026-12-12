@@ -23,8 +23,11 @@ RowLayout {
     }
 
     // Mobile network: generation label before the bars, R when roaming.
+    // Dimmed while the mobile data switch is off (still on the network for
+    // calls and SMS, but no data).
     Row {
         spacing: 2
+        opacity: Status.dataSwitch && !Status.dataOn ? 0.4 : 1
         BarText {
             visible: Status.cell && Status.cell.tech !== ""
             text: Status.cell ? Status.cell.tech : ""

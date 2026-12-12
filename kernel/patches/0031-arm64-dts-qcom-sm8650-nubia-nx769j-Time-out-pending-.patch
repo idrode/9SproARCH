@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 19:45:00 +0100
+Subject: [PATCH 31/31] arm64: dts: qcom: sm8650-nubia-nx769j: Time out pending
+ sync_state
+
+The interconnect providers keep every path at its maximum bandwidth
+until all their consumers have probed. The crypto engine (1dfa000)
+has no driver in this build, so their sync_state() never ran: DDR stayed
+at 4224 MHz and the SoC never reached CX collapse or AOSS sleep (cxsd,
+aosd and ddr counts all 0 in qcom_stats), about 230 mA while suspended.
+gcc and gpucc wait the same way for the GMU.
+
+Pass fw_devlink.sync_state=timeout, so sync_state() runs for them once
+the deferred probe timeout expires.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -41,7 +41,7 @@ aliases {
+ 	};
+ 
+ 	chosen {
+-		bootargs = "rdinit=/init console=tty0 panic=0 softlockup_panic=1 hung_task_panic=1 hung_task_timeout_secs=30 sysctl.kernel.panic_on_rcu_stall=1 loglevel=7 log_buf_len=2M clk_ignore_unused pd_ignore_unused regulator_ignore_unused bootconfig";
++		bootargs = "rdinit=/init console=tty0 panic=0 softlockup_panic=1 hung_task_panic=1 hung_task_timeout_secs=30 sysctl.kernel.panic_on_rcu_stall=1 loglevel=7 log_buf_len=2M clk_ignore_unused pd_ignore_unused regulator_ignore_unused fw_devlink.sync_state=timeout bootconfig";
+ 		stdout-path = "serial0:115200n8";
+ 
+ 		/*
+-- 
+2.47.0
+

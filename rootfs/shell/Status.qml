@@ -155,6 +155,8 @@ Singleton {
     FileView {
         id: dataState
         path: "/var/lib/nx769j-mobile-data/switch"
+        watchChanges: true                // also when the service changes it
+        onFileChanged: reload()
         onLoaded: { root.dataSwitch = true; root.dataOn = text().trim() !== "off" }
         onLoadFailed: root.dataSwitch = false
     }

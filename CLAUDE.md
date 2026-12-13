@@ -55,6 +55,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-13 (11:15): Tailscale in the status bar; data off shows only the bars (on the phone)
+
+- `BarIcons.qml`: Tailscale's nine dots (`TailscaleIcon`, now with `dot` / `gap` sizes: 4.5 / 2 in the bar) left of Bluetooth when Tailscale is installed; full while up (plays its animation while connecting), opacity 0.4 while down. Mobile data switch off: the cell icon shows only the bars at 0.4, no generation label (5G) and no R.
+- `Status.qml`: `tailscale status` every 10 s and at start (it was only checked when the quick settings opened), so a `tailscale up / down` from a terminal shows too.
+- Live; checked with a screenshot (Tailscale up, data off). Backups `~/.config/quickshell/{Status,BarIcons,TailscaleIcon}.qml.bak-2026-12-13-tsbar`.
+
 ### 2026-12-13 (11:00): app drawer and quick settings over fullscreen apps (on the phone)
 
 - `AppDrawer.qml`: the pull zone no longer hides with an app fullscreen (`visible: !Theme.appFullscreen` removed, user request): pull down left of the island, bar shown or hidden.

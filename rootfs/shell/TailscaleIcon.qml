@@ -10,6 +10,8 @@ Grid {
     id: root
     property bool  connecting: false
     property color color: "#000000"
+    property real  dot: 7               // dot size and gap: smaller in the bar
+    property real  gap: 4
 
     readonly property string logo: "000111010"
     readonly property var frames: [
@@ -35,12 +37,12 @@ Grid {
         }
     }
 
-    columns: 3; spacing: 4
+    columns: 3; spacing: root.gap
     Repeater {
         model: 9
         Rectangle {
             required property int index
-            width: 7; height: 7; radius: 3.5
+            width: root.dot; height: root.dot; radius: root.dot / 2
             color: root.color
             opacity: root.dots[index] === "1" ? 1 : 0.3
             Behavior on opacity { NumberAnimation { duration: 180 } }

@@ -1,4 +1,5 @@
-// Right side of the status bar: Bluetooth, wifi, mobile network, battery.
+// Right side of the status bar: Tailscale, Bluetooth, wifi, mobile network,
+// battery.
 // Used by the bar (StatusBar.qml) and, in the same place, by the quick
 // settings while they cover it (QuickPanel.qml).
 import QtQuick
@@ -8,6 +9,16 @@ RowLayout {
     id: icons
     property real numberK: 0    // 0..1: the battery shows its percentage inside
     spacing: 6
+
+    // Tailscale (if installed): the nine dots, dimmed while it is down.
+    TailscaleIcon {
+        visible: Status.tailscaleInstalled
+        dot: 4.5; gap: 2
+        color: Theme.fg
+        connecting: Status.tailscaleConnecting
+        opacity: Status.tailscaleUp || Status.tailscaleConnecting ? 1 : 0.4
+        Layout.alignment: Qt.AlignVCenter
+    }
 
     BarGlyph {
         visible: Status.btOn
@@ -23,13 +34,15 @@ RowLayout {
     }
 
     // Mobile network: generation label before the bars, R when roaming.
-    // Dimmed while the mobile data switch is off (still on the network for
-    // calls and SMS, but no data).
+    // Mobile data switch off (still on the network for calls and SMS, but
+    // no data): only the bars, dimmed, no generation label or R.
     Row {
+        id: cellRow
         spacing: 2
-        opacity: Status.dataSwitch && !Status.dataOn ? 0.4 : 1
+        readonly property bool dataOff: Status.dataSwitch && !Status.dataOn
+        opacity: dataOff ? 0.4 : 1
         BarText {
-            visible: Status.cell && Status.cell.tech !== ""
+            visible: !cellRow.dataOff && Status.cell && Status.cell.tech !== ""
             text: Status.cell ? Status.cell.tech : ""
             font.pixelSize: Theme.barFontSize - 4
             font.weight: Font.Bold
@@ -43,7 +56,7 @@ RowLayout {
             anchors.verticalCenter: parent.verticalCenter
         }
         BarText {
-            visible: Status.cell && Status.cell.roaming
+            visible: !cellRow.dataOff && Status.cell && Status.cell.roaming
             text: "R"
             font.pixelSize: Theme.barFontSize - 5
             font.weight: Font.Bold

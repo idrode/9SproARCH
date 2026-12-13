@@ -247,6 +247,13 @@ Singleton {
         command: ["sh", "-c", "command -v tailscale >/dev/null || exit 2; tailscale status >/dev/null 2>&1"]
         onExited: code => { root.tailscaleInstalled = code !== 2; root.tailscaleUp = code === 0 }
     }
+    // The status bar shows it (BarIcons.qml): checked at start and every
+    // 10 s (timers do not run while suspended), so a `tailscale up / down`
+    // from a terminal shows too.
+    Timer {
+        interval: 10000; repeat: true; running: true; triggeredOnStart: true
+        onTriggered: if (!tsQuery.running && !root.tailscaleConnecting) root.refreshTailscale()
+    }
     // up / down, without root (the user is tailscaled's operator). Not logged
     // in, "up" would wait for ever: it gives up and the button goes off. "up"
     // without options keeps the settings it has; with any, it asks for them all.

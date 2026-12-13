@@ -55,6 +55,15 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-13 (evening): panel HBM for the fingerprint sensor; kernel patch 0002 changed (on the phone, for the laptop)
+
+- Context: native fingerprint unlock work lives in `~/fp-re` (not this repo). The Goodix optical under-display sensor needs the screen bright over it to capture ridges. Images came out at quality ~12-34 (good is 60-90) and the TA's anti-peeping kept rejecting them: not enough light. `build.prop` says `ro.vendor.feature.zte_fingerprint_global_hbm=true` — Android lights the whole panel with **global HBM** for the scan.
+- Our `panel-raydium-rm692h0.c` capped brightness at `RM692H0_MAX_BRIGHTNESS 0xdbb`, the normal maximum; the panel's DCS 0x51 goes to **0xfff, which is the HBM level** (the comment already said so). We left that headroom out.
+- **`kernel/patches/0002-drm-panel-Add-Raydium-RM692H0-DSC-panel.patch` edited** (not a new patch; `+1,632` hunk is now `+1,676`, 44 lines added): a write-only sysfs attribute **`fp_hbm`** on the DSI device. `echo 1 > /sys/class/backlight/ae94000.dsi.0/device/fp_hbm` sends DCS 0x51 = `RM692H0_HBM_BRIGHTNESS` (0xfff, new define) → global HBM; `echo 0` restores the backlight device's current level via `rm692h0_bl_update_status`. The normal backlight max stays 0xdbb, so the UI never sits at HBM. Verified the patch applies clean (`git apply` of the new-file hunk in a temp repo) and the generated code is coherent; **not built or booted yet**.
+- **To build and flash** (on the laptop): the edit is inside patch 0002, so a fresh `git am $REPO/kernel/patches/*.patch` onto linux-perpetua picks it up with no special handling — build as in `docs/INSTALL.md` §7–8 and flash the new `Image` to `boot_b` (like patches 0031/0032; this is a kernel-only change, `init_boot_b` is untouched). Nothing else in the series changed.
+- After building and flashing: the node must appear; `echo 1`/`0` should visibly brighten/restore the panel. In `~/fp-re`, `gfctl` now drives `fp_hbm` during a scan (falls back to normal max brightness when the node is absent), so re-run `sudo ~/fp-re/tools/fp-test.sh enroll` and check whether image quality rises above the anti-peeping threshold (`img_quality` in `~/fp-re/gfctl.log`, was ~12-34, needs > 21).
+- If HBM alone is not enough, next is a precisely-sized lit region and/or passing a realistic ambient-light value to the capture; the sensor circle overlay is `~/fp-re/tools/fp-circle/shell.qml`.
+
 ### 2026-12-13 (13:45): no bottom edge gesture on a fullscreen app (on the phone)
 
 - The swipe up for the overview was not recognised on a fullscreen app. User's choice: drop the bottom edge there for now. `Gestures.qml`: `bottomZone` height 0 while `Theme.appFullscreen` (the whole edge, corners included, goes to the app). Two fingers sideways (PhoneTouch, `focusColumn`) still walk the apps and keep them fullscreen.

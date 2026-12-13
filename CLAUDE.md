@@ -55,6 +55,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-13 (13:10): status bar icon order; Tailscale hidden while down (on the phone)
+
+- `BarIcons.qml`: order is now Tailscale, Bluetooth, mobile network, wifi, battery (mobile network was after wifi). Tailscale's dots only show while up or connecting (no dimmed icon while down).
+- Live, reloaded without errors. Backup `~/.config/quickshell/BarIcons.qml.bak-2026-12-13-order`.
+
 ### 2026-12-13 (11:15): Tailscale in the status bar; data off shows only the bars (on the phone)
 
 - `BarIcons.qml`: Tailscale's nine dots (`TailscaleIcon`, now with `dot` / `gap` sizes: 4.5 / 2 in the bar) left of Bluetooth when Tailscale is installed; full while up (plays its animation while connecting), opacity 0.4 while down. Mobile data switch off: the cell icon shows only the bars at 0.4, no generation label (5G) and no R.

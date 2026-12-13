@@ -128,8 +128,8 @@ PanelWindow {
         anchors { top: parent.top; left: parent.left }
         width: Theme.islandLeft(parent.width)      // up to the island
         // bar hidden: only a thin strip at the top edge, not to cover the app
-        height: Status.islandOpen ? 0 : Status.barHidden ? 10 : Theme.barHeight + 6
-        visible: !Theme.appFullscreen
+        // (also with an app fullscreen, bar shown or not: user request)
+        height: Status.islandOpen ? 0 : Status.barHidden ? Theme.edgePull : Theme.barHeight + 6
         DragHandler {
             target: null
             xAxis.enabled: false

@@ -55,6 +55,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-13 (11:00): app drawer and quick settings over fullscreen apps (on the phone)
+
+- `AppDrawer.qml`: the pull zone no longer hides with an app fullscreen (`visible: !Theme.appFullscreen` removed, user request): pull down left of the island, bar shown or hidden.
+- `AppDrawer.qml` / `QuickPanel.qml`: with the status bar hidden, the top-edge strip is `Theme.edgePull` (22 px, was 10): too thin to catch a finger over a fullscreen app. Live; backups `~/.config/quickshell/{AppDrawer,QuickPanel,Theme}.qml.bak-2026-12-13-fspull`.
+- `Status.qml`: a window closed (Hyprland `closewindow`) while the bar is hidden brings the status bar and the island back (`barHidden = false`, the same animation as two fingers down), so the next app opens below them. Any window closing does it, not only the last one. Tested: `qs ipc call gestures up`, open + close a kitty, the status bar layer is back. Backup `Status.qml.bak-2026-12-13-closebar`.
+
 ### 2026-12-13 (10:45): the SoC sleeps now, still ~185 mA; kernel patch 0032 to build (on the phone, for the laptop)
 
 - **0031 works.** Flashed, booted 02:36. dmesg: both interconnects "Timed out. Forcing sync_state()", nothing pending. `qcom_stats` at 09:09: `cxsd` 42365 / `ddr` 42366 entries, CX collapsed ~3.4 h of 6.5 h uptime (≈ all suspended time); DDR mostly 547 MHz, 4224 MHz ~15 % of active time. `aosd` still 0.

@@ -166,7 +166,7 @@ PanelWindow {
         anchors { top: parent.top; right: parent.right }
         width: parent.width - Theme.islandRight(parent.width)     // from the island on
         // bar hidden: only a thin strip at the top edge, not to cover the app
-        height: Status.islandOpen ? 0 : Status.barHidden ? 10 : Theme.barHeight + 6
+        height: Status.islandOpen ? 0 : Status.barHidden ? Theme.edgePull : Theme.barHeight + 6
         QuickDrag { panel: panel }
     }
 

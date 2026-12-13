@@ -2,6 +2,7 @@ pragma Singleton
 
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import Quickshell.Bluetooth
 import Quickshell.Services.UPower
 import Quickshell.Services.Pipewire
@@ -105,6 +106,16 @@ Singleton {
     function dockStep(up, low) {
         if (low) dockPinned = up
         else barHidden = up
+    }
+    // A window closed (three fingers down) while the bar is hidden: the
+    // status bar and the island come back, same animation as two fingers
+    // down, so the next app opens below them (user request).
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name === "closewindow" && root.barHidden)
+                root.barHidden = false
+        }
     }
     property real appDrawer: 0      // AppDrawer.qml coming down
     readonly property real barOpacity: 1 - Math.min(1, Math.max(quickPanel, appDrawer) / 0.4)

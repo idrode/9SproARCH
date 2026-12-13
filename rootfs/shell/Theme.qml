@@ -79,6 +79,9 @@ Singleton {
     // An app fullscreen (three fingers up) on the shown workspace: the
     // bottom bars step aside (the status bar and the island stay).
     readonly property bool appFullscreen: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.hasFullscreen : false
+    // Status bar hidden: the app drawer and quick settings pull from a strip
+    // this tall at the top edge (10 px was too thin to catch a finger).
+    readonly property int edgePull:    22
 
     // Gestures (Gestures.qml, NavBar.qml).
     readonly property int navHeight:   18   // bottom bar with the pill (reserved)

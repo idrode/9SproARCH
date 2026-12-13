@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..325e69d
+index 0000000..82643da
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,1086 @@
+@@ -0,0 +1,1126 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -60,7 +60,9 @@ index 0000000..325e69d
 +//                                         workspace (scrolling layout; the
 +//                                         tape slides to it); from the last /
 +//                                         first column, next / previous
-+//                                         workspace instead, 1:1.
++//                                         workspace instead, 1:1. A
++//                                         fullscreen app: the next one is
++//                                         made fullscreen in its place.
 +//   two fingers dragged down / up ....... pin / unpin the home dock: the
 +//                                         shell gets socket2
 +//                                         phonetouch>>dock,down|up,low|high
@@ -135,6 +137,7 @@ index 0000000..325e69d
 +    } T;
 +    SP<IPC::Socket1::SCommand>        g_kselClearCmd;
 +    SP<IPC::Socket1::SCommand>        g_kselTestCmd;
++    SP<IPC::Socket1::SCommand>        g_focusColCmd;
 +    constexpr double CORNER_PX      = 28.0;  // logical px around a window corner = resize
 +    constexpr double SLOP_PX        = 10.0;  // movement that still counts as "held still"
 +    constexpr int    HOLD_MS        = 450;   // long press
@@ -379,6 +382,26 @@ index 0000000..325e69d
 +                return true;
 +        }
 +        return false;
++    }
++
++    // Focus the next column on one side. Hyprland does not move the focus
++    // off a fullscreen (or maximized) window: take it out of fullscreen,
++    // move, and give the new window the same modes, so a fullscreen app
++    // stays fullscreen while walking the apps.
++    void focusColumn(bool right) {
++        const auto DIR = right ? Math::DIRECTION_RIGHT : Math::DIRECTION_LEFT;
++        const auto W   = Desktop::focusState()->window();
++        if (!W || W->isFloating() || !Fullscreen::controller()->isFullscreen(W)) {
++            Config::Actions::moveFocus(DIR);
++            return;
++        }
++        const auto MODES = Fullscreen::controller()->getFullscreenModes(W);
++        Config::Actions::fullscreenWindow(Fullscreen::FSMODE_NONE, Fullscreen::FSMODE_NONE, true, W);
++        Config::Actions::moveFocus(DIR);
++        auto N = Desktop::focusState()->window();
++        if (!N || N->isFloating() || N->m_workspace != W->m_workspace)
++            N = W; // nothing there: back to the same one
++        Config::Actions::fullscreenWindow(MODES.internal, MODES.client, true, N);
 +    }
 +
 +    void stopTimer() {
@@ -840,7 +863,7 @@ index 0000000..325e69d
 +                    g_pUnifiedWorkspaceSwipe->end();
 +                break;
 +            case eMode::COLUMNS:
-+                Config::Actions::moveFocus(S.columnRight ? Math::DIRECTION_RIGHT : Math::DIRECTION_LEFT);
++                focusColumn(S.columnRight);
 +                break;
 +            case eMode::KSEL:
 +                info.cancelled = true;
@@ -1041,6 +1064,20 @@ index 0000000..325e69d
 +                                                                 return "ok";
 +                                                             },
 +                                                         });
++    // hyprctl focuscolumn left|right: the shell's bottom edge scrub; keeps a
++    // fullscreen app fullscreen (focusColumn)
++    g_focusColCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                        IPC::Socket1::SCommand{
++                                                            .name    = "focuscolumn",
++                                                            .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++                                                            .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                                                                const bool RIGHT = r.command.find("right") != std::string::npos;
++                                                                if (!RIGHT && r.command.find("left") == std::string::npos)
++                                                                    return "usage: focuscolumn left|right";
++                                                                focusColumn(RIGHT);
++                                                                return "ok";
++                                                            },
++                                                        });
 +    // hyprctl kseltest X Y: the long press on kitty without a finger (tests)
 +    g_kselTestCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
 +                                                        IPC::Socket1::SCommand{
@@ -1100,6 +1137,9 @@ index 0000000..325e69d
 +    if (g_kselTestCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_kselTestCmd);
 +    g_kselTestCmd.reset();
++    if (g_focusColCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_focusColCmd);
++    g_focusColCmd.reset();
 +    K = {};
 +    g_listeners.clear();
 +}

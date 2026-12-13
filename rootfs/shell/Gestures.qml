@@ -175,7 +175,9 @@ PanelWindow {
         function step(dir) {
             scrubbed += dir
             walked = true
-            Hyprland.dispatch('hl.dsp.focus({ direction = "' + (dir > 0 ? "right" : "left") + '" })')
+            // the plugin's focuscolumn: also from a fullscreen app (Hyprland
+            // keeps the focus there), the next app is made fullscreen
+            Quickshell.execDetached(["hyprctl", "focuscolumn", dir > 0 ? "right" : "left"])
         }
     }
 

@@ -55,6 +55,13 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-13 (13:30): switching apps from a fullscreen app (on the phone)
+
+- Hyprland does not move the focus off a fullscreen / maximized window, so two fingers left / right and the bottom edge scrub did nothing on a fullscreen app.
+- Plugin (`PhoneTouch.cpp`, patch regenerated): `focusColumn(right)` takes the window out of fullscreen, moves the focus and gives the new window the same modes (so the app you land on is fullscreen too). Used by the two finger column swipe and by a new `hyprctl focuscolumn left|right`.
+- `Gestures.qml`: the bottom edge scrub calls `hyprctl focuscolumn` instead of `hl.dsp.focus({ direction })`.
+- Tested with `hyprctl focuscolumn` on two kitty windows (fullscreen moved over). Not yet tested by touch. Overview from a fullscreen app opens when dispatched; whether the bottom swipe reaches it there is still to check. Backups `*.bak-2026-12-13-fsfocus`.
+
 ### 2026-12-13 (13:10): status bar icon order; Tailscale hidden while down (on the phone)
 
 - `BarIcons.qml`: order is now Tailscale, Bluetooth, mobile network, wifi, battery (mobile network was after wifi). Tailscale's dots only show while up or connecting (no dimmed icon while down).

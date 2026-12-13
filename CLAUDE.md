@@ -55,6 +55,10 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-13 (13:45): no bottom edge gesture on a fullscreen app (on the phone)
+
+- The swipe up for the overview was not recognised on a fullscreen app. User's choice: drop the bottom edge there for now. `Gestures.qml`: `bottomZone` height 0 while `Theme.appFullscreen` (the whole edge, corners included, goes to the app). Two fingers sideways (PhoneTouch, `focusColumn`) still walk the apps and keep them fullscreen.
+
 ### 2026-12-13 (13:30): switching apps from a fullscreen app (on the phone)
 
 - Hyprland does not move the focus off a fullscreen / maximized window, so two fingers left / right and the bottom edge scrub did nothing on a fullscreen app.

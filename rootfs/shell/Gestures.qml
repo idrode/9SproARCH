@@ -102,13 +102,12 @@ PanelWindow {
 
     Item {
         id: bottomZone
-        // With an app fullscreen the bar reserves nothing and the app's own
-        // bottom toolbar (Firefox's menu button, bottom right) reaches the
-        // edge: only the middle 40 % is kept there, the corners go to the app.
-        readonly property real side: Theme.appFullscreen ? root.width * 0.3 : 0
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
-                  leftMargin: side; rightMargin: side }
-        height: root.suspended ? 0 : Theme.navHeight
+        // With an app fullscreen the whole bottom edge goes to the app (the
+        // swipe up was not recognised there; user's choice 2026-12-13): only
+        // the two finger swipe sideways (PhoneTouch) walks the apps.
+        readonly property real side: 0
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: root.suspended || Theme.appFullscreen ? 0 : Theme.navHeight
 
         property int corner: 0      // -1 left (new workspace), 0 elsewhere
         property real travel: 0     // px moved up (kept after release)

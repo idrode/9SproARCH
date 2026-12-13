@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 10:45:00 +0100
+Subject: [PATCH 32/32] arm64: dts: qcom: sm8650-nubia-nx769j: Turn off unused
+ regulators
+
+With sync_state fixed (0031) the SoC reaches CX collapse and DDR sleep
+while suspended, yet the phone still draws about 185 mA through sleeps
+of 5 to 14 minutes. The fan and the RGB LEDs are off, so the power goes
+to something outside the SoC.
+
+regulator_ignore_unused, a bring-up flag from 0009, keeps every PMIC
+rail that no driver claims powered for ever. Drop it, so the regulator
+core turns them off 30 s after boot. clk_ignore_unused and
+pd_ignore_unused stay for now: one change at a time.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -41,7 +41,7 @@ aliases {
+ 	};
+ 
+ 	chosen {
+-		bootargs = "rdinit=/init console=tty0 panic=0 softlockup_panic=1 hung_task_panic=1 hung_task_timeout_secs=30 sysctl.kernel.panic_on_rcu_stall=1 loglevel=7 log_buf_len=2M clk_ignore_unused pd_ignore_unused regulator_ignore_unused fw_devlink.sync_state=timeout bootconfig";
++		bootargs = "rdinit=/init console=tty0 panic=0 softlockup_panic=1 hung_task_panic=1 hung_task_timeout_secs=30 sysctl.kernel.panic_on_rcu_stall=1 loglevel=7 log_buf_len=2M clk_ignore_unused pd_ignore_unused fw_devlink.sync_state=timeout bootconfig";
+ 		stdout-path = "serial0:115200n8";
+ 
+ 		/*
+-- 
+2.47.0

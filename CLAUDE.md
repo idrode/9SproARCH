@@ -55,6 +55,13 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-13 (10:45): the SoC sleeps now, still ~185 mA; kernel patch 0032 to build (on the phone, for the laptop)
+
+- **0031 works.** Flashed, booted 02:36. dmesg: both interconnects "Timed out. Forcing sync_state()", nothing pending. `qcom_stats` at 09:09: `cxsd` 42365 / `ddr` 42366 entries, CX collapsed ~3.4 h of 6.5 h uptime (≈ all suspended time); DDR mostly 547 MHz, 4224 MHz ~15 % of active time. `aosd` still 0.
+- **But the drain barely moved.** Overnight ~225 mA (Tailscale up, 80 suspends/h, asleep ~55 %). With `tailscale down` (09:11-10:29): 16 suspends/h, asleep 92 %, still ~190 mA, and **~185 mA through single sleeps of 5-14 min**. Fan 0 rpm, RGB LEDs off. So something outside the SoC draws ~1.5 W while suspended. Per-sleep mA from `/var/log/nx769j-sleep.log` is noise for short sleeps (charge counter in 2 mAh steps): use sleeps > 300 s.
+- **To build and flash:** `kernel/patches/0032-...Turn-off-unused-r.patch` drops `regulator_ignore_unused` from `bootargs` (its context is 0031's result). Not built or booted. After boot check: display, touch, USB, Wi-Fi, sound, modem, fan, LEDs, cameras; dmesg `regulator` "disabling" lines (which rails went off); then ~1 h screen off and mA over long sleeps. If something breaks, drop 0032 and note which rail it needed (give it a consumer or `regulator-always-on`).
+- Next after 0032: `pd_ignore_unused`, then `clk_ignore_unused`, one at a time. WoWLAN only for Telegram still worth doing (fewer wakes).
+
 ### 2026-12-12 (19:45): the SoC never sleeps; kernel patch 0031 to build (on the phone, for the laptop)
 
 - **Measured.** Screen off, data off: ~230 mA while suspended, ~5 %/h. `qcom_stats` since boot: `cxsd`, `aosd`, `ddr` counts all **0** (no CX collapse, no AOSS sleep, ever) and DDR at 4224 MHz ~100 % of the time. dmesg: `qnoc-sm8650 interconnect-1` and `1700000.interconnect`: `sync_state() pending due to 1dfa000.crypto` (no driver: `CONFIG_CRYPTO_DEV_QCE` not built); `gcc-sm8650` and `sm8650-gpucc`: pending due to `3d6a000.gmu`. So the interconnects keep every path at max bandwidth for ever.

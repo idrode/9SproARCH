@@ -1,0 +1,620 @@
+// gfctl: talk to the Goodix fingerprint TA (goodixfp) from Linux.
+// Replays the start of libgf_hal's HalContext::init and dumps every reply.
+// See ~/fp-re/NOTES.md for where each layout comes from.
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <time.h>
+#include <sys/ioctl.h>
+#include <sys/random.h>
+#include <poll.h>
+#include "tests_private.h"
+#include <qcomtee_object_types.h>
+
+#define TEE_FP_DEV "/dev/tee_fp"
+#define TOUCH_DEV "/dev/input/event2"   /* Goodix Berlin capacitive touchscreen */
+/* touchscreen reports at 16x the panel resolution (17856/1116 = 39680/2480). */
+#define TOUCH_SCALE 16
+/* Under-display sensor, panel pixels (ro.vendor.feature.fingerprint_sensorui). */
+#define SENSOR_CX 558
+#define SENSOR_CY 1858
+#define SENSOR_R  94
+#define FP_IOC_RESET     0x6702
+#define FP_IOC_POWER_ON  0x6707
+#define FP_IOC_POWER_OFF 0x6708
+#define FP_IOC_STATUS    0x80184700
+
+#define T_CORE 1000
+#define T_ALGO 1001
+#define T_SENSOR 1002
+#define T_SYNC 1012
+
+#define PAYLOAD_SIZE (2u << 20)
+
+static struct qcomtee_object *root, *env, *loader, *app, *payload;
+static uint32_t token;
+static int fpfd = -1;
+static const char *persist_root = "/home/ander/fp-re/persist";
+static const char *data_root = "/home/ander/fp-re/data";
+
+static void hexdump(const void *p, size_t n)
+{
+	const uint8_t *b = p;
+	for (size_t i = 0; i < n; i += 16) {
+		size_t j, k = n - i < 16 ? n - i : 16;
+		int zero = 1;
+		for (j = 0; j < k; j++)
+			if (b[i + j]) zero = 0;
+		if (zero && i && i + 16 < n) continue;
+		printf("      %04zx:", i);
+		for (j = 0; j < k; j++) printf(" %02x", b[i + j]);
+		printf("  ");
+		for (j = 0; j < k; j++)
+			putchar(b[i + j] >= 32 && b[i + j] < 127 ? b[i + j] : '.');
+		putchar('\n');
+	}
+}
+
+static uint64_t now_ms(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static int fp_ioctl(unsigned long req, const char *what)
+{
+	int r = ioctl(fpfd, req, 0);
+	printf("  tee_fp %s -> %d%s%s\n", what, r, r ? " " : "",
+	       r ? strerror(errno) : "");
+	return r;
+}
+
+static void fp_status(void)
+{
+	uint32_t st[6] = { 0 };
+	if (ioctl(fpfd, FP_IOC_STATUS, st) == 0)
+		printf("  tee_fp status: ver=%u powered=%u %u %u irq_gpio=%u %u\n",
+		       st[0], st[1], st[2], st[3], st[4], st[5]);
+}
+
+/* IQSEEComCompat::sendRequest with the command payload in a memory object
+ * whose address QTEE patches at offset 0 of the 64-byte request header. */
+static int send_cmd(void *cmd, uint32_t len, uint32_t *ta_status)
+{
+	uint8_t req[64] = { 0 }, rsp[64] = { 0 }, req_out[64], rsp_out[64];
+	uint32_t offs[4] = { 0, 0, 0, 0 }, is64 = 1;
+	struct qcomtee_param p[10];
+	qcomtee_result_t res;
+	uint64_t ms = now_ms() / 1000 * 1000;
+
+	static int talog = -1;
+	uint8_t *pl = qcomtee_memory_object_addr(payload);
+	if (talog < 0) talog = getenv("GF_TALOG") ? atoi(getenv("GF_TALOG")) : 0;
+	if (len + 0x8000 > PAYLOAD_SIZE) return -1;
+	memcpy(pl, cmd, len);
+	memset(pl + len, 0, 0x8000);
+	*(uint32_t *)(req + 24) = talog;
+	*(uint32_t *)(req + 8) = len;
+	*(uint32_t *)(req + 12) = ++token;
+	memcpy(req + 16, &ms, 8);
+
+	p[0].attr = QCOMTEE_UBUF_INPUT;  p[0].ubuf.addr = req;  p[0].ubuf.size = 64;
+	p[1].attr = QCOMTEE_UBUF_INPUT;  p[1].ubuf.addr = rsp;  p[1].ubuf.size = 64;
+	p[2].attr = QCOMTEE_UBUF_INPUT;  p[2].ubuf.addr = offs; p[2].ubuf.size = 16;
+	p[3].attr = QCOMTEE_UBUF_INPUT;  p[3].ubuf.addr = &is64; p[3].ubuf.size = 4;
+	p[4].attr = QCOMTEE_UBUF_OUTPUT; p[4].ubuf.addr = req_out; p[4].ubuf.size = 64;
+	p[5].attr = QCOMTEE_UBUF_OUTPUT; p[5].ubuf.addr = rsp_out; p[5].ubuf.size = 64;
+	p[6].attr = QCOMTEE_OBJREF_INPUT; p[6].object = payload;
+	for (int i = 7; i < 10; i++) {
+		p[i].attr = QCOMTEE_OBJREF_INPUT;
+		p[i].object = QCOMTEE_OBJECT_NULL;
+	}
+	if (qcomtee_object_invoke(app, 0, p, 10, &res)) {
+		printf("  sendRequest: transport error\n");
+		return -1;
+	}
+	if (res != QCOMTEE_OK) {
+		printf("  sendRequest: result %d\n", res);
+		return res;
+	}
+	memcpy(cmd, pl, len);
+	*ta_status = *(uint32_t *)(rsp_out + 28);
+	if (talog) {
+		/* TA log: NUL-separated strings after the command data. */
+		uint8_t *lg = pl + len;
+		for (size_t i = 0; i < 0x8000; ) {
+			size_t n = strnlen((char *)lg + i, 0x8000 - i);
+			if (n >= 4) printf("    TA| %.*s\n", (int)n, (char *)lg + i);
+			i += n + 1;
+		}
+	}
+	return 0;
+}
+
+/* Plain QSEECom_send_cmd on any compat app object (no memory objects). */
+static int send_plain(struct qcomtee_object *obj, void *req, uint32_t reqlen,
+		      void *rsp, uint32_t rsplen)
+{
+	uint8_t req_out[512];
+	uint32_t is64 = 1;
+	struct qcomtee_param p[10];
+	qcomtee_result_t res;
+
+	p[0].attr = QCOMTEE_UBUF_INPUT;  p[0].ubuf.addr = req;  p[0].ubuf.size = reqlen;
+	p[1].attr = QCOMTEE_UBUF_INPUT;  p[1].ubuf.addr = rsp;  p[1].ubuf.size = rsplen;
+	p[2].attr = QCOMTEE_UBUF_INPUT;  p[2].ubuf.addr = NULL; p[2].ubuf.size = 0;
+	p[3].attr = QCOMTEE_UBUF_INPUT;  p[3].ubuf.addr = &is64; p[3].ubuf.size = 4;
+	p[4].attr = QCOMTEE_UBUF_OUTPUT; p[4].ubuf.addr = req_out; p[4].ubuf.size = reqlen;
+	p[5].attr = QCOMTEE_UBUF_OUTPUT; p[5].ubuf.addr = rsp; p[5].ubuf.size = rsplen;
+	for (int i = 6; i < 10; i++) {
+		p[i].attr = QCOMTEE_OBJREF_INPUT;
+		p[i].object = QCOMTEE_OBJECT_NULL;
+	}
+	if (qcomtee_object_invoke(obj, 0, p, 10, &res))
+		return -1;
+	return res;
+}
+
+/* Ask the keymaster TA built into QTEE for the fingerprint auth-token HMAC
+ * key (cmd 0x205, auth type 2), as CaEntry::fetchHmacKeyFromKeyMaster does.
+ * The 256-byte reply goes as-is at 0x20 of Goodix command 1000/10. */
+static int fetch_km_hmac(uint8_t *out256)
+{
+	struct qcomtee_param p[3];
+	qcomtee_result_t res;
+	uint32_t info = 0, req[2] = { 0x205, 2 };
+	int r;
+
+	p[0].attr = QCOMTEE_UBUF_INPUT;
+	p[0].ubuf.addr = "keymaster64"; p[0].ubuf.size = 11;
+	p[1].attr = QCOMTEE_UBUF_OUTPUT; p[1].ubuf.addr = &info; p[1].ubuf.size = 4;
+	p[2].attr = QCOMTEE_OBJREF_OUTPUT;
+	if (qcomtee_object_invoke(loader, 2, p, 3, &res) || res) {
+		printf("  keymaster64 lookupTA: result %d (not loaded?)\n", res);
+		return -1;
+	}
+	printf("  keymaster64 found (info %u)\n", info);
+	memset(out256, 0, 256);
+	r = send_plain(p[2].object, req, sizeof(req), out256, 256);
+	printf("  keymaster 0x205 -> %d, status=%d offset=%u len=%u\n", r,
+	       *(int32_t *)out256, *(uint32_t *)(out256 + 4), *(uint32_t *)(out256 + 8));
+	qcomtee_object_refs_dec(p[2].object);
+	return r ? r : *(int32_t *)out256;
+}
+
+/* Build a command: header {u8 reset_flag; u32 target @4; u32 cmd @8;
+ * u32 result @12; u8 flag @16}, data from 0x20. */
+static int gf_cmd(const char *name, uint32_t target, uint32_t id, void *buf,
+		  uint32_t len, int dump)
+{
+	uint8_t *b = buf;
+	uint32_t ta_status = 0, result;
+	int r;
+
+	*(uint32_t *)(b + 4) = target;
+	*(uint32_t *)(b + 8) = id;
+	b[0] = 0;
+	r = send_cmd(buf, len, &ta_status);
+	result = *(uint32_t *)(b + 12);
+	printf("[%u/%u %s] send=%d ta_status=%u result=%u (0x%x) reset_flag=%u\n",
+	       target, id, name, r, ta_status, result, result, b[0]);
+	if (dump && len > 0x20)
+		hexdump(b + 0x20, (len - 0x20) > (unsigned)dump ? (unsigned)dump : len - 0x20);
+	if (b[0])
+		fp_ioctl(FP_IOC_RESET, "reset (reset_flag)");
+	if (r) return -1;
+	if (ta_status) return (int)ta_status;
+	return (int)result;
+}
+
+/* --- touchscreen: wait for a finger inside the sensor circle ------------- */
+struct input_event { /* 64-bit layout */
+	long sec, usec;
+	uint16_t type;
+	uint16_t code;
+	int32_t value;
+};
+#define EV_SYN 0
+#define EV_ABS 3
+#define ABS_MT_SLOT        0x2f
+#define ABS_MT_TOUCH_MAJOR 0x30
+#define ABS_MT_POSITION_X  0x35
+#define ABS_MT_POSITION_Y  0x36
+#define ABS_MT_TRACKING_ID 0x39
+
+static int touchfd = -1;
+static int t_down, t_x, t_y, t_major; /* slot-0 contact state, panel pixels */
+
+/* read touch events until slot-0 down-state becomes want, or timeout.
+ * returns 1 on the wanted transition, 0 on timeout, -1 on error. */
+static int wait_touch(int want, int timeout_ms)
+{
+	struct pollfd pfd = { .fd = touchfd, .events = POLLIN };
+	static int slot;
+	uint64_t end = now_ms() + timeout_ms;
+
+	if (t_down == want) return 1;
+	for (;;) {
+		int left = (int)(end - now_ms());
+		if (left <= 0) return 0;
+		int pr = poll(&pfd, 1, left);
+		if (pr < 0) return -1;
+		if (pr == 0) return 0;
+		struct input_event ev[32];
+		ssize_t n = read(touchfd, ev, sizeof(ev));
+		if (n <= 0) return -1;
+		for (size_t i = 0; i < n / sizeof(ev[0]); i++) {
+			if (ev[i].type == EV_ABS) {
+				switch (ev[i].code) {
+				case ABS_MT_SLOT: slot = ev[i].value; break;
+				case ABS_MT_TRACKING_ID:
+					if (slot == 0) t_down = ev[i].value != -1;
+					break;
+				case ABS_MT_POSITION_X:
+					if (slot == 0) t_x = ev[i].value / TOUCH_SCALE;
+					break;
+				case ABS_MT_POSITION_Y:
+					if (slot == 0) t_y = ev[i].value / TOUCH_SCALE;
+					break;
+				case ABS_MT_TOUCH_MAJOR:
+					if (slot == 0) t_major = ev[i].value / TOUCH_SCALE;
+					break;
+				}
+			} else if (ev[i].type == EV_SYN && ev[i].code == 0) {
+				if (t_down == want) return 1;
+			}
+		}
+	}
+}
+
+static int in_sensor(void)
+{
+	int dx = t_x - SENSOR_CX, dy = t_y - SENSOR_CY;
+	return dx * dx + dy * dy <= SENSOR_R * SENSOR_R;
+}
+
+#define BL_DIR "/sys/class/backlight/ae94000.dsi.0"
+/* Our panel driver (patch 0002) adds this: "1" forces global HBM (DCS 0xfff),
+ * the calibrated brightness Goodix expects for the optical sensor; "0"
+ * restores the normal backlight level. Absent on an un-patched kernel. */
+#define FP_HBM_NODE BL_DIR "/device/fp_hbm"
+
+static int fp_hbm(int on)
+{
+	int fd = open(FP_HBM_NODE, O_WRONLY);
+	if (fd < 0) return -1;              /* kernel without the HBM patch */
+	int r = write(fd, on ? "1\n" : "0\n", 2);
+	close(fd);
+	return r < 0 ? -1 : 0;
+}
+
+/* force the panel to full brightness (optical sensor needs the light):
+ * global HBM if the driver supports it, else the normal backlight maximum. */
+static void backlight_max(void)
+{
+	char buf[32];
+	if (fp_hbm(1) == 0) return;
+	int fd = open(BL_DIR "/max_brightness", O_RDONLY);
+	if (fd < 0) return;
+	int n = read(fd, buf, sizeof(buf) - 1);
+	close(fd);
+	if (n <= 0) return;
+	fd = open(BL_DIR "/brightness", O_WRONLY);
+	if (fd < 0) return;
+	if (write(fd, buf, n) < 0) { /* ignore */ }
+	close(fd);
+}
+
+/* one capture: captureImage(op) then readImage. op 1=enroll, 2=auth. */
+static int do_capture(int op)
+{
+	static uint8_t cap[0x60], rd[0x58];
+	int r;
+	backlight_max();
+	memset(cap, 0, sizeof(cap));
+	*(uint32_t *)(cap + 0x24) = op;   /* i_operation */
+	*(uint64_t *)(cap + 0x30) = 1;    /* valid_sensor_ids */
+	r = gf_cmd("captureImage", T_SENSOR, 3, cap, sizeof(cap), 0x40);
+	if (r) return r;
+	memset(rd, 0, sizeof(rd));
+	*(uint64_t *)(rd + 0x20) = 1;     /* valid_sensor_ids */
+	rd[0x28] = 1;
+	return gf_cmd("readImage", T_SENSOR, 101, rd, sizeof(rd), 0x38);
+}
+
+static int load_ta(const char *path)
+{
+	struct qcomtee_object *mo;
+	struct qcomtee_param p[3];
+	qcomtee_result_t res;
+	FILE *f = fopen(path, "rb");
+	long size;
+
+	if (!f) { perror(path); return -1; }
+	fseek(f, 0, SEEK_END); size = ftell(f); rewind(f);
+	if (qcomtee_memory_object_alloc(size, root, &mo)) return -1;
+	if (fread(qcomtee_memory_object_addr(mo), 1, size, f) != (size_t)size)
+		return -1;
+	fclose(f);
+	p[0].attr = QCOMTEE_UBUF_INPUT;
+	p[0].ubuf.addr = "goodixfp"; p[0].ubuf.size = 8;
+	p[1].attr = QCOMTEE_OBJREF_INPUT; p[1].object = mo;
+	p[2].attr = QCOMTEE_OBJREF_OUTPUT;
+	if (qcomtee_object_invoke(loader, 0, p, 3, &res)) return -1;
+	qcomtee_memory_object_release(mo);
+	printf("load TA: result %d\n", res);
+	if (res) return res;
+	app = p[2].object;
+	return 0;
+}
+
+/* Map an Android path the TA asks for to our local copy. */
+static void map_dir(const char *android, char *out, size_t n)
+{
+	const char *p;
+	if ((p = strstr(android, "/persist/")))
+		snprintf(out, n, "%s/%s", persist_root, p + 9);
+	else if ((p = strstr(android, "/data/vendor/")))
+		snprintf(out, n, "%s/%s", data_root, p + 13);
+	else
+		snprintf(out, n, "%s", android);
+}
+
+static int inject_file(const char *dir, const char *name)
+{
+	static uint8_t cmd[0x64030];
+	char path[600];
+	uint8_t *blob;
+	uint32_t total, left, off = 0;
+	FILE *f;
+	long size;
+	int r = 0, first = 1;
+
+	snprintf(path, sizeof(path), "%s%s%s", dir,
+		 dir[strlen(dir) - 1] == '/' ? "" : "/", name);
+	f = fopen(path, "rb");
+	if (!f) { printf("    (no %s)\n", path); return -1; }
+	fseek(f, 0, SEEK_END); size = ftell(f); rewind(f);
+	total = size + 0x100;
+	blob = calloc(1, total);
+	strncpy((char *)blob, name, 255);
+	if (fread(blob + 0x100, 1, size, f) != (size_t)size) { fclose(f); free(blob); return -1; }
+	fclose(f);
+	left = total;
+	while (left) {
+		uint32_t chunk = left < 0x64000 ? left : 0x64000;
+		memset(cmd, 0, sizeof(cmd));
+		cmd[0x20] = first;
+		memcpy(cmd + 0x21, blob + off, chunk);
+		*(uint32_t *)(cmd + 0x64024) = chunk;
+		*(uint32_t *)(cmd + 0x64028) = total;
+		left -= chunk; off += chunk;
+		*(uint32_t *)(cmd + 0x6402c) = left ? 1 : 0;
+		printf("    inject %s (%ld bytes)\n", path, size);
+		r = gf_cmd("injectFile", T_SYNC, 2, cmd, sizeof(cmd), 0);
+		if (r) break;
+		first = 0;
+	}
+	free(blob);
+	return r;
+}
+
+int main(int argc, char **argv)
+{
+	const char *ta_path = "/home/ander/fp-re/goodixfp.mbn";
+	uint8_t c[0x200];
+	static uint8_t sync[0x37b8];
+	int r, i;
+
+	/* Copy all output to ~/fp-re/gfctl.log as well as the terminal. */
+	FILE *tee = popen("tee /home/ander/fp-re/gfctl.log", "w");
+	if (tee) {
+		dup2(fileno(tee), 1);
+		dup2(fileno(tee), 2);
+	}
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	fpfd = open(TEE_FP_DEV, O_RDWR);
+	if (fpfd < 0) { perror(TEE_FP_DEV); return 1; }
+	fp_status();
+	fp_ioctl(FP_IOC_POWER_ON, "power on");
+	fp_status();
+
+	root = test_get_root();
+	env = test_get_client_env_object(root);
+	loader = test_get_service_object(env, 122);
+	if (loader == QCOMTEE_OBJECT_NULL) return 1;
+	if (load_ta(ta_path)) goto off;
+	if (qcomtee_memory_object_alloc(PAYLOAD_SIZE, root, &payload)) {
+		printf("payload alloc failed\n");
+		goto unload;
+	}
+
+	/* 1000/10: HMAC key, given as a keymaster-style reply
+	 * {status, key offset, key len, key} at 0x20. */
+	memset(c, 0, 0x120);
+	if (fetch_km_hmac(c + 0x20)) {
+		printf("  using a random key instead\n");
+		memset(c, 0, 0x120);
+		*(uint32_t *)(c + 0x24) = 12;
+		*(uint32_t *)(c + 0x28) = 32;
+		getrandom(c + 0x2c, 32, 0);
+	}
+	gf_cmd("setHmacKey", T_CORE, 10, c, 0x120, 32);
+
+	/* 1002/9: wakeup, screen index 0xff. */
+	memset(c, 0, 0x24);
+	c[0x21] = 0xff;
+	gf_cmd("wakeup", T_SENSOR, 9, c, 0x24, 4);
+
+	/* 1002/0: sensor detector init, time in s; retry 0x458 after reset. */
+	for (i = 0; i < 4; i++) {
+		uint64_t t = time(NULL);
+		memset(c, 0, 0x28);
+		memcpy(c + 0x20, &t, 8);
+		r = gf_cmd("detectorInit", T_SENSOR, 0, c, 0x28, 8);
+		if (r != 0x458) break;
+		fp_ioctl(FP_IOC_RESET, "reset");
+	}
+
+	memset(c, 0, 0x30);
+	gf_cmd("detectSensor", T_SENSOR, 1, c, 0x30, 16);
+
+	/* 1012/0: data sync init -> dirs and file list. */
+	memset(sync, 0, sizeof(sync));
+	r = gf_cmd("dataSyncInit", T_SYNC, 0, sync, sizeof(sync), 0);
+	if (r == 0) {
+		uint8_t *d = sync + 0x20;
+		uint32_t n = *(uint32_t *)d;
+		printf("  data sync: %u files\n", n);
+		for (i = 0; i < 4; i++)
+			if (d[6 + i * 256])
+				printf("  dir[%d] = %s\n", i, (char *)d + 6 + i * 256);
+		for (i = 0; i < (int)n && i < 50; i++) {
+			uint8_t *e = d + 0x408 + i * 0x108;
+			printf("  file type=%u flag=%u name=%s\n",
+			       *(uint32_t *)e, e[4], (char *)e + 5);
+		}
+		for (i = 0; i < (int)n && i < 50; i++) {
+			uint8_t *e = d + 0x408 + i * 0x108;
+			uint32_t type = *(uint32_t *)e;
+			char dir[512];
+			if (type == 2 || type > 3) continue; /* templates: later */
+			map_dir((char *)d + 6 + type * 256, dir, sizeof(dir));
+			inject_file(dir, (char *)e + 5);
+		}
+	}
+
+	/* 1002/2 DelmarSensor::init: 0x290 bytes; +646 = device unlocked. */
+	static uint8_t si[0x290];
+	memset(si, 0, sizeof(si));
+	si[646] = 1;
+	r = gf_cmd("sensorInit", T_SENSOR, 2, si, sizeof(si), 0);
+	{
+		uint32_t nsens = *(uint32_t *)(si + 512), idlen = *(uint32_t *)(si + 540);
+		printf("  sensorInit: [504]=0x%x [508]=0x%x sensors=%u bytes=%u,%u,%u,%u"
+		       " idlen=%u [544]=%u [548]=%u [632]=%u\n",
+		       *(uint32_t *)(si + 504), *(uint32_t *)(si + 508), nsens,
+		       si[516], si[517], si[518], si[519], idlen,
+		       *(uint32_t *)(si + 544), si[548], *(uint32_t *)(si + 632));
+		for (i = 0; i < (int)nsens && i < 4; i++) {
+			printf("  sensor id[%d]:", i);
+			hexdump(si + 0x208 + i * 18, idlen && idlen <= 18 ? idlen : 18);
+		}
+	}
+	memset(c, 0, 0x28);
+	gf_cmd("algoInit", T_ALGO, 0, c, 0x28, 8);
+
+	/* 1000/0 setActiveGroup: gid at 0x20, template dir at 0x24. */
+	memset(c, 0, 0x124);
+	strcpy((char *)c + 0x24, "/data/vendor/goodix/");
+	gf_cmd("setActiveGroup", T_CORE, 0, c, 0x124, 0);
+	memset(c, 0, 0x20);
+	gf_cmd("initFinish", T_CORE, 13, c, 0x20, 0);
+
+	const char *mode = argc > 1 ? argv[1] : "";
+	int do_enroll = !strcmp(mode, "enroll");
+	int do_auth = !strcmp(mode, "auth");
+	int do_cap = !strcmp(mode, "capture");
+
+	if (do_enroll || do_auth || do_cap) {
+		touchfd = open(TOUCH_DEV, O_RDONLY);
+		if (touchfd < 0) perror(TOUCH_DEV);
+		/* grab the touchscreen so our scan taps don't reach the
+		 * compositor (otherwise they hit the on-screen keyboard). */
+		else if (ioctl(touchfd, 0x40044590 /* EVIOCGRAB */, 1))
+			perror("EVIOCGRAB");
+
+		if (do_enroll) {
+			/* 1000/2 preEnroll: may seed the enroll challenge/token. */
+			memset(c, 0, 0x28);
+			gf_cmd("preEnroll", T_CORE, 2, c, 0x28, 0x8);
+			/* 1000/3 enroll: gid @0x20, hw_auth_token (69 B) @0x25.
+			 * We have no Gatekeeper HAT, so send it zeroed and see
+			 * whether the TA still lets enrollment proceed. */
+			memset(c, 0, 0x70);
+			gf_cmd("enroll", T_CORE, 3, c, 0x70, 0);
+		} else {
+			/* 1000/1 authenticate: gid @0x20, operation id @0x28. */
+			memset(c, 0, 0x38);
+			gf_cmd("authenticate", T_CORE, 1, c, 0x38, 0);
+		}
+
+		int op = do_enroll ? 1 : 2;
+		int samples = do_enroll ? 40 : 5;
+		int remaining = -1;
+		printf("== %s: press the lit circle and LIFT, moving the finger a\n"
+		       "   little each time (centre, edges, tip, rotate).\n", mode);
+		for (int s = 0; s < samples; s++) {
+			if (touchfd >= 0) {
+				printf("-- waiting for finger down (sample %d)\n", s);
+				if (wait_touch(1, 20000) <= 0) {
+					printf("-- timeout waiting for finger\n");
+					break;
+				}
+				printf("-- touch at panel (%d,%d) major=%d in_sensor=%d\n",
+				       t_x, t_y, t_major, in_sensor());
+				if (!in_sensor()) { wait_touch(0, 5000); s--; continue; }
+			} else {
+				printf("-- (no touch dev) capturing in 2 s\n");
+			}
+			if (do_capture(op)) { if (touchfd >= 0) wait_touch(0, 5000); continue; }
+			if (do_enroll) {
+				/* 1001/1 enrollImage (0xb8): valid_sensor_ids u64 @0x30.
+				 * reply @+0x2c = remaining presses. */
+				memset(c, 0, 0xb8);
+				*(uint64_t *)(c + 0x30) = 1;
+				r = gf_cmd("enrollImage", T_ALGO, 1, c, 0xb8, 0x30);
+				if (r == 0) remaining = *(int *)(c + 0x20 + 0x0c);
+				printf("== enroll sample %d -> %d, remaining=%d\n",
+				       s, r, remaining);
+				if (r == 0 && remaining == 0) {
+					if (touchfd >= 0) wait_touch(0, 5000);
+					break;
+				}
+			} else if (do_auth) {
+				/* 1001/2 authImage (0xb8): valid_sensor_ids u64 @0x90.
+				 * result 0 = match, 1008 = no match. */
+				memset(c, 0, 0xb8);
+				*(uint64_t *)(c + 0x90) = 1;
+				r = gf_cmd("authImage", T_ALGO, 2, c, 0xb8, 0x30);
+				printf("== auth %d -> %d (%s)\n", s, r,
+				       r == 0 ? "MATCH" : r == 1008 ? "no match" : "?");
+			}
+			if (touchfd >= 0) wait_touch(0, 5000); /* finger up */
+		}
+
+		if (do_enroll) {
+			if (remaining != 0) {
+				printf("== enroll INCOMPLETE (remaining=%d); not saving\n",
+				       remaining);
+			} else {
+				/* 1000/4 postEnroll, then persist the template set. */
+				memset(c, 0, 0x20);
+				gf_cmd("postEnroll", T_CORE, 4, c, 0x20, 0);
+				memset(c, 0, 0x28);
+				r = gf_cmd("saveTemplates", T_CORE, 9, c, 0x28, 0);
+				printf("== saveTemplates -> %d %s\n", r,
+				       r ? "" : "ENROLLED OK");
+			}
+		}
+		memset(c, 0, 0x20);
+		gf_cmd("cancel", T_CORE, 8, c, 0x20, 0);
+		fp_hbm(0);                 /* leave global HBM */
+		if (touchfd >= 0) close(touchfd);
+	}
+
+	qcomtee_memory_object_release(payload);
+unload:
+	qcomtee_object_refs_dec(app);
+off:
+	fp_ioctl(FP_IOC_POWER_OFF, "power off");
+	fflush(stdout);
+	chown("/home/ander/fp-re/gfctl.log", 1000, 1000);
+	if (tee) { close(1); close(2); pclose(tee); }
+	return 0;
+}

@@ -1,0 +1,103 @@
+diff --git a/listeners/libfsservice/cmn/cmn.h b/listeners/libfsservice/cmn/cmn.h
+index 4cab130..0e2a186 100644
+--- a/listeners/libfsservice/cmn/cmn.h
++++ b/listeners/libfsservice/cmn/cmn.h
+@@ -7,7 +7,7 @@
+ #include <stdio.h>
+ 
+ #define MSGV(...)
+-#define MSGD(...)
++#define MSGD printf
+ #define MSGE printf
+ 
+ #define UNUSED(x) (void)(x)
+diff --git a/listeners/libfsservice/gpfs/gpfs.c b/listeners/libfsservice/gpfs/gpfs.c
+index e7c5a32..04d5876 100644
+--- a/listeners/libfsservice/gpfs/gpfs.c
++++ b/listeners/libfsservice/gpfs/gpfs.c
+@@ -22,8 +22,12 @@
+ #include "helper.h"
+ #include "gpfs.h"
+ 
++/* nx769j: set by smci_dispatch for legacy commands 0..3 (absolute paths). */
++int gp_raw_path;
++
+ #ifdef USE_GLIB
+ #include <glib.h>
++
+ #define strlcat g_strlcat
+ #define strlcpy g_strlcpy
+ #endif
+@@ -548,7 +552,7 @@ int gpfile_read(void *req, size_t req_len, void *rsp, size_t rsp_len)
+ 			sizeof(abs_file_path));
+ 		break;
+ 	case TZ_GPFS_MSG_CMD_DATA_FILE_READ:
+-		strlcpy(abs_file_path, DATA_PATH, TZ_FILE_NAME_LEN);
++		strlcpy(abs_file_path, gp_raw_path ? "" : DATA_PATH, TZ_FILE_NAME_LEN);
+ 		strlcat(abs_file_path, my_req->pathname,
+ 			sizeof(abs_file_path));
+ 		break;
+@@ -612,7 +616,7 @@ int gpfile_write(void *req, size_t req_len, void *rsp, size_t rsp_len)
+ 			sizeof(abs_file_path));
+ 		break;
+ 	case TZ_GPFS_MSG_CMD_DATA_FILE_WRITE:
+-		strlcpy(abs_file_path, DATA_PATH, TZ_FILE_NAME_LEN);
++		strlcpy(abs_file_path, gp_raw_path ? "" : DATA_PATH, TZ_FILE_NAME_LEN);
+ 		strlcat(abs_file_path, my_req->pathname,
+ 			sizeof(abs_file_path));
+ 		break;
+@@ -673,7 +677,7 @@ int gpfile_remove(void *req, size_t req_len, void *rsp, size_t rsp_len)
+ 			sizeof(abs_file_path));
+ 		break;
+ 	case TZ_GPFS_MSG_CMD_DATA_FILE_REMOVE:
+-		strlcpy(abs_file_path, DATA_PATH, TZ_FILE_NAME_LEN);
++		strlcpy(abs_file_path, gp_raw_path ? "" : DATA_PATH, TZ_FILE_NAME_LEN);
+ 		strlcat(abs_file_path, my_req->pathname,
+ 			sizeof(abs_file_path));
+ 		break;
+@@ -751,10 +755,10 @@ int gpfile_rename(void *req, size_t req_len, void *rsp, size_t rsp_len)
+ 		strlcat(abs_file_path_new, my_req->to, TZ_CM_MAX_NAME_LEN);
+ 		break;
+ 	case TZ_GPFS_MSG_CMD_DATA_FILE_RENAME:
+-		strlcpy(abs_file_path_old, DATA_PATH, TZ_FILE_NAME_LEN);
++		strlcpy(abs_file_path_old, gp_raw_path ? "" : DATA_PATH, TZ_FILE_NAME_LEN);
+ 		strlcat(abs_file_path_old, my_req->from,
+ 			TZ_CM_MAX_NAME_LEN);
+-		strlcpy(abs_file_path_new, DATA_PATH, TZ_FILE_NAME_LEN);
++		strlcpy(abs_file_path_new, gp_raw_path ? "" : DATA_PATH, TZ_FILE_NAME_LEN);
+ 		strlcat(abs_file_path_new, my_req->to, TZ_CM_MAX_NAME_LEN);
+ 		break;
+ 	default:
+diff --git a/listeners/libfsservice/gpfs/gpfs_main.c b/listeners/libfsservice/gpfs/gpfs_main.c
+index 2f64e81..e19ca49 100644
+--- a/listeners/libfsservice/gpfs/gpfs_main.c
++++ b/listeners/libfsservice/gpfs/gpfs_main.c
+@@ -143,6 +143,19 @@ int smci_dispatch(void *buf, size_t buf_len)
+ 		return 0;
+ 	}
+ 
++	/* nx769j: older QTEE TAs (Goodix) use commands 0..3 = read, write,
++	 * remove, rename with an absolute path, like Android's libdrmfs.
++	 * Handle them as the DATA_* commands without the DATA_PATH prefix. */
++	extern int gp_raw_path;
++	tz_gpfs_msg_cmd_type orig_cmd_id = gpfs_cmd_id;
++	gp_raw_path = 0;
++	if ((uint32_t)gpfs_cmd_id <= 3) {
++		gp_raw_path = 1;
++		gpfs_cmd_id += TZ_GPFS_MSG_CMD_DATA_FILE_READ;
++		*((tz_gpfs_msg_cmd_type *)buf) = gpfs_cmd_id;
++		MSGD("legacy gp command %d -> %d, absolute path\n", orig_cmd_id, gpfs_cmd_id);
++	}
++
+ 	/* Read command id */
+ 	switch (gpfs_cmd_id) {
+ 	case (TZ_GPFS_MSG_CMD_DATA_FILE_READ):
+@@ -182,6 +195,8 @@ int smci_dispatch(void *buf, size_t buf_len)
+ 		break;
+ 	}
+ 
++	if (gp_raw_path)
++		*((tz_gpfs_msg_cmd_type *)buf) = orig_cmd_id;
+ 	MSGD("GPFSDispatch ends %d\n", ret);
+ 	return ret;
+ }

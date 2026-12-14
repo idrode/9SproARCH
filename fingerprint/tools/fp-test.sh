@@ -1,0 +1,59 @@
+#!/bin/bash
+# Run as root. Sets up the paths the Goodix TA opens through the QTEE file
+# listener, starts qtee_supplicant, runs gfctl, then stops the supplicant.
+set -u
+FP=/home/ander/fp-re
+STORE=/var/lib/nx769j-fp
+
+# Private copy of the calibration (the TA may write to it); never the real
+# persist partition.
+if [ ! -d "$STORE/persist" ]; then
+	mkdir -p "$STORE"
+	cp -a "$FP/persist/fingerprint" "$FP/persist/goodix" "$STORE/persist/" 2>/dev/null ||
+		{ mkdir -p "$STORE/persist" && cp -a "$FP/persist/fingerprint" "$FP/persist/goodix" "$STORE/persist/"; }
+fi
+mkdir -p "$STORE/goodix"
+# Android paths the TA uses -> our store.
+mkdir -p /mnt/vendor /data/vendor
+[ -e /mnt/vendor/persist ] || ln -s "$STORE/persist" /mnt/vendor/persist
+[ -e /data/vendor/goodix ] || ln -s "$STORE/goodix" /data/vendor/goodix
+
+export LD_LIBRARY_PATH="$FP/prefix/lib"
+"$FP/prefix/bin/qtee_supplicant" > "$FP/supplicant.log" 2>&1 &
+SUP=$!
+sleep 2
+echo "qtee_supplicant pid $SUP"; head -20 "$FP/supplicant.log"
+
+MODE=${1:-}
+# Factory test mode: when goodix/enable_test exists, the TA's gf_fpcore_enroll
+# skips validate_auth_token (no Gatekeeper HAT needed). Required for native use.
+case "$MODE" in enroll|auth)
+	mkdir -p "$STORE/persist/goodix"
+	: > "$STORE/persist/goodix/enable_test"
+	;;
+esac
+
+case "$MODE" in capture|enroll|auth)
+	# Light the sensor: white disc on an overlay layer + full backlight.
+	BL=/sys/class/backlight/ae94000.dsi.0
+	OLD_BL=$(cat $BL/brightness)
+	cat $BL/max_brightness > $BL/brightness
+	sudo -u ander env WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
+		qs -p "$FP/tools/fp-circle/shell.qml" > "$FP/circle.log" 2>&1 &
+	CIRCLE=$!
+	sleep 1
+	;;
+esac
+
+GF_TALOG=${GF_TALOG:-4} "$FP/tools/gfctl" $MODE
+
+case "$MODE" in capture|enroll|auth)
+	pkill -u ander -f "qs -p $FP/tools/fp-circle/shell.qml"
+	echo "$OLD_BL" > $BL/brightness
+	;;
+esac
+
+kill "$SUP" 2>/dev/null
+wait "$SUP" 2>/dev/null
+chown ander:ander "$FP/supplicant.log" "$FP/gfctl.log" "$FP/circle.log" 2>/dev/null
+echo "--- supplicant log: $FP/supplicant.log ($(wc -l < "$FP/supplicant.log") lines)"

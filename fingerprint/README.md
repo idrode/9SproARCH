@@ -1,0 +1,87 @@
+# Huella nativa (Goodix gf96xx bajo pantalla) — trabajo en curso
+
+Objetivo: desbloqueo por huella nativo en Linux, sin el contenedor Android. Sensor óptico
+Goodix gf96xx (chip G7, imagen 154x154) cuya lógica vive en una TA (`goodixfp`) dentro de QTEE.
+Plan: cargar la TA desde Linux → reproducir el protocolo HAL↔TA → demonio Rust con la API D-Bus
+de fprintd (pam_fprintd, nx769j-greeter) → el compositor ilumina el sensor durante el escaneo.
+
+Notas detalladas de ingeniería inversa: [NOTES.md](NOTES.md) (cadena Android, transporte,
+tabla de comandos). Tablas: `re/cmds.txt` (comandos con su función HAL y tamaño),
+`re/errors.txt` (códigos de error de la TA).
+
+## Qué hay en el repo y qué no
+
+En el repo: herramientas (`tools/`), notas, el parche para qtee_supplicant (`patches/`).
+
+**NO** en el repo (propietario / personal; se queda en `~/fp-re` del móvil): extracción de
+`vendor`, `odm`, `firmware_mnt` (modem_a, la TA), `persist` (calibración de fábrica de ESTE
+sensor), `goodixfp.mbn`, los desensamblados `re/*.dis`, los clones de `src/` y el `prefix/`
+compilado. Se regeneran con `tools/extract-vendor.sh`, `tools/extract-modem-persist.sh`
+(en el móvil, solo lectura de las particiones) y `tools/squash.py`.
+
+En el móvil, `~/fp-re/tools`, `~/fp-re/NOTES.md` y `~/fp-re/re/{cmds,errors}.txt` son enlaces
+simbólicos a este directorio, así que lo que se edita y se commitea es lo mismo que se ejecuta.
+
+## Montaje (en el móvil, aarch64)
+
+```sh
+mkdir -p ~/fp-re/src && cd ~/fp-re/src
+git clone https://github.com/quic/quic-teec        # probado en 736419e
+git clone https://github.com/quic/minkipc          # probado en a99e537
+git clone https://github.com/quic/mink-idl-compiler   # idlc nativo (cargo), 4686c97
+# libqcomtee
+cmake -S quic-teec -B quic-teec/build && cmake --build quic-teec/build
+# qtee_supplicant con gpfs parcheado (la TA usa los cmds gp legacy 0..3 con ruta absoluta)
+git -C minkipc apply ~/src/9SproARCH/fingerprint/patches/minkipc-gpfs-legacy-gp-cmds.patch
+# compilar minkipc con el idlc nativo e instalar en ~/fp-re/prefix (bin/qtee_supplicant, lib/)
+
+# gfctl y fpload (necesita libcbor del sistema)
+cd ~/fp-re/src/quic-teec
+for p in gfctl fpload; do
+  cc -O2 -o ~/fp-re/tools/$p ~/fp-re/tools/$p.c tests/common.c -Itests -Ilibqcomtee/include \
+     build/libqcomtee/libqcomtee.a -lcbor -lpthread
+done
+```
+
+Probar: `sudo ~/fp-re/tools/fp-test.sh [capture|enroll|auth]` (monta `/var/lib/nx769j-fp`,
+enlaza `/mnt/vendor/persist` y `/data/vendor/goodix`, arranca qtee_supplicant, dibuja el
+círculo, ejecuta gfctl). Logs: `~/fp-re/gfctl.log`, `~/fp-re/supplicant.log`.
+`GF_TALOG=4` imprime el log de la TA (líneas `TA|`).
+
+## Estado (2026-12-14)
+
+Funciona:
+- Cargar la TA desde Linux por `/dev/tee0` (qcomtee mainline), compat app loader UID 122.
+  Sin parche de kernel.
+- qtee_supplicant (minkipc) sirve los listeners fs (0xa) y gpfs (0x7000): la TA lee la
+  calibración ella sola.
+- keymaster64 está dentro de QTEE: `lookupTA` + cmd 0x205 da la clave HMAC envuelta → Goodix
+  1000/10 OK.
+- Init completo sin errores: wakeup, detector init, detectSensor, sensorInit (Delmar 0x290),
+  algoInit, setActiveGroup, initFinish, authenticate.
+- captureImage 1002/3 + readImage 1002/101 funcionan.
+- Dedo abajo: viene de la pantalla táctil, no de la IRQ del sensor. gfctl lee
+  `/dev/input/event2` (MT B, coords = 16x píxeles del panel), con EVIOCGRAB. Centro del sensor
+  (558,1858) r=94 px de panel; círculo en `tools/fp-circle/shell.qml`.
+- Enroll sin Gatekeeper: el archivo `persist/goodix/enable_test` (modo test de fábrica) hace
+  que `gf_fpcore_enroll` se salte `validate_auth_token`. enrollImage 1001/1 = 0xb8
+  (valid_sensor_ids u64 @0x30; respuesta +0x2c quedan pulsaciones (empieza en 20), +0x24
+  finger_id). authImage 1001/2 = 0xb8 (ids @0x90; 0 = coincide, 1008 = no coincide).
+
+Bloqueo actual — calidad de imagen:
+- img_quality ~12-34 (bueno = 60-90). El "antipeeping" de la TA salta en cada frame, baja la
+  calidad por debajo del umbral 21 y rechaza muestras (1014 IMAGER_DIRTY); quedan 19 para
+  siempre. Un círculo más grande/brillante lo empeora (luz que entra por los bordes).
+- Causa: falta HBM. `ro.vendor.feature.zte_fingerprint_global_hbm=true` → Android ilumina
+  todo el panel en HBM global.
+- Arreglo (commit 04120ea): `kernel/patches/0002` (panel rm692h0) añade el sysfs de solo
+  escritura `fp_hbm`: `echo 1 > /sys/class/backlight/ae94000.dsi.0/device/fp_hbm` = DCS 0x51
+  0xfff; `echo 0` restaura. gfctl ya lo usa (y si no existe, brillo máximo normal).
+  **Falta compilar el kernel en el portátil y flashear**; después repetir
+  `sudo ~/fp-re/tools/fp-test.sh enroll` y ver si `img_quality` supera 21.
+- Si HBM no basta: el antipeeping es configurable (claves de gf_sensors.conf que el HAL envía a
+  la TA con gf_sensor_set_config / delmar_set_sampling_cfg; gfctl no envía config → valores por
+  defecto), o pasar un valor de sensor de luz realista a la captura (+0x54).
+
+Siguiente: enroll completo de 20 pulsaciones + saveTemplates 1000/9, auth y comprobar que
+distingue dedos (que el modo test no apruebe siempre), luego demonio Rust tipo fprintd + PAM.

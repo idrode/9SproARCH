@@ -48,6 +48,30 @@ static int fpfd = -1;
 static const char *persist_root = "/home/ander/fp-re/persist";
 static const char *data_root = "/home/ander/fp-re/data";
 
+/* On-screen status for the person pressing (read by fp-circle/shell.qml from /run/gf-status). */
+static int g_inc = -1, g_ov = -1, g_q = -1, g_logo, g_rpc = -1;
+static char g_msg[96] = "";
+static void write_status(int remaining)
+{
+	static const char *last_hints[] = {
+		"Desplaza el dedo 5 mm a la IZQUIERDA del circulo",
+		"Desplaza el dedo 5 mm a la DERECHA del circulo",
+		"Apoya solo la PUNTA (dedo casi vertical)",
+		"Apoya la BASE (dedo muy tumbado)",
+		"Gira la yema hacia la izquierda",
+		"Gira la yema hacia la derecha" };
+	static int nhint;
+	const char *hint = remaining >= 0 && remaining <= 1 ? last_hints[(nhint++ / 3) % 6] :
+			   remaining > 12 ? "Centro de la yema" :
+			   remaining > 4 ? "Inclina hacia los lados y la base" :
+					   "Punta y bordes de la yema";
+	FILE *f = fopen("/run/gf-status.tmp", "w");
+	if (!f) return;
+	fprintf(f, "Quedan %d\n%s\n%s\n", remaining < 0 ? 20 : remaining, g_msg, hint);
+	fclose(f);
+	rename("/run/gf-status.tmp", "/run/gf-status");
+}
+
 static void hexdump(const void *p, size_t n)
 {
 	const uint8_t *b = p;
@@ -137,6 +161,18 @@ static int send_cmd(void *cmd, uint32_t len, uint32_t *ta_status)
 		for (size_t i = 0; i < 0x8000; ) {
 			size_t n = strnlen((char *)lg + i, 0x8000 - i);
 			if (n >= 4) printf("    TA| %.*s\n", (int)n, (char *)lg + i);
+			{
+				char *ln = (char *)lg + i, *q;
+				if ((q = strstr(ln, "increase_rate=")))
+					sscanf(q, "increase_rate=%d, overlay=%d", &g_inc, &g_ov);
+				if ((q = strstr(ln, "img_quality=")))
+					sscanf(q, "img_quality=%d", &g_q);
+				if (strstr(ln, "maybe a logo template")) g_logo = 1;
+				/* The TA's own count (gf_algo_do_enroll) runs one step ahead of the
+				 * samples_remaining in the reply, which stays at 1 when it is done. */
+				if ((q = strstr(ln, "remaining_press_count=")))
+					sscanf(q, "remaining_press_count=%d", &g_rpc);
+			}
 			i += n + 1;
 		}
 	}
@@ -572,6 +608,7 @@ int main(int argc, char **argv)
 		for (int s = 0; s < samples; s++) {
 			if (touchfd >= 0) {
 				printf("-- waiting for finger down (sample %d)\n", s);
+				if (do_enroll) write_status(remaining);
 				{ int rf = open("/run/gf-ready", O_CREAT | O_WRONLY, 0644); if (rf >= 0) close(rf); }  /* cue for fp-test.sh: show the disc */
 				if (wait_touch(1, 180000) <= 0) {
 					printf("-- timeout waiting for finger\n");
@@ -606,7 +643,26 @@ int main(int argc, char **argv)
 				*(uint64_t *)(c + 0x30) = 1;   /* setEnrollSensorIds */
 				c[0x38] = 1;                    /* setFirstSensor(true) */
 				r = gf_cmd("enrollImage", T_ALGO, 1, c, 0xb8, 0x30);
-				if (r == 0) remaining = *(int *)(c + 0x20 + 0x0c);
+				{
+					int prev = remaining;
+					static int extra_after0;
+					if (r == 0) remaining = *(int *)(c + 0x20 + 0x0c);
+					if (r == 0 && g_rpc == 0 && remaining > 0) {
+						/* the TA's own count is 0 but the reply still says 1: the
+						 * finger is only added to the TA's list on the NEXT accepted
+						 * press (reply -> 0); keep pressing, give up after 6 */
+						printf("== TA count is 0, reply says %d: one more press (%d/6)\n", remaining, ++extra_after0);
+						if (extra_after0 >= 6) { printf("== giving up forcing\n"); remaining = 0; }
+					}
+					g_rpc = -1;
+					if (r != 0 || g_logo)
+						snprintf(g_msg, sizeof g_msg, "No valida: apoya la yema entera y firme");
+					else if (prev >= 0 && remaining < prev)
+						snprintf(g_msg, sizeof g_msg, "Contada (area nueva %d%%)", g_inc < 0 ? 0 : g_inc);
+					else
+						snprintf(g_msg, sizeof g_msg, "Repetida: mueve el dedo a otra zona");
+					g_inc = g_ov = g_q = -1; g_logo = 0;
+				}
 				if (r == 0) {
 					/* HAL onAfterEnrollNotify -> DelmarAlgo::enrollEnd(gid, fid, remaining):
 					 * 1001/29 (0x2c): gid @0x20, fid @0x24, sensor temperature u16 @0x28

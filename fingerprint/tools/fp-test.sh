@@ -44,7 +44,7 @@ case "$MODE" in capture|enroll|auth)
 	BL=/sys/class/backlight/ae94000.dsi.0
 	OLD_BL=$(cat $BL/brightness)
 	cat $BL/max_brightness > $BL/brightness
-	rm -f /run/gf-ready
+	rm -f /run/gf-ready /run/gf-status
 	# The disc only appears once gfctl is listening for the finger (/run/gf-ready).
 	(
 		for _ in $(seq 1 180); do [ -e /run/gf-ready ] && break; sleep 0.5; done

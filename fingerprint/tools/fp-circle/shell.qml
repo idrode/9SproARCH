@@ -4,16 +4,40 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Io
 
 ShellRoot {
     PanelWindow {
         id: win
+        property string statusText: ""
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "nx769j-fp-circle"
         color: "transparent"
         mask: Region {}
+
+        // Progress for the person pressing: /run/gf-status = 3 lines (remaining, last press, hint)
+        FileView {
+            id: st
+            path: "/run/gf-status"
+            watchChanges: true
+            onFileChanged: reload()
+            onLoaded: win.statusText = text()
+        }
+        Column {
+            readonly property var ln: win.statusText.split("\n")
+            visible: ln.length >= 3
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 330
+            spacing: 14
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: parent.ln[0] || ""
+                   color: "white"; font.pixelSize: 56; font.bold: true }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: parent.ln[1] || ""
+                   color: "#00ffb7"; font.pixelSize: 26 }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Ahora: " + (parent.ln[2] || "")
+                   color: "#bbbbbb"; font.pixelSize: 22 }
+        }
 
         Rectangle {
             readonly property real r: 47   // match the sensor (r=47 logical)

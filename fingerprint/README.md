@@ -1,5 +1,11 @@
 # Huella nativa (Goodix gf96xx bajo pantalla) — trabajo en curso
 
+> **Estado (14-dic-2026): NO FUNCIONA TODAVÍA.** La TA carga, el sensor captura y el enroll avanza
+> (20 de 21 plantillas, con progreso en pantalla), pero se atasca en "Queda 1" y no llega a guardar
+> ninguna huella (`saveTemplates` → 1049). No hay autenticación, demonio ni integración con el bloqueo.
+> Detalle y pistas al final de este archivo. / **Status: NOT WORKING YET** — enroll stalls at one
+> press remaining, nothing is saved; work in progress.
+
 Objetivo: desbloqueo por huella nativo en Linux, sin el contenedor Android. Sensor óptico
 Goodix gf96xx (chip G7, imagen 154x154) cuya lógica vive en una TA (`goodixfp`) dentro de QTEE.
 Plan: cargar la TA desde Linux → reproducir el protocolo HAL↔TA → demonio Rust con la API D-Bus

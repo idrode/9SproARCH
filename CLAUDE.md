@@ -55,6 +55,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-14 (night): fingerprint enroll progress; **does not work yet** (from the laptop)
+
+- `fingerprint/`: `gfctl` keeps the `enrollImage` struct across presses, waits for the contact to settle, sends `enrollEnd` per press, shows "Quedan N" + hints on screen (`/run/gf-status`, `fp-circle/shell.qml`), disc at (625,1915) (`GF_DISC_R` sets its radius). `fp-test.sh` holds an idle inhibitor.
+- Result: the enroll reaches 20 of 21 templates and stalls at "1 remaining" (the TA counts no more presses: `increase_rate=0, overlay=100`), so `saveTemplates` returns 1049 and nothing is saved. Not tried yet: auth, daemon, lock screen. Notes and leads: `fingerprint/README.md` (last section).
+- Kernel side already flashed earlier the same day: panel `fp_hbm` sysfs (patch 0002).
+
 ### 2026-12-14: fingerprint work moved into the repo (`fingerprint/`) (on the phone, for the laptop)
 
 - So it can be worked on from the laptop: `fingerprint/` holds the tools (`gfctl.c`, `fpload.c`, `fp-test.sh`, `squash.py`, `vtables.py`, `cmds.py`, `annot.py`, `fn.sh`, extract scripts, `fp-circle/shell.qml`), `NOTES.md`, `re/{cmds,errors}.txt` and `patches/minkipc-gpfs-legacy-gp-cmds.patch` (qtee_supplicant gpfs: the TA uses the legacy gp cmds 0..3 with absolute paths). **`fingerprint/README.md` = status, build commands and next steps: read it first.**

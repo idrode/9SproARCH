@@ -2,6 +2,12 @@
 # Run as root. Sets up the paths the Goodix TA opens through the QTEE file
 # listener, starts qtee_supplicant, runs gfctl, then stops the supplicant.
 set -u
+# Keep the screen on and unlocked for the whole run: the idle chain (dim, lock, suspend)
+# would hide the disc and the lock screen would take the touches.
+if [ -z "${FP_INHIBITED:-}" ]; then
+	FP_INHIBITED=1 exec systemd-inhibit --what=sleep:idle --who=fp-test \
+		--why="fingerprint test" "$0" "$@"
+fi
 FP=/home/ander/fp-re
 STORE=/var/lib/nx769j-fp
 

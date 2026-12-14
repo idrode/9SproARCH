@@ -118,6 +118,17 @@ Bloqueo actual — calidad de imagen:
   el contacto se asiente (`SETTLE_MAJOR` 12, máx. 700 ms): casi todas las muestras dan calidad 38-67.
 - Pendiente: completar 20/20 en una pasada, `saveTemplates`, probar `auth` (¿distingue dedos con `enable_test`?),
   demonio tipo fprintd + PAM/greeter. Seguir sin subir a GitHub.
+- **Guardado de plantillas (2026-12-14, noche): aún no.** `saveTemplates` da 1049 `FINGER_NOT_EXIST`
+  ("Finger info is not found") aunque se le pasen group/finger_id correctos (@0x20/@0x24 de la petición,
+  salen de la respuesta de `enrollImage`), se envíe `enrollEnd` 1001/29 tras cada pulsación como hace el HAL
+  (0x2c: gid @0x20, fid @0x24, temperatura u16 @0x28 = `Sensor::detectTemperature`, restantes u16 @0x2a) y
+  se mande uno final con `remaining=0` antes de `postEnroll`. Con un enroll cortado (`GF_ENROLL_STOP_AT`)
+  el dedo no se da de alta en la TA; falta comprobarlo con un enroll completo (restantes=0).
+- **Último paso del contador:** con la yema bien puesta llega a `remaining=1` en ~55 pulsaciones; las dos
+  últimas piden área nueva (`increase_rate>0`), y las pulsaciones parciales dan `1014`
+  (`cali_process_img2mats: maybe a logo template, do not enroll`). Con el cristal sucio los `1014` aparecen
+  antes (limpiar cristal y dedo ayuda). Pendiente entender esa condición.
+- `fp-test.sh` bloquea el reposo con `systemd-inhibit` (la cadena de inactividad bloqueaba el móvil a mitad).
 
 Siguiente: enroll completo de 20 pulsaciones + saveTemplates 1000/9, auth y comprobar que
 distingue dedos (que el modo test no apruebe siempre), luego demonio Rust tipo fprintd + PAM.

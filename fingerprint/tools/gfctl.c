@@ -534,6 +534,9 @@ int main(int argc, char **argv)
 
 	const char *mode = argc > 1 ? argv[1] : "";
 	int enroll_state = 0;
+	/* The last presses need new areas of the finger (increase_rate > 0) and the TA answers
+	 * 1014 to half-covered pads; GF_ENROLL_STOP_AT=1 saves the template at 19/20. */
+	int stop_at = getenv("GF_ENROLL_STOP_AT") ? atoi(getenv("GF_ENROLL_STOP_AT")) : 0;
 	int do_enroll = !strcmp(mode, "enroll");
 	int do_auth = !strcmp(mode, "auth");
 	int do_cap = !strcmp(mode, "capture");
@@ -562,7 +565,7 @@ int main(int argc, char **argv)
 		}
 
 		int op = do_enroll ? 1 : 2;
-		int samples = do_enroll ? 80 : 5;
+		int samples = do_enroll ? 160 : 5;
 		int remaining = -1;
 		printf("== %s: press the lit circle and LIFT, moving the finger a\n"
 		       "   little each time (centre, edges, tip, rotate).\n", mode);
@@ -570,7 +573,7 @@ int main(int argc, char **argv)
 			if (touchfd >= 0) {
 				printf("-- waiting for finger down (sample %d)\n", s);
 				{ int rf = open("/run/gf-ready", O_CREAT | O_WRONLY, 0644); if (rf >= 0) close(rf); }  /* cue for fp-test.sh: show the disc */
-				if (wait_touch(1, 60000) <= 0) {
+				if (wait_touch(1, 180000) <= 0) {
 					printf("-- timeout waiting for finger\n");
 					break;
 				}
@@ -604,9 +607,20 @@ int main(int argc, char **argv)
 				c[0x38] = 1;                    /* setFirstSensor(true) */
 				r = gf_cmd("enrollImage", T_ALGO, 1, c, 0xb8, 0x30);
 				if (r == 0) remaining = *(int *)(c + 0x20 + 0x0c);
+				if (r == 0) {
+					/* HAL onAfterEnrollNotify -> DelmarAlgo::enrollEnd(gid, fid, remaining):
+					 * 1001/29 (0x2c): gid @0x20, fid @0x24, sensor temperature u16 @0x28
+					 * (Sensor::detectTemperature, 0 here), remaining u16 @0x2a. */
+					uint8_t e[0x2c];
+					memset(e, 0, sizeof(e));
+					*(uint32_t *)(e + 0x20) = *(uint32_t *)(c + 0x20);
+					*(uint32_t *)(e + 0x24) = *(uint32_t *)(c + 0x24);
+					*(uint16_t *)(e + 0x2a) = (uint16_t)remaining;
+					gf_cmd("enrollEnd", T_ALGO, 29, e, sizeof(e), 0);
+				}
 				printf("== enroll sample %d -> %d, remaining=%d stage=%d finger_id=%u\n",
 				       s, r, remaining, c[0xac], *(uint32_t *)(c + 0x24));
-				if (r == 0 && remaining == 0) {
+				if (r == 0 && remaining >= 0 && remaining <= stop_at) {
 					if (touchfd >= 0) wait_touch(0, 5000);
 					break;
 				}
@@ -623,14 +637,29 @@ int main(int argc, char **argv)
 		}
 
 		if (do_enroll) {
-			if (remaining != 0) {
+			if (remaining < 0 || remaining > stop_at) {
 				printf("== enroll INCOMPLETE (remaining=%d); not saving\n",
 				       remaining);
 			} else {
 				/* 1000/4 postEnroll, then persist the template set. */
+				/* group_id @0x20 and finger_id @0x24 of the enrollImage reply identify
+				 * the finger; saveTemplates(gid, fid) takes them at the same offsets
+				 * (0 / 0 gives 1049 FINGER_NOT_EXIST). */
+				uint32_t gid = *(uint32_t *)(c + 0x20), fid = *(uint32_t *)(c + 0x24);
+				printf("== saving finger: group %u finger_id %u\n", gid, fid);
+				if (remaining > 0) {
+					/* Closing an enroll early (GF_ENROLL_STOP_AT): tell the TA it is over. */
+					uint8_t e[0x2c];
+					memset(e, 0, sizeof(e));
+					*(uint32_t *)(e + 0x20) = gid;
+					*(uint32_t *)(e + 0x24) = fid;
+					gf_cmd("enrollEnd(final)", T_ALGO, 29, e, sizeof(e), 0);
+				}
 				memset(c, 0, 0x20);
 				gf_cmd("postEnroll", T_CORE, 4, c, 0x20, 0);
 				memset(c, 0, 0x28);
+				*(uint32_t *)(c + 0x20) = gid;
+				*(uint32_t *)(c + 0x24) = fid;
 				r = gf_cmd("saveTemplates", T_CORE, 9, c, 0x28, 0);
 				printf("== saveTemplates -> %d %s\n", r,
 				       r ? "" : "ENROLLED OK");

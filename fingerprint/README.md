@@ -100,6 +100,15 @@ Bloqueo actual — calidad de imagen:
   imprime `increase_rate=100, overlay=0` en cada muestra (no encuentra solape con la plantilla). Con las
   imágenes malas salía `overlay=97, increase_rate=0`. Ideas: afinar la posición, `major` bajo (toque ligero)
   da `1014`, mover un poco el dedo entre pulsaciones, revisar `gf_sensors.conf` / config del sensor.
+- Resultados de la tarde (todas con `enable_test`): disco en (558,1858) → calidad 13-22; en (625,1915) →
+  36-62 (la mejor serie: 55, 59, 62, 60, moviendo el dedo 2-3 mm entre pulsaciones); en (690,1915) → todo
+  `1014`. Con calidad buena **`remaining_press_count` sigue en 19 y `do_duplicate_area_check` da
+  `increase_rate=100, overlay=0` siempre**, también moviendo el dedo: no es la colocación. Cada muestra
+  se toma como plantilla nueva (`template_num=2`). La petición `enrollImage` del HAL
+  (`DelmarAlgo::normalEnrollImage`) rellena además `+0x38` (byte, miembro del contexto) y `+0x48`
+  (`getDisableStudyPropertyFlag()`); `gfctl` los deja a 0 (probablemente iguales al HAL, sin probar).
+  Sospechosos que quedan: configuración de muestreo (`gf_sensors.conf` / `setSamplingConfig`), el modo
+  `enable_test` cambiando el algoritmo de enroll, o falta algo entre llamadas `enrollImage`.
 
 Siguiente: enroll completo de 20 pulsaciones + saveTemplates 1000/9, auth y comprobar que
 distingue dedos (que el modo test no apruebe siempre), luego demonio Rust tipo fprintd + PAM.

@@ -49,7 +49,7 @@ case "$MODE" in capture|enroll|auth)
 	(
 		for _ in $(seq 1 180); do [ -e /run/gf-ready ] && break; sleep 0.5; done
 		exec sudo -u ander env WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
-			${GF_SENSOR_CX:+GF_SENSOR_CX=$GF_SENSOR_CX} ${GF_SENSOR_CY:+GF_SENSOR_CY=$GF_SENSOR_CY} \
+			${GF_DISC_R:+GF_DISC_R=$GF_DISC_R} ${GF_SENSOR_CX:+GF_SENSOR_CX=$GF_SENSOR_CX} ${GF_SENSOR_CY:+GF_SENSOR_CY=$GF_SENSOR_CY} \
 			qs -p "$FP/tools/fp-circle/shell.qml" > "$FP/circle.log" 2>&1
 	) &
 	CIRCLE=$!

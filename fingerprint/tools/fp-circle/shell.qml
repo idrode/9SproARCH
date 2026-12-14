@@ -40,7 +40,7 @@ ShellRoot {
         }
 
         Rectangle {
-            readonly property real r: 47   // match the sensor (r=47 logical)
+            readonly property real r: parseInt(Quickshell.env("GF_DISC_R")) || 47   // logical px; sensor icon is r=47
             // GF_SENSOR_CX / GF_SENSOR_CY (panel px) override the centre, for experiments
             readonly property real cx: (parseInt(Quickshell.env("GF_SENSOR_CX")) || 625) / 2
             readonly property real cy: (parseInt(Quickshell.env("GF_SENSOR_CY")) || 1915) / 2

@@ -132,3 +132,19 @@ Bloqueo actual — calidad de imagen:
 
 Siguiente: enroll completo de 20 pulsaciones + saveTemplates 1000/9, auth y comprobar que
 distingue dedos (que el modo test no apruebe siempre), luego demonio Rust tipo fprintd + PAM.
+
+### Actualización 2026-12-14 (noche): el enroll se atasca en "Queda 1"
+
+- Con el estado de la estructura persistente, `enrollEnd` y espera de contacto, el enroll llega a `remaining_press_count=0`
+  interno (20 de 21 plantillas), pero la respuesta de `enrollImage` se queda en `samples_remaining=1` para siempre
+  (probado 160 pulsaciones, varios dedos/zonas, disco r=47 y r=70). Todas las pulsaciones extra salen con
+  `increase_rate=0, overlay=100` o `1014` ("maybe a logo template").
+- En la TA (`goodixfp.mbn`, rizin; cuidado: `objdump -b binary` da direcciones = vaddr + 0x1000): la respuesta es
+  `max(0, objetivo - [finger_ctx+28])` (fn en 0x62c11b..0x62d4xx vaddr), distinta del `remaining_press_count` del log.
+  Solo cuentan las pulsaciones que pasan por `OPN_fake_detect` (las de zona nueva, `enroll flag = 1`).
+- `saveTemplates` da 1049 porque `gf_fingerlist_find_finger_by_id` no encuentra el dedo: la TA solo lo añade a su lista
+  al llegar la respuesta a 0. Nada configurable por el HAL (el algoritmo trae su config dentro de la TA; `gf_sensors.conf`
+  es de captura).
+- Ideas pendientes: qué escribe `[finger_ctx+28]` (compactación `0x222740`/`0x6239e4` al pasar de objetivo/2), el
+  global "enroll flag" (0xd141f8), calidad de imagen (40-57 vs 60-90 del Android), posible diferencia con el HAL en la
+  secuencia entre pulsaciones.

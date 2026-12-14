@@ -55,7 +55,9 @@ GF_TALOG=${GF_TALOG:-4} "$FP/tools/gfctl" $MODE
 
 case "$MODE" in capture|enroll|auth)
 	pkill -u ander -f "qs -p $FP/tools/fp-circle/shell.qml"
-	echo "$OLD_BL" > $BL/brightness
+	# OLD_BL can be the max left by an earlier run: fall back to the saved level.
+	[ "$OLD_BL" -ge "$(cat $BL/max_brightness)" ] && OLD_BL=$(cat /var/lib/systemd/backlight/*ae94000* 2>/dev/null || echo 527)
+	echo "$OLD_BL" > $BL/brightness 2>/dev/null || true
 	;;
 esac
 

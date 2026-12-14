@@ -19,6 +19,7 @@
 #define TOUCH_DEV "/dev/input/event2"   /* Goodix Berlin capacitive touchscreen */
 /* touchscreen reports at 16x the panel resolution (17856/1116 = 39680/2480). */
 #define TOUCH_SCALE 16
+#define SETTLE_MAJOR 12   /* contact size (panel px) of a firmly pressed fingertip */
 /* Under-display sensor, panel pixels (ro.vendor.feature.fingerprint_sensorui). */
 /* Android's icon centre is (558,1858) r=94, but the disc that gives good images is
  * ~ (625,1915): measured 2026-12-14, img_quality 13-22 at 558,1858 vs 36-56 at 625,1915. */
@@ -532,6 +533,7 @@ int main(int argc, char **argv)
 	gf_cmd("initFinish", T_CORE, 13, c, 0x20, 0);
 
 	const char *mode = argc > 1 ? argv[1] : "";
+	int enroll_state = 0;
 	int do_enroll = !strcmp(mode, "enroll");
 	int do_auth = !strcmp(mode, "auth");
 	int do_cap = !strcmp(mode, "capture");
@@ -560,7 +562,7 @@ int main(int argc, char **argv)
 		}
 
 		int op = do_enroll ? 1 : 2;
-		int samples = do_enroll ? 40 : 5;
+		int samples = do_enroll ? 80 : 5;
 		int remaining = -1;
 		printf("== %s: press the lit circle and LIFT, moving the finger a\n"
 		       "   little each time (centre, edges, tip, rotate).\n", mode);
@@ -572,6 +574,17 @@ int main(int argc, char **argv)
 					printf("-- timeout waiting for finger\n");
 					break;
 				}
+				/* Capture fires at the first contact, when the finger has barely landed
+				 * (major 1-6) and the sensor sees a dirty image (1014). Let the contact
+				 * settle: wait until it is big enough (>= SETTLE_MAJOR) or 700 ms. */
+				{
+					int lifted = 0;
+					for (int w = 0; w < 24; w++) {
+						if (wait_touch(0, 30) == 1) { lifted = 1; break; }
+						if (t_major >= SETTLE_MAJOR && w >= 3) break;
+					}
+					if (lifted) { printf("-- lifted before the contact settled\n"); s--; continue; }
+				}
 				printf("-- touch at panel (%d,%d) major=%d in_sensor=%d\n",
 				       t_x, t_y, t_major, in_sensor());
 				if (!in_sensor()) { wait_touch(0, 5000); s--; continue; }
@@ -582,12 +595,17 @@ int main(int argc, char **argv)
 			if (do_enroll) {
 				/* 1001/1 enrollImage (0xb8): valid_sensor_ids u64 @0x30.
 				 * reply @+0x2c = remaining presses. */
-				memset(c, 0, 0xb8);
-				*(uint64_t *)(c + 0x30) = 1;
+				/* The request is an in/out struct the HAL keeps across presses
+				 * (io_enr_stage @0xac, remaining @0x2c, finger id @0x24...): zero it
+				 * only for the first press, otherwise every press starts a new enroll
+				 * (template_num grows, overlay=0, remaining stuck). */
+				if (!enroll_state) { memset(c, 0, 0xb8); enroll_state = 1; }
+				*(uint64_t *)(c + 0x30) = 1;   /* setEnrollSensorIds */
+				c[0x38] = 1;                    /* setFirstSensor(true) */
 				r = gf_cmd("enrollImage", T_ALGO, 1, c, 0xb8, 0x30);
 				if (r == 0) remaining = *(int *)(c + 0x20 + 0x0c);
-				printf("== enroll sample %d -> %d, remaining=%d\n",
-				       s, r, remaining);
+				printf("== enroll sample %d -> %d, remaining=%d stage=%d finger_id=%u\n",
+				       s, r, remaining, c[0xac], *(uint32_t *)(c + 0x24));
 				if (r == 0 && remaining == 0) {
 					if (touchfd >= 0) wait_touch(0, 5000);
 					break;

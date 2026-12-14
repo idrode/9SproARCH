@@ -109,6 +109,15 @@ Bloqueo actual — calidad de imagen:
   (`getDisableStudyPropertyFlag()`); `gfctl` los deja a 0 (probablemente iguales al HAL, sin probar).
   Sospechosos que quedan: configuración de muestreo (`gf_sensors.conf` / `setSamplingConfig`), el modo
   `enable_test` cambiando el algoritmo de enroll, o falta algo entre llamadas `enrollImage`.
+- **Enroll avanza (2026-12-14, noche).** Causa del contador atascado: `gfctl` hacía `memset` de la petición
+  `enrollImage` en cada pulsación, pero el HAL la conserva (estructura de entrada/salida: etapa `io_enr_stage`
+  @0xac, restantes @0x2c, `finger_id` @0x24; además `+0x38`=first-sensor=1). Arreglado: se pone a cero solo
+  en la primera. Ahora `remaining` baja (19→13 en una pasada de ~20 pulsaciones, `overlay` ya no es siempre 0).
+  La etapa alterna 1/0 y el contador solo baja en las de etapa 1: hacen falta ~40 pulsaciones para llegar a 0.
+- Los `1014` restantes eran tomar la foto en el primer contacto (`major` 1-6). `gfctl` ahora espera a que
+  el contacto se asiente (`SETTLE_MAJOR` 12, máx. 700 ms): casi todas las muestras dan calidad 38-67.
+- Pendiente: completar 20/20 en una pasada, `saveTemplates`, probar `auth` (¿distingue dedos con `enable_test`?),
+  demonio tipo fprintd + PAM/greeter. Seguir sin subir a GitHub.
 
 Siguiente: enroll completo de 20 pulsaciones + saveTemplates 1000/9, auth y comprobar que
 distingue dedos (que el modo test no apruebe siempre), luego demonio Rust tipo fprintd + PAM.

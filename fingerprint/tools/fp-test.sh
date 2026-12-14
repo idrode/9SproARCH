@@ -38,8 +38,14 @@ case "$MODE" in capture|enroll|auth)
 	BL=/sys/class/backlight/ae94000.dsi.0
 	OLD_BL=$(cat $BL/brightness)
 	cat $BL/max_brightness > $BL/brightness
-	sudo -u ander env WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
-		qs -p "$FP/tools/fp-circle/shell.qml" > "$FP/circle.log" 2>&1 &
+	rm -f /run/gf-ready
+	# The disc only appears once gfctl is listening for the finger (/run/gf-ready).
+	(
+		for _ in $(seq 1 180); do [ -e /run/gf-ready ] && break; sleep 0.5; done
+		exec sudo -u ander env WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/1000 \
+			${GF_SENSOR_CX:+GF_SENSOR_CX=$GF_SENSOR_CX} ${GF_SENSOR_CY:+GF_SENSOR_CY=$GF_SENSOR_CY} \
+			qs -p "$FP/tools/fp-circle/shell.qml" > "$FP/circle.log" 2>&1
+	) &
 	CIRCLE=$!
 	sleep 1
 	;;

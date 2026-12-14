@@ -20,9 +20,15 @@
 /* touchscreen reports at 16x the panel resolution (17856/1116 = 39680/2480). */
 #define TOUCH_SCALE 16
 /* Under-display sensor, panel pixels (ro.vendor.feature.fingerprint_sensorui). */
-#define SENSOR_CX 558
-#define SENSOR_CY 1858
+/* Android's icon centre is (558,1858) r=94, but the disc that gives good images is
+ * ~ (625,1915): measured 2026-12-14, img_quality 13-22 at 558,1858 vs 36-56 at 625,1915. */
+#define SENSOR_CX_DEF 625
+#define SENSOR_CY_DEF 1915
 #define SENSOR_R  94
+/* A finger is bigger than the sensor and the touchscreen reports the centroid of the
+ * contact, which lands ~100 px off the disc centre even with the disc covered
+ * (measured 2026-12-14: mean offset +85,+57). Accept touches this close. */
+#define SENSOR_GATE_R 200
 #define FP_IOC_RESET     0x6702
 #define FP_IOC_POWER_ON  0x6707
 #define FP_IOC_POWER_OFF 0x6708
@@ -272,10 +278,19 @@ static int wait_touch(int want, int timeout_ms)
 	}
 }
 
+/* GF_SENSOR_CX / GF_SENSOR_CY override the centre (experiments: where the real
+ * sensor sits relative to the Android icon position). */
+static int sensor_c(const char *env, int def)
+{
+	const char *v = getenv(env);
+	return v ? atoi(v) : def;
+}
+
 static int in_sensor(void)
 {
-	int dx = t_x - SENSOR_CX, dy = t_y - SENSOR_CY;
-	return dx * dx + dy * dy <= SENSOR_R * SENSOR_R;
+	int dx = t_x - sensor_c("GF_SENSOR_CX", SENSOR_CX_DEF);
+	int dy = t_y - sensor_c("GF_SENSOR_CY", SENSOR_CY_DEF);
+	return dx * dx + dy * dy <= SENSOR_GATE_R * SENSOR_GATE_R;
 }
 
 #define BL_DIR "/sys/class/backlight/ae94000.dsi.0"
@@ -552,7 +567,8 @@ int main(int argc, char **argv)
 		for (int s = 0; s < samples; s++) {
 			if (touchfd >= 0) {
 				printf("-- waiting for finger down (sample %d)\n", s);
-				if (wait_touch(1, 20000) <= 0) {
+				{ int rf = open("/run/gf-ready", O_CREAT | O_WRONLY, 0644); if (rf >= 0) close(rf); }  /* cue for fp-test.sh: show the disc */
+				if (wait_touch(1, 60000) <= 0) {
 					printf("-- timeout waiting for finger\n");
 					break;
 				}

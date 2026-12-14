@@ -83,5 +83,23 @@ Bloqueo actual — calidad de imagen:
   la TA con gf_sensor_set_config / delmar_set_sampling_cfg; gfctl no envía config → valores por
   defecto), o pasar un valor de sensor de luz realista a la captura (+0x54).
 
+### Actualización 2026-12-14 (tarde): posición del sensor y estado del enroll
+
+- Kernel con `fp_hbm` flasheado (boot_b) y probado: el nodo existe y `gfctl` lo activa. **El HBM por sí solo
+  casi no cambia la calidad** (13-22 con el disco en la posición del icono de Android).
+- **Causa real de la mala calidad: la posición del disco.** El icono de Android dice (558,1858) r=94
+  (`ro.vendor.feature.fingerprint_sensorui_position_center_*`), pero dibujando el disco ahí `img_quality`
+  sale 13-22; con el disco en **(625,1915)** sale 36-56. Tendencia medida (x del centroide del toque →
+  calidad): 558→~15, 596→21, 625→28-34, 665→37-49, 699→55. Valores por defecto de `gfctl` y del
+  `fp-circle/shell.qml` cambiados a (625,1915); se pueden sobreescribir con `GF_SENSOR_CX/CY`.
+  Aún no está afinado (puede estar más a la derecha, ~700): probar 650/700.
+- El toque (centroide) cae 40-90 px a la derecha del centro del disco aunque el dedo lo cubra; por eso la
+  puerta `in_sensor` es de 200 px (`SENSOR_GATE_R`), no 94.
+- `fp-test.sh`: el disco solo aparece cuando `gfctl` ya espera el dedo (`/run/gf-ready`); ventana de 60 s.
+- **Pendiente: el enroll no avanza.** Tras la primera muestra buena `remaining` se queda en 19; la TA
+  imprime `increase_rate=100, overlay=0` en cada muestra (no encuentra solape con la plantilla). Con las
+  imágenes malas salía `overlay=97, increase_rate=0`. Ideas: afinar la posición, `major` bajo (toque ligero)
+  da `1014`, mover un poco el dedo entre pulsaciones, revisar `gf_sensors.conf` / config del sensor.
+
 Siguiente: enroll completo de 20 pulsaciones + saveTemplates 1000/9, auth y comprobar que
 distingue dedos (que el modo test no apruebe siempre), luego demonio Rust tipo fprintd + PAM.

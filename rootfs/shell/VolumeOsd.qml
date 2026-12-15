@@ -101,10 +101,11 @@ PanelWindow {
 
             Rectangle {     // the black body
                 anchors.fill: parent
-                radius: width / 2
-                color: "#e6000000"
-                border.width: 1
-                border.color: "#333333"
+                radius: Theme.r(width / 2)
+                color: Theme.pick("#e6000000", Theme.qsPanel)
+                border.width: Theme.line(1)
+                border.color: Theme.edge("#333333")
+                HardShadow { off: 5 }
             }
 
             // the level, from the bottom, inside the black; never below its
@@ -114,9 +115,10 @@ PanelWindow {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: track.inset }
                 width: parent.width - 2 * track.inset
                 height: Math.max(width, (parent.height - 2 * track.inset) * root.vol)
-                radius: width / 2
-                color: root.muted ? "#ffffff" : root.mint
-                opacity: root.muted ? 0.4 : 1
+                radius: Theme.r(width / 2)
+                color: root.muted ? Theme.pick("#ffffff", "#a39392") : Theme.pick(root.mint, Theme.qsAccent)
+                border { width: Theme.neo ? 2 : 0; color: Theme.ink }
+                opacity: root.muted && !Theme.neo ? 0.4 : 1
                 Behavior on height { enabled: !drag.active; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: 200 } }
                 Behavior on opacity { NumberAnimation { duration: 200 } }
@@ -126,7 +128,7 @@ PanelWindow {
             Text {
                 anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 16 }
                 text: Math.round(root.vol * 100)
-                color: fill.height > parent.height - 2 * track.inset - 34 && !root.muted ? "#000000" : "#ffffff"
+                color: fill.height > parent.height - 2 * track.inset - 34 && !root.muted ? "#000000" : Theme.fg
                 font { family: Theme.barFont; pixelSize: 15; bold: true }
             }
 

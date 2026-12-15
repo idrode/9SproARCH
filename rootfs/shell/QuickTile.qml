@@ -32,30 +32,37 @@ Rectangle {
     signal dragCancel()
 
     readonly property bool on: kind === "action" || active || armed
-    readonly property color bg: armed ? Theme.qsMint
+    // neo: a colour for each kind; off is white, not available is grey
+    readonly property color bg: Theme.neo && !available ? Theme.qsNone
+                              : armed ? Theme.qsArmed
                               : !on ? Theme.qsOff
+                              : Theme.neo && kind === "action" ? Theme.qsAction
                               : kind === "white" || kind === "action" ? Theme.qsWhite
                               : kind === "vpn" ? Theme.qsVpnOn
                               : Theme.qsMint
     readonly property color ink: armed ? Theme.qsMintInk
-                               : !on ? Theme.qsOffInk
+                               : !on ? (available ? Theme.qsOffInk : Theme.pick(Theme.qsOffInk, "#8f7f7e"))
                                : kind === "white" || kind === "action" ? Theme.qsWhiteInk
-                               : kind === "vpn" ? Theme.qsWhite
+                               : kind === "vpn" ? Theme.qsRowInk
                                : Theme.qsMintInk
     readonly property color edge: !on ? Theme.qsHairline : kind === "vpn" ? Theme.qsWhite : bg
 
     // a little wider than tall (width set by the grid); the island's
     // squircle: radius 16 on a 40 px pill
     implicitHeight: Math.max(56, Math.round(width * 0.62)) + stretch
-    radius: Math.round(Math.min(width, height) * 0.4)
-    color: tap.pressed && available ? Qt.lighter(bg, 1.35) : bg
-    border.width: 1
-    border.color: edge
+    radius: Theme.r(Math.round(Math.min(width, height) * 0.4))
+    color: tap.pressed && available && !Theme.neo ? Qt.lighter(bg, 1.35) : bg
+    border.width: Theme.line(1)
+    border.color: Theme.edge(edge)
+    // neo: pressed, it sinks onto its shadow
+    readonly property real sunk: Theme.neo && tap.pressed && !tap.lifted && available ? 4 : 0
+    HardShadow { off: 5 - tile.sunk; visible: Theme.neo && tile.available }
+    transform: Translate { x: tile.sunk; y: tile.sunk }
     Behavior on color { ColorAnimation { duration: 140 } }
     Behavior on border.color { ColorAnimation { duration: 140 } }
-    opacity: available ? 1 : 0.4
+    opacity: available || Theme.neo ? 1 : 0.4
 
-    scale: tap.lifted ? 1.12 : tap.pressed && available ? 1.06 : 1
+    scale: tap.lifted ? 1.12 : tap.pressed && available && !Theme.neo ? 1.06 : 1
     Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
     // ring outside the button while armed (the island's focus ring)
@@ -66,6 +73,7 @@ Rectangle {
         color: "transparent"
         border.width: 2
         border.color: Theme.qsMint
+        visible: !Theme.neo
         opacity: tile.armed ? 1 : 0
         scale: tile.armed ? 1 : 0.94
         Behavior on opacity { NumberAnimation { duration: 160 } }

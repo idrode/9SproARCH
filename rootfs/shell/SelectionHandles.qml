@@ -67,7 +67,7 @@ Scope {
         // a drop: round, with the corner next to the text square
         Rectangle {
             anchors.fill: parent
-            radius: width / 2
+            radius: Theme.r(width / 2)
             color: Theme.tileOn
             Rectangle {
                 width: parent.width / 2

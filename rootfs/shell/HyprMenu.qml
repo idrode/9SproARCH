@@ -31,18 +31,21 @@ Item {
         id: m3
         readonly property color primary:       Theme.qsMint
         readonly property color primaryInk:     "#000000"
-        readonly property color secondary:     "#3a3a3c"    // unselected buttons, slider tracks
-        readonly property color secondaryInk:   "#ffffff"
-        readonly property color surface:       "#0c0c0d"
-        readonly property color row:           "#1c1c1e"
-        readonly property color rowPressed:    "#2c2c2e"
-        readonly property color track:         "#2c2c2e"    // a switch that is off
-        readonly property color text:          "#ffffff"
-        readonly property color textDim:       "#a6a6ab"
-        readonly property color outline:       "#8e8e93"
-        readonly property int outer: 16     // corners of a group, and between its rows
-        readonly property int inner: 4
-        readonly property int gap: 2
+        readonly property color secondary:     Theme.pick("#3a3a3c", "#ffffff")    // unselected buttons, slider tracks
+        readonly property color secondaryInk:   Theme.pick("#ffffff", "#000000")
+        readonly property color surface:       Theme.pick("#0c0c0d", Theme.qsPanel)
+        readonly property color row:           Theme.pick("#1c1c1e", "#ffffff")
+        readonly property color rowPressed:    Theme.pick("#2c2c2e", "#ffd0cc")
+        readonly property color track:         Theme.pick("#2c2c2e", "#ffffff")    // a switch that is off
+        readonly property color text:          Theme.pick("#ffffff", "#000000")
+        readonly property color textDim:       Theme.pick("#a6a6ab", "#4a3b3a")
+        readonly property color outline:       Theme.pick("#8e8e93", "#000000")
+        readonly property color badge:         Theme.pick("#3a3a3c", Theme.qsAction)      // round icons
+        readonly property color slide:         Theme.pick(Theme.qsMint, Theme.qsAccent)
+        readonly property color primaryText:   Theme.qsMintText
+        readonly property int outer: Theme.r(16)     // corners of a group, and between its rows
+        readonly property int inner: Theme.r(4)
+        readonly property int gap: Theme.pick(2, -3)      // neo: the rows share their black line
         readonly property var spatial: [0.42, 1.67, 0.21, 0.9, 1, 1]     // a little bounce
         readonly property var effects: [0.34, 0.8, 0.34, 1, 1, 1]
         readonly property string font: Theme.font
@@ -52,6 +55,7 @@ Item {
 
     // ── the pages ───────────────────────────────────────────────────────
     readonly property var pages: [
+        { icon: "palette",       title: "Tema",            hint: "Negro o neobrutalista",             page: themePage },
         { icon: "view_column",   title: "Ventanas",        hint: "Distribución, espacios y esquinas", page: windowsPage },
         { icon: "border_style",  title: "Borde",           hint: "Grosor y color",                    page: borderPage },
         { icon: "animation",     title: "Efectos",         hint: "Animaciones, desenfoque, opacidad", page: effectsPage },
@@ -136,9 +140,11 @@ Item {
         y: hp.from.y + (hp.toY - hp.from.y) * hp.e
         width: hp.from.width + (hp.toW - hp.from.width) * hp.e
         height: Math.max(8, hp.from.height + (hp.targetH - hp.from.height) * hp.t)
-        readonly property real radius: hp.fromRadius + (28 - hp.fromRadius) * hp.e
+        readonly property real radius: hp.fromRadius + (Theme.r(28) - hp.fromRadius) * hp.e
 
+        HardShadow { off: 6; opacity: hp.e }
         RectangularShadow {
+            visible: !Theme.neo
             anchors.fill: bg
             radius: box.radius
             blur: 24
@@ -146,7 +152,8 @@ Item {
             color: Theme.qsShadow
             opacity: hp.e
         }
-        Rectangle { id: bg; anchors.fill: parent; radius: box.radius; color: m3.surface }
+        Rectangle { id: bg; anchors.fill: parent; radius: box.radius; color: m3.surface
+                    border { width: Theme.line(0); color: Theme.ink } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
             radius: box.radius
@@ -173,12 +180,13 @@ Item {
 
                 Rectangle {
                     id: lead
-                    width: 44; height: 44; radius: 22
+                    width: 44; height: 44; radius: Theme.r(22)
                     anchors.verticalCenter: parent.verticalCenter
-                    color: m3.secondary
+                    color: m3.badge
+                    border { width: Theme.line(0); color: Theme.ink }
                     BarGlyph {
                         anchors.centerIn: parent
-                        text: "\u{F359}"; font.pixelSize: 25; color: "#ffffff"
+                        text: "\u{F359}"; font.pixelSize: 25; color: m3.text
                     }
                 }
                 Item {
@@ -259,6 +267,12 @@ Item {
     // ── what is on each page ────────────────────────────────────────────
     component Page: ColumnLayout { width: parent ? parent.width : 0; spacing: 0 }
 
+    Component { id: themePage; Page {
+        spacing: 14
+        ThemeChoice { key: "negro"; title: "Negro"; hint: "Negro OLED, esquinas redondas y menta" }
+        ThemeChoice { key: "neo"; title: "Neobrutalista"; hint: "Esquinas cuadradas, sombras duras, rojo y blanco" }
+        Item { implicitHeight: 1 }
+    } }
     Component { id: windowsPage; Page {
         Preview {}
         Section { text: "Distribución" }
@@ -347,7 +361,7 @@ Item {
         Layout.leftMargin: 8
         Layout.topMargin: 16
         Layout.bottomMargin: 10
-        color: m3.primary
+        color: m3.primaryText
         font { family: m3.font; pixelSize: 14; weight: Font.Medium }
     }
 
@@ -381,6 +395,7 @@ Item {
         Behavior on topLeftRadius { Spatial {} }
         Behavior on bottomLeftRadius { Spatial {} }
         color: pressed ? m3.rowPressed : m3.row
+        border { width: Theme.line(0); color: Theme.ink }
         Behavior on color { Fade {} }
     }
     component Texts: Column {
@@ -413,9 +428,10 @@ Item {
         Rectangle {
             id: badge
             anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-            width: 42; height: 42; radius: 21
-            color: m3.secondary
-            Icon { anchors.centerIn: parent; text: nav.icon; font.pixelSize: 23; color: "#ffffff" }
+            width: 42; height: 42; radius: Theme.r(21)
+            color: m3.badge
+            border { width: Theme.line(0); color: Theme.ink }
+            Icon { anchors.centerIn: parent; text: nav.icon; font.pixelSize: 23; color: m3.text }
         }
         Texts {
             anchors { left: badge.right; leftMargin: 14; right: arrow.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
@@ -443,9 +459,9 @@ Item {
         Rectangle {
             id: swTrack
             anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
-            width: 52; height: 32; radius: 16
+            width: 52; height: 32; radius: Theme.r(16)
             color: sw.on ? m3.primary : m3.track
-            border.width: sw.on ? 0 : 2
+            border.width: Theme.neo ? 3 : sw.on ? 0 : 2
             border.color: m3.outline
             Behavior on color { Fade {} }
             Rectangle {
@@ -453,7 +469,7 @@ Item {
                 property real centre: sw.on ? 36 : 16
                 Behavior on size { Spatial {} }
                 Behavior on centre { Spatial {} }
-                width: size; height: size; radius: size / 2
+                width: size; height: size; radius: Theme.r(size / 2)
                 x: centre - size / 2
                 anchors.verticalCenter: parent.verticalCenter
                 color: sw.on ? m3.primaryInk : m3.outline
@@ -484,7 +500,7 @@ Item {
         }
         Row {
             anchors { left: parent.left; leftMargin: 20; right: parent.right; rightMargin: 20; bottom: parent.bottom; bottomMargin: 16 }
-            spacing: 2
+            spacing: m3.gap
             Repeater {
                 model: ch.choices
                 delegate: Rectangle {
@@ -492,15 +508,16 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property bool current: HyprSettings.values[ch.option] === modelData.v
-                    width: (parent.width - 2 * (ch.choices.length - 1)) / ch.choices.length
+                    width: (parent.width - m3.gap * (ch.choices.length - 1)) / ch.choices.length
                     height: 44
-                    topLeftRadius: current || index === 0 ? 22 : segTap.pressed ? 12 : m3.inner
+                    topLeftRadius: current || index === 0 ? Theme.r(22) : segTap.pressed ? Theme.r(12) : m3.inner
                     bottomLeftRadius: topLeftRadius
-                    topRightRadius: current || index === ch.choices.length - 1 ? 22 : segTap.pressed ? 12 : m3.inner
+                    topRightRadius: current || index === ch.choices.length - 1 ? Theme.r(22) : segTap.pressed ? Theme.r(12) : m3.inner
                     bottomRightRadius: topRightRadius
                     Behavior on topLeftRadius { Spatial {} }
                     Behavior on topRightRadius { Spatial {} }
                     color: current ? Theme.qsWhite : m3.secondary
+                    border { width: Theme.line(0); color: Theme.ink }
                     Behavior on color { Fade {} }
                     Row {
                         anchors.centerIn: parent
@@ -542,7 +559,7 @@ Item {
         property string own             // the last colour of one's own, aarrggbb
         onKeyChanged: if (isCustom(key)) own = key.split(" ")[0]
         readonly property string name: key === "" ? "" : key === hp.noBorder[0] ? "Sin borde"
-            : key === presets[0].join(" ") ? "Predeterminado" : "#" + colors[0].slice(2).toUpperCase()
+            : key === (Theme.neo ? "ff000000" : presets[0].join(" ")) ? "Predeterminado" : "#" + colors[0].slice(2).toUpperCase()
 
         function toggle() {
             if (open) { hp.editing = ""; return }
@@ -617,8 +634,9 @@ Item {
             visible: swr.height > swr.baseH + 1
             enabled: swr.open
             Rectangle {
-                width: parent.width; height: 48; radius: 24
+                width: parent.width; height: 48; radius: Theme.r(24)
                 color: m3.surface
+                border { width: Theme.line(0); color: Theme.ink }
                 Text {
                     anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
                     textFormat: Text.StyledText
@@ -628,7 +646,7 @@ Item {
                 }
                 Rectangle {
                     anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                    width: 28; height: 28; radius: 14
+                    width: 28; height: 28; radius: Theme.r(14)
                     visible: swr.draft.length === 6
                     color: visible ? "#" + swr.draft : "transparent"
                     border { width: 1; color: m3.outline }
@@ -644,8 +662,9 @@ Item {
                         required property string modelData
                         readonly property bool ok: modelData === "ok"
                         width: (editor.width - 30) / 6; height: 46
-                        radius: capTap.pressed ? 10 : 16
-                        color: ok ? Theme.qsWhite : capTap.pressed ? m3.outline : m3.secondary
+                        radius: Theme.r(capTap.pressed ? 10 : 16)
+                        border { width: Theme.line(0); color: Theme.ink }
+                        color: ok ? Theme.qsWhite : capTap.pressed ? Theme.pick(m3.outline, "#ffd0cc") : m3.secondary
                         Text {
                             anchors.centerIn: parent
                             visible: cap.modelData.length === 1
@@ -690,7 +709,7 @@ Item {
             anchors { right: parent.right; rightMargin: 20; top: parent.top; topMargin: 16 }
             text: sl.percent ? Math.round(sl.value * 100) + " %"
                 : (sl.step < 1 ? sl.value.toFixed(1) : String(Math.round(sl.value))) + (sl.unit ? " " + sl.unit : "")
-            color: drag.sliding ? m3.primary : m3.textDim
+            color: drag.sliding ? m3.primaryText : m3.textDim
             font { family: m3.font; pixelSize: 14; weight: Font.Medium }
         }
         Item {
@@ -703,29 +722,31 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(0, track.hx - 6); height: 20
                 visible: width > 2
-                topLeftRadius: 8; bottomLeftRadius: 8; topRightRadius: 2; bottomRightRadius: 2
-                color: m3.primary
+                topLeftRadius: Theme.r(8); bottomLeftRadius: topLeftRadius; topRightRadius: Theme.r(2); bottomRightRadius: topRightRadius
+                color: m3.slide
+                border { width: Theme.line(0); color: Theme.ink }
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 x: track.hx + 10
                 width: Math.max(0, track.width - x); height: 20
                 visible: width > 2
-                topLeftRadius: 2; bottomLeftRadius: 2; topRightRadius: 8; bottomRightRadius: 8
+                topLeftRadius: Theme.r(2); bottomLeftRadius: topLeftRadius; topRightRadius: Theme.r(8); bottomRightRadius: topRightRadius
                 color: m3.secondary
+                border { width: Theme.line(0); color: Theme.ink }
                 Rectangle {
                     visible: parent.width > 18
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                    width: 4; height: 4; radius: 2
-                    color: m3.primary
+                    width: 4; height: 4; radius: Theme.r(2)
+                    color: Theme.edge(m3.primary)
                 }
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 x: track.hx + 2 - width / 2
-                width: drag.sliding ? 2 : 4; height: 36; radius: width / 2
+                width: Theme.neo ? 6 : drag.sliding ? 2 : 4; height: 36; radius: Theme.r(width / 2)
                 Behavior on width { Spatial {} }
-                color: m3.primary
+                color: Theme.edge(m3.primary)
             }
         }
         MouseArea {
@@ -763,11 +784,12 @@ Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 1
-        radius: pbTap.pressed ? 14 : height / 2        // Material: squarer while pressed
+        radius: Theme.r(pbTap.pressed ? 14 : height / 2)        // Material: squarer while pressed
         Behavior on radius { Spatial {} }
-        color: white ? (pbTap.pressed ? "#d6d6d6" : Theme.qsWhite) : filled ? m3.primary : m3.secondary
+        color: white ? (pbTap.pressed ? Theme.qsWhitePress : Theme.qsWhite) : filled ? m3.primary : m3.secondary
         Behavior on color { Fade {} }
         opacity: enabled ? 1 : 0.38
+        border { width: Theme.line(0); color: Theme.ink }
         Row {
             anchors.centerIn: parent
             spacing: 8
@@ -790,7 +812,7 @@ Item {
         implicitHeight: hp.height > 800 ? 150 : 96
         radius: m3.outer
         clip: true
-        color: "#48484a"
+        color: Theme.pick("#48484a", Theme.panelBack)
         readonly property real out: HyprSettings.num("general.gaps_out", 6)
         readonly property real gap: 2 * HyprSettings.num("general.gaps_in", 4)
         readonly property real winW: (width - 2 * out - gap) / 2
@@ -821,7 +843,7 @@ Item {
         Rectangle {
             anchors { fill: parent; margins: win.line }
             radius: Math.max(0, win.radius - win.line)
-            color: "#121214"
+            color: Theme.pick("#121214", "#ffffff")
             Text {
                 anchors.centerIn: parent
                 text: win.focused ? "Activa" : "Inactiva"

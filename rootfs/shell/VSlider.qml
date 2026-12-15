@@ -8,7 +8,7 @@ Rectangle {
     property string icon
     signal moved(real v)
 
-    radius: 22
+    radius: Theme.r(22)
     color: Theme.tile
     clip: true
 

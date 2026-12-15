@@ -30,7 +30,7 @@ PanelWindow {
     Rectangle {
         id: fade
         anchors.fill: parent
-        color: "#000000"
+        color: Theme.pick("#000000", "#ffe1de")
         opacity: root.active ? 0.96 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
         MouseArea { anchors.fill: parent }      // nothing below gets the touches
@@ -77,15 +77,17 @@ PanelWindow {
         spacing: 90
         opacity: fade.opacity / 0.96
         Repeater {
-            model: [{ t: "Silenciar", k: "silence", icon: "notifications_off", c: "#3a3a3c", ink: "#ffffff" },
-                    { t: "Contestar", k: "answer", icon: "call", c: "#30d158", ink: "#ffffff" }]
+            model: [{ t: "Silenciar", k: "silence", icon: "notifications_off", c: Theme.qsRow, ink: Theme.qsRowInk },
+                    { t: "Contestar", k: "answer", icon: "call", c: Theme.pick("#30d158", Theme.qsMint), ink: Theme.qsRowInk }]
             Column {
                 required property var modelData
                 spacing: 10
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 84; height: 84; radius: 42
+                    width: 84; height: 84; radius: Theme.r(42)
                     color: parent.modelData.c
+                    border { width: Theme.line(0); color: Theme.ink }
+                    HardShadow { off: 6 }
                     scale: tap.pressed ? 0.92 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                     Icon {

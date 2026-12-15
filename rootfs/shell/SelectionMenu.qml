@@ -160,10 +160,10 @@ PanelWindow {
         id: pill
         width: row.implicitWidth + 12
         height: 44
-        radius: 22
+        radius: Theme.r(22)
         color: Theme.island
         border.color: Theme.islandEdge
-        border.width: 1
+        border.width: Theme.line(1)
 
         Row {
             id: row
@@ -179,8 +179,8 @@ PanelWindow {
                     required property var modelData
                     width: lbl.implicitWidth + 24
                     height: 36
-                    radius: 18
-                    color: tap.pressed ? Theme.tile : "transparent"
+                    radius: Theme.r(18)
+                    color: tap.pressed ? Theme.pick(Theme.tile, "#ffb3ad") : "transparent"
                     Label {
                         id: lbl
                         anchors.centerIn: parent

@@ -55,6 +55,18 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-15: themes, and a neobrutalist one in red and white (on the phone)
+
+- New page **Tema** (first) in the Hyprland menu of the quick settings: "negro" (as before) or "neo" (square corners, 3 px black lines, hard shadows; palette red / white, user's choice). Kept in `~/.local/state/nx769j-theme`. By IPC: `qs ipc call theme set negro|neo`, `theme get`; also new `panel page N`, `island page N`.
+- Shell: `Theme.qml` holds both looks: `Theme.neo`, `pick(black, brutal)`, `r(radius)`, `line(width)`, `edge(colour)`. **New UI must use these and the `qs*` colours, not fixed colours / radii.** New files: `HardShadow.qml` (child of a Rectangle; beside it if it clips), `NeoPattern.qml` (neo's wallpaper when no picture is chosen), `ThemeChoice.qml`, `scripts/nx769j-theme` (reloads Hyprland, kitty colours).
+- The wallpaper (`nx769j-wallpaper`, `nx769j-wallpaper-neo`) and the window looks (gaps, border, decoration: lines `neo.*` in `nx769j-hypr.conf`) are kept apart for each theme. In neo, tapping the wallpaper in use goes back to the pattern.
+- `nx769j.lua`: neo = rounding 0, border 4 black, sharp shadow 6,6, gaps 10 / 7. Lua 5.5: a `for` variable cannot be assigned.
+- kitty: `kitty.conf` includes `nx769j-theme.conf` last (written by the script from `neo.conf`); the background stays black in neo, for programs made for dark terminals.
+- **wvkbd** (patch regenerated): reads the theme each time it is shown (`read_theme`, `drw_neo`). Built and in `~/.local/bin`; used from its next start.
+- **nx769j-greeter**: `CSS_NEO` for the lock screen, hand-drawn clock / icons / logo black in neo. Built on the phone and seen with `--preview` (not its keypad); **not installed**: needs sudo.
+- A type name that failed to load once stays "not a type" in the running qs, even after the file exists: copy new `.qml` files before the ones that use them.
+- Checked with screenshots, both themes. Backups: `~/.config/quickshell-bak-2026-12-15-theme/`, `*.bak-2026-12-15-theme` (nx769j.lua, kitty.conf, wvkbd sources and binary).
+
 ### 2026-12-14 (night): fingerprint enroll progress; **does not work yet** (from the laptop)
 
 - `fingerprint/`: `gfctl` keeps the `enrollImage` struct across presses, waits for the contact to settle, sends `enrollEnd` per press, shows "Quedan N" + hints on screen (`/run/gf-status`, `fp-circle/shell.qml`), disc at (625,1915) (`GF_DISC_R` sets its radius). `fp-test.sh` holds an idle inhibitor.

@@ -194,8 +194,10 @@ PanelWindow {
         height: Theme.dockHeight
         width: root.plateWidth(root.count)
         Behavior on width { enabled: root.hosting; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-        radius: height / 2
-        color: "#000000"            // the island's black, no border
+        radius: Theme.r(height / 2)
+        color: Theme.pick("#000000", Theme.dockBack)    // the island's black, no border
+        border { width: Theme.line(0); color: Theme.ink }
+        HardShadow { off: 5 }
 
         Item {
             anchors.fill: parent
@@ -225,13 +227,11 @@ PanelWindow {
                     x: Theme.dockPad + root.place(index) * cell
                     Behavior on x { enabled: root.hosting; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
-                    Image {
+                    AppIcon {
                         id: icon
                         anchors.centerIn: parent
-                        width: Math.min(Theme.dockIcon, slot.cell - 8); height: width
-                        source: slot.entry ? Quickshell.iconPath(slot.entry.icon, "application-x-executable") : ""
-                        sourceSize: Qt.size(Theme.dockIcon * 2, Theme.dockIcon * 2)   // scale 2 panel
-                        smooth: true
+                        width: Math.min(Theme.dockIcon, slot.cell - 8)
+                        icon: slot.entry ? slot.entry.icon : ""
                         scale: touch.held ? 1.15 : touch.pressed ? 0.85 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }

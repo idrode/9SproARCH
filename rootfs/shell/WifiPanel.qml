@@ -198,9 +198,11 @@ Item {
         y: wp.from.y + (wp.toY - wp.from.y) * wp.e
         width: wp.from.width + (wp.toW - wp.from.width) * wp.e
         height: Math.max(8, wp.from.height + (wp.targetH - wp.from.height) * wp.t)
-        readonly property real radius: wp.fromRadius + (40 - wp.fromRadius) * wp.e   // the card's 40
+        readonly property real radius: Theme.r(wp.fromRadius + (Theme.r(40) - wp.fromRadius) * wp.e)   // the card's 40
 
+        HardShadow { off: 6; opacity: wp.e }
         RectangularShadow {
+            visible: !Theme.neo
             anchors.fill: bg
             radius: box.radius
             blur: 24
@@ -213,6 +215,7 @@ Item {
             anchors.fill: parent
             radius: box.radius
             color: Theme.qsPanel    // black, like the quick settings card
+            border { width: Theme.line(0); color: Theme.ink }
         }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
@@ -247,7 +250,7 @@ Item {
                     // scanning dot
                     Rectangle {
                         visible: !wp.qrMode && wp.info !== null && wp.info.scanning
-                        width: 8; height: 8; radius: 4
+                        width: 8; height: 8; radius: Theme.r(4)
                         color: Theme.qsMint
                         SequentialAnimation on opacity {
                             running: parent.visible; loops: Animation.Infinite
@@ -259,13 +262,13 @@ Item {
                     Rectangle {
                         visible: !wp.qrMode
                         readonly property bool on: wp.info ? wp.info.powered : Status.wifiPowered
-                        implicitWidth: 52; implicitHeight: 30; radius: 15
+                        implicitWidth: 52; implicitHeight: 30; radius: Theme.r(15)
                         color: on ? Theme.qsMint : Theme.qsOff
-                        border.width: 1
-                        border.color: on ? Theme.qsMint : Theme.qsHairline
+                        border.width: Theme.line(1)
+                        border.color: Theme.edge(on ? Theme.qsMint : Theme.qsHairline)
                         Behavior on color { ColorAnimation { duration: 160 } }
                         Rectangle {
-                            width: 22; height: 22; radius: 11
+                            width: 22; height: 22; radius: Theme.r(11)
                             y: 4
                             x: parent.on ? parent.width - width - 4 : 4
                             color: parent.on ? Theme.qsMintInk : Theme.qsOffInk
@@ -361,7 +364,7 @@ Item {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         text: wp.error
-                        color: "#ff6b6b"
+                        color: Theme.qsError
                         font { family: Theme.barFont; pixelSize: 13 }
                     }
                 }
@@ -379,7 +382,7 @@ Item {
                         readonly property real cell: wp.qrCode ? Math.floor(Math.min(220, wp.toW - 120) / (wp.qrCode.size + 4)) : 1
                         implicitWidth: wp.qrCode ? cell * (wp.qrCode.size + 4) : 0
                         implicitHeight: implicitWidth
-                        radius: 18
+                        radius: Theme.r(18)
                         color: "#ffffff"
                         Grid {
                             anchors.centerIn: parent
@@ -462,11 +465,11 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 58
-            radius: height / 2          // a pill
+            radius: Theme.r(height / 2)          // a pill
             color: row.current ? Theme.qsWhite
-                 : rowTap.pressed ? "#55555a" : "#3a3a3c"
-            border.width: row.asking ? 1 : 0
-            border.color: Theme.qsMint
+                 : rowTap.pressed ? Theme.qsRowPress : Theme.qsRow
+            border.width: Theme.line(row.asking ? 1 : 0)
+            border.color: Theme.edge(Theme.qsMint)
             Behavior on color { ColorAnimation { duration: 120 } }
 
             RowLayout {
@@ -475,7 +478,7 @@ Item {
                 SymIcon {
                     name: row.net ? wp.sigIcon(row.net.dbm) : ""
                     size: 24
-                    color: row.current ? Theme.qsWhiteInk : "#ffffff"
+                    color: row.current ? Theme.qsWhiteInk : Theme.qsRowInk
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -484,7 +487,7 @@ Item {
                         Layout.fillWidth: true
                         text: row.net ? wp.clean(row.net.ssid) : ""
                         elide: Text.ElideRight
-                        color: row.current ? Theme.qsWhiteInk : "#ffffff"
+                        color: row.current ? Theme.qsWhiteInk : Theme.qsRowInk
                         font { family: Theme.barFont; pixelSize: 15; weight: Font.Medium }
                     }
                     Text {
@@ -496,7 +499,7 @@ Item {
                             : row.net.known ? "Guardada"
                             : row.net.security === "open" ? "Abierta" : ""
                         color: row.current ? Qt.rgba(0, 0, 0, 0.6)
-                             : row.joining ? Theme.qsMint : Qt.rgba(1, 1, 1, 0.6)
+                             : row.joining ? Theme.qsMintText : Theme.qsRowInkDim
                         font { family: Theme.barFont; pixelSize: 12 }
                     }
                 }
@@ -504,7 +507,7 @@ Item {
                     visible: row.net !== null && row.net.security !== "open"
                     name: "lock-min"
                     size: 18
-                    color: row.current ? Qt.rgba(0, 0, 0, 0.55) : Qt.rgba(1, 1, 1, 0.7)
+                    color: row.current ? Qt.rgba(0, 0, 0, 0.55) : Theme.qsRowInkDim70
                 }
             }
             TapHandler {
@@ -537,10 +540,10 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 48
-            radius: 24
-            color: "#1d201f"
-            border.width: 1
-            border.color: input.activeFocus ? Theme.qsMint : Theme.qsHairline
+            radius: Theme.r(24)
+            color: Theme.qsField
+            border.width: Theme.line(1)
+            border.color: Theme.edge(input.activeFocus ? Theme.qsMint : Theme.qsHairline)
             TextInput {
                 id: input
                 anchors { fill: parent; leftMargin: 18; rightMargin: 44 }
@@ -555,7 +558,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: input.text === ""
                     text: "Contraseña"
-                    color: "#666666"
+                    color: Theme.qsFaint
                     font: input.font
                 }
             }
@@ -587,11 +590,13 @@ Item {
         signal clicked()
         implicitWidth: tile ? wp.tileW : 0
         implicitHeight: tile ? wp.tileH : 48
-        radius: tile ? Math.round(Math.min(width, height) * 0.4) : 24
+        radius: Theme.r(tile ? Math.round(Math.min(width, height) * 0.4) : 24)
         // white with black text; the bottom "Hecho" mint
         color: mint ? (tap.pressed ? Qt.darker(Theme.qsMint, 1.2) : Theme.qsMint)
-                    : (tap.pressed ? "#d6d6d6" : Theme.qsWhite)
+                    : (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
         opacity: enabled ? 1 : 0.4
+        border { width: Theme.line(0); color: Theme.ink }
+        HardShadow { off: 4; visible: Theme.neo && pb.enabled && pb.tile }
         scale: tap.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
         Row {

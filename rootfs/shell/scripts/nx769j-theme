@@ -1,0 +1,15 @@
+#!/bin/sh
+# Theme.qml runs this when the theme changes (negro | neo): what is not drawn
+# by the shell. Hyprland reads ~/.local/state/nx769j-theme again (nx769j.lua),
+# kitty gets its colours (kitty.conf includes nx769j-theme.conf last). The
+# keyboard and the lock screen read the file by themselves, the next time
+# they are shown.
+hyprctl reload >/dev/null
+k=${XDG_CONFIG_HOME:-$HOME/.config}/kitty
+if [ "$1" = neo ]; then
+    cp "$k/neo.conf" "$k/nx769j-theme.conf"
+else
+    echo "# theme negro: nothing to change" > "$k/nx769j-theme.conf"
+fi
+pkill -USR1 -x kitty        # reload its config
+exit 0

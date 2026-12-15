@@ -79,6 +79,38 @@ hl.config({
     },
 })
 
+-- The neo theme (neobrutalism; chosen in the quick settings, Theme.qml):
+-- square windows, a thick black line and a hard shadow, with room for it.
+local NEO = (function ()
+    local f = io.open(os.getenv("HOME") .. "/.local/state/nx769j-theme")
+    local name = f and f:read("l")
+    if f then f:close() end
+    return name == "neo"
+end)()
+if NEO then
+    hl.config({
+        general = {
+            gaps_out    = 10,
+            gaps_in     = 7,
+            border_size = 4,
+            col = {
+                active_border   = "rgba(000000ff)",
+                inactive_border = "rgba(000000ff)",
+            },
+        },
+        decoration = {
+            rounding = 0,
+            shadow = {
+                enabled = true,
+                sharp   = true,
+                range   = 1,
+                offset  = { 6, 6 },
+                color   = "rgba(000000ff)",
+            },
+        },
+    })
+end
+
 -- KDE (Kirigami) apps in their phone UI: Angelfish, and any other.
 hl.env("QT_QUICK_CONTROLS_MOBILE", "1")
 
@@ -134,8 +166,16 @@ hl.window_rule({
 
 -- The quick settings' options, over everything above. One by one: a bad or
 -- unknown one (the plugin not loaded yet) must not stop the others.
-for key, value in pairs(SETTINGS) do
-    if key ~= "hz" then
+-- The looks are kept for each theme: the neo ones begin with "neo.".
+local function look(key)
+    return key:match("^general%.gaps") or key:match("^general%.border")
+        or key:match("^general%.col%.") or key:match("^decoration%.")
+end
+for line, value in pairs(SETTINGS) do
+    local neo = line:match("^neo%.(.+)$")
+    local key = neo or line
+    local use = neo and NEO or not neo and not (NEO and look(key))
+    if use and key ~= "hz" then
         local names = {}
         for name in key:gmatch("[^.]+") do
             names[#names + 1] = name

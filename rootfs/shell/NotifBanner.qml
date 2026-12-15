@@ -69,8 +69,10 @@ PanelWindow {
         y: Theme.barTop + Math.min(0, root.dragY)
         width: root.width - 20
         height: Math.max(84, content.implicitHeight + 28)
-        radius: 30
-        color: "#000000"
+        radius: Theme.r(30)
+        color: Theme.pick("#000000", Theme.qsPanel)
+        border { width: Theme.line(0); color: Theme.ink }
+        HardShadow { off: 5 }
         opacity: Math.min(1, root.p * 2.5)
         transform: Scale {
             origin.x: card.width / 2

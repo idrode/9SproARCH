@@ -29,6 +29,15 @@ PanelWindow {
     readonly property real contentOpacity: Status.quickPanel >= 1 ? 0
         : (1 - Math.min(1, Status.appDrawer / 0.4)) * Status.barFade
 
+    Rectangle {     // neo: a solid strip with a black line under it
+        visible: Theme.neo
+        opacity: bar.contentOpacity
+        anchors.fill: parent
+        color: Theme.barBack
+        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    height: 3; color: Theme.ink }
+    }
+
     BarText {
         opacity: bar.contentOpacity
         anchors { left: parent.left; leftMargin: Theme.barPad

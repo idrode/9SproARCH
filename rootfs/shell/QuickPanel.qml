@@ -92,8 +92,10 @@ PanelWindow {
     Timer { id: btLater; interval: 450; onTriggered: btPanel.openFrom(panel.tileOf("bt")) }
     function openTailscale() { openWith("tailscale"); tsLater.restart() }
     Timer { id: tsLater; interval: 450; onTriggered: tsPanel.openFrom(panel.tileOf("tailscale")) }
-    function openHyprland() { openWith("hypr"); hyprLater.restart() }
-    Timer { id: hyprLater; interval: 600; onTriggered: hyprPanel.openFrom(panel.tileOf("hypr")) }
+    property int hyprPage: -1           // a page of it to open at once, by IPC
+    function openHyprland(page = -1) { hyprPage = page; openWith("hypr"); hyprLater.restart() }
+    Timer { id: hyprLater; interval: 600; onTriggered: { hyprPanel.openFrom(panel.tileOf("hypr"))
+                                                         if (panel.hyprPage >= 0) hyprPanel.showPage(panel.hyprPage) } }
     // a button's own panel (Wi-Fi, Bluetooth, Tailscale, Hyprland) is up: the card gives way to it
     readonly property bool subShown: wifiPanel.shown || btPanel.shown || tsPanel.shown || hyprPanel.shown
     readonly property real subE: Math.max(wifiPanel.e, btPanel.e, tsPanel.e, hyprPanel.e)
@@ -201,8 +203,8 @@ PanelWindow {
         }
         Rectangle {
             anchors.fill: parent
-            color: "#000000"
-            opacity: 0.5 * panel.p1
+            color: Theme.pick("#000000", Theme.panelBack)
+            opacity: Theme.pick(0.5, 1) * panel.p1
         }
     }
 
@@ -504,7 +506,7 @@ PanelWindow {
                 id: sectTop
                 Layout.fillWidth: true
                 Layout.preferredHeight: topCol.implicitHeight * panel.e
-                clip: !panel.dragOn      // a button may be moving to another row
+                clip: !panel.dragOn && !(Theme.neo && panel.e >= 1)      // a button may be moving to another row; the hard shadows
                 opacity: panel.e
                 ColumnLayout {
                     id: topCol
@@ -599,7 +601,7 @@ PanelWindow {
                 id: sectBottom
                 Layout.fillWidth: true
                 Layout.preferredHeight: bottomCol.implicitHeight * panel.e
-                clip: !panel.dragOn      // a button may be moving to another row
+                clip: !panel.dragOn && !(Theme.neo && panel.e >= 1)      // a button may be moving to another row; the hard shadows
                 opacity: panel.e
                 ColumnLayout {
                     id: bottomCol

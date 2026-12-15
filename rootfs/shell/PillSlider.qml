@@ -27,6 +27,7 @@ Item {
         id: ico
         anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
         size: 26
+        color: Theme.fg
         level: s.frac
     }
 
@@ -43,21 +44,23 @@ Item {
         Rectangle {     // active part
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(0, track.hx - track.gap)
-            height: track.th; radius: track.th / 2
+            height: track.th; radius: Theme.r(track.th / 2)
             visible: width > 1
+            border { width: Theme.line(0); color: Theme.ink }
             color: s.fill
         }
         Rectangle {     // inactive part
             anchors.verticalCenter: parent.verticalCenter
             x: track.hx + track.handleW + track.gap
             width: Math.max(0, track.width - x)
-            height: track.th; radius: track.th / 2
+            height: track.th; radius: Theme.r(track.th / 2)
             visible: width > 1
+            border { width: Theme.line(0); color: Theme.ink }
             color: Theme.qsTrack
             Rectangle {     // stop dot at its end
                 anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                width: 4; height: 4; radius: 2
-                color: s.fill
+                width: 4; height: 4; radius: Theme.r(2)
+                color: Theme.edge(s.fill)
                 visible: parent.width > 18
             }
         }
@@ -66,8 +69,8 @@ Item {
             x: track.hx
             width: track.handleW
             height: 34 + s.stretch / 2
-            radius: width / 2
-            color: s.fill
+            radius: Theme.r(width / 2)
+            color: Theme.edge(s.fill)
             Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
         }
     }

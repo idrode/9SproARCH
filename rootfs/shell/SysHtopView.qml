@@ -13,9 +13,9 @@ Row {
     property real viewHeight: 110
     spacing: 14
 
-    readonly property color labelColor: Theme.qsMint
+    readonly property color labelColor: Theme.qsMintText
     readonly property color valueColor: Theme.fg
-    readonly property color dimColor:   "#888888"
+    readonly property color dimColor:   Theme.qsMuted
     readonly property int   fontSize:   14
     readonly property var   st: sysState
 
@@ -66,7 +66,7 @@ Row {
             color: view.valueColor
             text: !view.st ? "" :
                   "<font color='" + view.labelColor + "'><b>Tasks</b></font> " + view.st.tasksTotal
-                + ", <font color='#a3e635'>" + view.st.tasksRunning + " run</font>"
+                + ", <font color='" + Theme.pick("#a3e635", "#c4000f") + "'>" + view.st.tasksRunning + " run</font>"
                 + "  <font color='" + view.labelColor + "'><b>Load</b></font> " + view.st.loadAvg
         }
 

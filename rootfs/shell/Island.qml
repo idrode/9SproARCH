@@ -67,7 +67,8 @@ PanelWindow {
     readonly property real showK: expanded ? 1 : showP
 
     function open()   { easeClose.stop(); springOpen.restart() }
-    function openWallpapers() { page = 2; pager.positionViewAtIndex(2, ListView.Beginning); pager.currentIndex = 2; open() }
+    function openWallpapers() { openPage(2) }
+    function openPage(i) { page = i; pager.positionViewAtIndex(i, ListView.Beginning); pager.currentIndex = i; open() }
     function close()  { springOpen.stop(); easeClose.restart() }
     function toggle() { progress > 0.5 ? close() : open() }
 
@@ -153,6 +154,19 @@ PanelWindow {
     readonly property real openHeight: card.implicitHeight + 36
     function mix(a, b) { return a + (b - a) * root.p }
 
+    Rectangle {     // neo: its hard shadow (a child would be clipped)
+        visible: Theme.neo && capsule.visible
+        opacity: capsule.opacity
+        x: capsule.x + off; y: capsule.y + off
+        readonly property real off: root.mix(4, 6)
+        width: capsule.width; height: capsule.height
+        color: Theme.ink
+        transform: Scale {
+            origin.x: capsule.width / 2
+            xScale: 0.35 + 0.65 * root.showK
+            yScale: 0.55 + 0.45 * root.showK
+        }
+    }
     Rectangle {
         id: capsule
         anchors.horizontalCenter: parent.horizontalCenter
@@ -161,8 +175,11 @@ PanelWindow {
         // stretched: longer, and a touch wider, like a membrane pulled down
         width:  root.mix(root.compactWidth, root.cardWidth) + root.stretchPx * 0.06
         height: root.mix(root.compactHeight, root.openHeight) + root.stretchPx
-        radius: root.mix(root.compactHeight / 2, 40)
-        color: "#000000"            // black, no border (iPhone)
+        radius: Theme.r(root.mix(root.compactHeight / 2, 40))
+        // black, no border (iPhone); neo: white
+        color: !Theme.neo ? "#000000" : root.expanded ? Theme.qsPanel : Theme.islandBack
+        Behavior on color { enabled: Theme.neo; ColorAnimation { duration: 180 } }
+        border { width: Theme.line(0); color: Theme.ink }
         visible: opacity > 0        // also with an app fullscreen (user request)
         opacity: root.expanded ? 1 : Math.min(1, root.showK * 2.5) * Status.barOpacity   // quick settings coming down
         transform: Scale {
@@ -226,8 +243,8 @@ PanelWindow {
                     model: root.pages.length
                     Rectangle {
                         required property int index
-                        width: index === pager.currentIndex ? 16 : 6; height: 6; radius: 3
-                        color: index === pager.currentIndex ? "#ffffff" : "#444444"
+                        width: index === pager.currentIndex ? 16 : 6; height: 6; radius: Theme.r(3)
+                        color: index === pager.currentIndex ? Theme.fg : Theme.pick("#444444", "#d0b8b6")
                         Behavior on width { NumberAnimation { duration: 200 } }
                     }
                 }

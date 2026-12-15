@@ -335,7 +335,7 @@ Singleton {
     FileView {
         id: wallpaperFile
         path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
-              + "/nx769j-wallpaper"
+              + "/nx769j-wallpaper" + (Theme.neo ? "-neo" : "")     // one for each theme
         onLoaded: root.wallpaper = text().trim()
         onLoadFailed: root.wallpaper = ""
     }

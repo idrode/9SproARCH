@@ -24,7 +24,6 @@ Singleton {
     property var stored: [
         { id: "org.gnome.Calls", name: "Calls" },
         { id: "sm.puri.Chatty", name: "Chats" },
-        { id: "droidloom-36f590886c41d1c5d8c8dab319762dd3", name: "Telegram" },
         { id: "droidloom-70e834d7a99062fa43a9f672aa62a7d8", name: "Firefox" },
         { id: "kitty", name: "kitty" },
     ]

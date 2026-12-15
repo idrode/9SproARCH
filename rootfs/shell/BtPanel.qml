@@ -257,9 +257,11 @@ Item {
         y: bp.from.y + (bp.toY - bp.from.y) * bp.e
         width: bp.from.width + (bp.toW - bp.from.width) * bp.e
         height: Math.max(8, bp.from.height + (bp.targetH - bp.from.height) * bp.t)
-        readonly property real radius: bp.fromRadius + (40 - bp.fromRadius) * bp.e   // the card's 40
+        readonly property real radius: Theme.r(bp.fromRadius + (Theme.r(40) - bp.fromRadius) * bp.e)   // the card's 40
 
+        HardShadow { off: 6; opacity: bp.e }
         RectangularShadow {
+            visible: !Theme.neo
             anchors.fill: bg
             radius: box.radius
             blur: 24
@@ -271,6 +273,7 @@ Item {
             id: bg
             anchors.fill: parent
             radius: box.radius
+            border { width: Theme.line(0); color: Theme.ink }
             color: Theme.qsPanel
         }
         Rectangle {             // the button's own colour, fading out as it grows
@@ -306,7 +309,7 @@ Item {
                     }
                     Rectangle {     // searching dot
                         visible: bp.scanning
-                        width: 8; height: 8; radius: 4
+                        width: 8; height: 8; radius: Theme.r(4)
                         color: Theme.qsMint
                         SequentialAnimation on opacity {
                             running: bp.isOpen && bp.scanning; loops: Animation.Infinite
@@ -316,13 +319,13 @@ Item {
                     }
                     Rectangle {     // on / off switch
                         visible: bp.adapter !== null
-                        implicitWidth: 52; implicitHeight: 30; radius: 15
+                        implicitWidth: 52; implicitHeight: 30; radius: Theme.r(15)
                         color: bp.powered ? Theme.qsMint : Theme.qsOff
-                        border.width: 1
-                        border.color: bp.powered ? Theme.qsMint : Theme.qsHairline
+                        border.width: Theme.line(1)
+                        border.color: Theme.edge(bp.powered ? Theme.qsMint : Theme.qsHairline)
                         Behavior on color { ColorAnimation { duration: 160 } }
                         Rectangle {
-                            width: 22; height: 22; radius: 11
+                            width: 22; height: 22; radius: Theme.r(11)
                             y: 4
                             x: bp.powered ? parent.width - width - 4 : 4
                             color: bp.powered ? Theme.qsMintInk : Theme.qsOffInk
@@ -347,10 +350,10 @@ Item {
                     visible: agent.kind !== ""
                     Layout.fillWidth: true
                     implicitHeight: reqCol.implicitHeight + 32
-                    radius: 28
+                    radius: Theme.r(28)
                     color: "transparent"
-                    border.width: 1
-                    border.color: Theme.qsMint
+                    border.width: Theme.line(1)
+                    border.color: Theme.edge(Theme.qsMint)
                     readonly property string who: bp.pairDevice ? bp.pairDevice.name : "el otro dispositivo"
 
                     ColumnLayout {
@@ -367,24 +370,24 @@ Item {
                                 : agent.kind === "passkey"   ? "Escribe el código que muestra " + request.who
                                 : agent.kind === "authorize" ? "Un dispositivo quiere emparejarse con el móvil"
                                 : ""
-                            color: "#ffffff"
+                            color: Theme.qsRowInk
                             font { family: Theme.barFont; pixelSize: 14 }
                         }
                         Text {
                             visible: agent.kind === "confirm" || agent.kind === "display"
                             Layout.alignment: Qt.AlignHCenter
                             text: agent.code.replace(/^(\d{3})(\d{3})$/, "$1 $2")
-                            color: Theme.qsMint
+                            color: Theme.qsMintText
                             font { family: Theme.barFont; pixelSize: 34; weight: Font.Bold; letterSpacing: 2 }
                         }
                         Rectangle {
                             visible: bp.entering
                             Layout.fillWidth: true
                             implicitHeight: 48
-                            radius: 24
-                            color: "#1d201f"
-                            border.width: 1
-                            border.color: codeInput.activeFocus ? Theme.qsMint : Theme.qsHairline
+                            radius: Theme.r(24)
+                            color: Theme.qsField
+                            border.width: Theme.line(1)
+                            border.color: Theme.edge(codeInput.activeFocus ? Theme.qsMint : Theme.qsHairline)
                             TextInput {
                                 id: codeInput
                                 anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
@@ -540,7 +543,7 @@ Item {
         readonly property bool failed: addr !== "" && bp.failedAddr === addr
         readonly property bool menu: mine && bp.menuFor === addr
         readonly property bool armed: menu && bp.armedFor === addr
-        readonly property color ink: linked ? Theme.qsWhiteInk : "#ffffff"
+        readonly property color ink: linked ? Theme.qsWhiteInk : Theme.qsRowInk
         Layout.fillWidth: true
         spacing: 8
 
@@ -570,11 +573,11 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 58
-            radius: height / 2
-            color: row.linked ? (tap.pressed ? "#d6d6d6" : Theme.qsWhite)
-                 : tap.pressed ? "#55555a" : "#3a3a3c"
-            border.width: row.pairing ? 1 : 0
-            border.color: Theme.qsMint
+            radius: Theme.r(height / 2)
+            color: row.linked ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
+                 : tap.pressed ? Theme.qsRowPress : Theme.qsRow
+            border.width: Theme.line(row.pairing ? 1 : 0)
+            border.color: Theme.edge(Theme.qsMint)
             Behavior on color { ColorAnimation { duration: 120 } }
 
             MouseArea { id: tap; anchors.fill: parent; onClicked: row.tapped() }
@@ -608,9 +611,9 @@ Item {
                             : row.device.state === BluetoothDeviceState.Disconnecting ? "Desconectando…"
                             : row.linked ? "Conectado"
                             : row.mine ? "Emparejado" : ""
-                        color: row.failed ? "#ff6b6b"
+                        color: row.failed ? Theme.qsError
                              : row.linked ? Qt.rgba(0, 0, 0, 0.6)
-                             : row.busy ? Theme.qsMint : Qt.rgba(1, 1, 1, 0.6)
+                             : row.busy ? Theme.qsMintText : Theme.qsRowInkDim
                         font { family: Theme.barFont; pixelSize: 12 }
                     }
                 }
@@ -623,7 +626,7 @@ Item {
                 Text {
                     visible: !row.mine && !row.busy
                     text: "Emparejar"
-                    color: Theme.qsMint
+                    color: Theme.qsMintText
                     font { family: Theme.barFont; pixelSize: 13; weight: Font.DemiBold }
                 }
                 Icon {
@@ -631,7 +634,7 @@ Item {
                     Layout.rightMargin: row.mine ? 12 : 0
                     text: "progress_activity"
                     font.pixelSize: 22
-                    color: row.linked ? row.ink : Theme.qsMint
+                    color: row.linked ? row.ink : Theme.qsMintText
                     RotationAnimation on rotation {
                         running: bp.isOpen && row.busy
                         from: 0; to: 360; duration: 900; loops: Animation.Infinite
@@ -672,11 +675,13 @@ Item {
         signal clicked()
         implicitWidth: tile ? bp.tileW : 0
         implicitHeight: tile ? bp.tileH : 48
-        radius: tile ? Math.round(Math.min(width, height) * 0.4) : 24
+        radius: Theme.r(tile ? Math.round(Math.min(width, height) * 0.4) : 24)
         color: primary ? (tap.pressed ? Qt.darker(Theme.qsMint, 1.2) : Theme.qsMint)
-                       : (tap.pressed ? "#d6d6d6" : Theme.qsWhite)
+                       : (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
         Behavior on color { ColorAnimation { duration: 120 } }
         opacity: enabled ? 1 : 0.4
+        border { width: Theme.line(0); color: Theme.ink }
+        HardShadow { off: 4; visible: Theme.neo && pb.enabled && pb.tile }
         scale: tap.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
         Row {

@@ -10,12 +10,12 @@ Rectangle {
     property string icon
     signal clicked()
     // black on light colours, white on dark ones
-    readonly property color ink: c0.a > 0.5 && 0.3 * c0.r + 0.59 * c0.g + 0.11 * c0.b > 0.5 ? "#101010" : "#ffffff"
+    readonly property color ink: c0.a > 0.5 && 0.3 * c0.r + 0.59 * c0.g + 0.11 * c0.b > 0.5 ? "#101010" : c0.a < 0.1 ? Theme.fg : "#ffffff"
     width: 48; height: 48
-    radius: current ? 16 : 24       // the chosen one, a squircle
+    radius: Theme.r(current ? 16 : 24)       // the chosen one, a squircle
     Behavior on radius { NumberAnimation { duration: 350; easing.type: Easing.BezierSpline
                                           easing.bezierCurve: [0.42, 1.67, 0.21, 0.9, 1, 1] } }
-    border { width: ink == "#ffffff" ? 1.5 : 0; color: current ? "#ffffff" : "#8e8e93" }
+    border { width: Theme.neo ? (current ? 5 : 3) : ink == "#ffffff" ? 1.5 : 0; color: Theme.edge(current ? "#ffffff" : "#8e8e93") }
     gradient: Gradient {
         orientation: Gradient.Horizontal
         GradientStop { position: 0; color: dot.c0 }

@@ -8,7 +8,9 @@ import QtQuick
 // differs from the config is kept, one "option = Lua value" per line, in
 // ~/.local/state/nx769j-hypr.conf; nx769j.lua applies that file at the end of
 // every load, so it survives reloads (rotation) and restarts. "hz" is the
-// panel's refresh rate, the rest are hl.config options with dots.
+// panel's refresh rate, the rest are hl.config options with dots. The looks
+// (gaps, border, decoration) are kept apart for each theme (Theme.qml): the
+// neo theme's lines begin with "neo.".
 Singleton {
     id: root
 
@@ -24,7 +26,15 @@ Singleton {
 
     property var values: ({})        // in use now; a colour is "aarrggbb aarrggbb 45deg"
     property var overrides: ({})     // option -> Lua text
-    readonly property bool changed: Object.keys(overrides).length > 0
+    function isLook(k) { return /^(general\.(gaps|border|col)|decoration\.)/.test(k) }
+    function keyOf(k) { return Theme.neo && isLook(k) ? "neo." + k : k }
+    // of the theme in use: its own looks and what both share
+    function mine(key) { return key.startsWith("neo.") ? Theme.neo : !(Theme.neo && isLook(key)) }
+    readonly property bool changed: Object.keys(overrides).some(mine)
+    Connections {           // the script reloads Hyprland: read it again after
+        target: Theme
+        function onNameChanged() { root._dirty = ({}); reread.restart() }
+    }
     function num(k, d) { const v = values[k]; return typeof v === "number" ? v : d }
 
     // ── changing ────────────────────────────────────────────────────────
@@ -42,7 +52,7 @@ Singleton {
     function put(k, v, text) {
         if (values[k] === v) return
         values = Object.assign({}, values, { [k]: v })
-        overrides = Object.assign({}, overrides, { [k]: text })
+        overrides = Object.assign({}, overrides, { [keyOf(k)]: text })
         _dirty[k] = text
         if (!apply.running) apply.start()
         save.restart()
@@ -55,7 +65,14 @@ Singleton {
         _reload = true
         save.restart()
     }
-    function reset() { _dirty = ({}); overrides = ({}); _reload = true; write() }
+    function reset() {
+        _dirty = ({})
+        const o = {}
+        for (const k in overrides) if (!mine(k)) o[k] = overrides[k]
+        overrides = o
+        _reload = true
+        write()
+    }
     function reload() { _reload = true; write() }
 
     // a slider moves many times a second: at most one hyprctl every 60 ms

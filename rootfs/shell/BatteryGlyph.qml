@@ -26,7 +26,7 @@ Canvas {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         text: Math.round(Status.batteryPct)
-        color: "#000000"
+        color: Theme.pick("#000000", "#ffffff")
         font { family: "Oswald"; pixelSize: 11 * root.scale_; weight: Font.DemiBold }   // the lock screen clock's
     }
 

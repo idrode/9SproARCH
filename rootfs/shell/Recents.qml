@@ -24,8 +24,8 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#000000"
-        opacity: 0.88
+        color: Theme.pick("#000000", Theme.recentsBack)
+        opacity: Theme.pick(0.88, 1)
         TapHandler { onTapped: root.close() }
     }
 
@@ -91,12 +91,14 @@ PanelWindow {
 
                         Rectangle {
                             anchors { left: parent.left; right: parent.right; top: title.bottom; topMargin: 8; bottom: parent.bottom }
-                            radius: 20
+                            radius: Theme.r(20)
                             color: Theme.tile
-                            clip: true
+                            clip: !Theme.neo
+                            HardShadow { off: 6 }
+                            border { width: Theme.line(0); color: Theme.ink }
                             ScreencopyView {
                                 anchors.fill: parent
-                                anchors.margins: 1
+                                anchors.margins: Theme.line(1)
                                 captureSource: slot.modelData
                                 live: false
                             }
@@ -129,8 +131,10 @@ PanelWindow {
                 visible: page.apps.length > 1
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom
                           bottomMargin: Theme.navHeight + 28 }
-                width: 150; height: 40; radius: 20
+                width: 150; height: 40; radius: Theme.r(20)
                 color: Theme.tile
+                border { width: Theme.line(0); color: Theme.ink }
+                HardShadow { off: 4 }
                 Label { anchors.centerIn: parent; text: "Cerrar todo"; font.pixelSize: 15 }
                 TapHandler {
                     onTapped: {

@@ -42,7 +42,7 @@ Grid {
         model: 9
         Rectangle {
             required property int index
-            width: root.dot; height: root.dot; radius: root.dot / 2
+            width: root.dot; height: root.dot; radius: Theme.r(root.dot / 2)
             color: root.color
             opacity: root.dots[index] === "1" ? 1 : 0.3
             Behavior on opacity { NumberAnimation { duration: 180 } }

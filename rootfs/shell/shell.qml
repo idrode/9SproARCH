@@ -8,6 +8,13 @@ ShellRoot {
     // a call in progress: no sleep, proximity sensor turns the screen off at the ear (InCall.qml)
     readonly property bool inCall: InCall.active
 
+    // qs ipc call theme set negro|neo, qs ipc call theme get  (Theme.qml)
+    IpcHandler {
+        target: "theme"
+        function set(name: string) { Theme.setTheme(name === "neo" ? "neo" : "negro") }
+        function get(): string { return Theme.name }
+    }
+
     Variants {
         model: Quickshell.screens
         Scope {
@@ -62,6 +69,7 @@ ShellRoot {
                 function bluetooth() { panel.openBluetooth() }
                 function tailscale() { panel.openTailscale() }
                 function hyprland() { panel.openHyprland() }
+                function page(i: int) { panel.openHyprland(i) }     // its page i; 0: themes
             }
 
             // qs ipc call drawer toggle|open|close  (app drawer)
@@ -84,6 +92,7 @@ ShellRoot {
                 function open()   { island.open() }
                 function close()  { island.close() }
                 function wallpapers() { island.openWallpapers() }
+                function page(i: int) { island.openPage(i) }    // 0 date, 1 system, 2... wallpapers
             }
         }
     }

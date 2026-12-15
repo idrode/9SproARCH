@@ -34,7 +34,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: "Pon imágenes en ~/Pictures/wallpapers"
-        color: "#888888"
+        color: Theme.qsMuted
         font { family: Theme.barFont; pixelSize: 14 }
     }
 
@@ -55,10 +55,11 @@ Item {
                 // ClippingRectangle: the image is cut to the rounded corners
                 ClippingRectangle {
                     anchors.fill: parent
-                    radius: 12
+                    radius: Theme.r(12)
                     color: Qt.rgba(1, 1, 1, 0.10)
-                    border.width: cell.isActive ? 2 : 1
-                    border.color: cell.isActive ? "#ffffff"
+                    border.width: Theme.neo ? (cell.isActive ? 6 : 3) : cell.isActive ? 2 : 1
+                    border.color: Theme.neo ? (cell.isActive ? Theme.qsMint : Theme.ink)
+                                : cell.isActive ? "#ffffff"
                                 : Qt.rgba(1, 1, 1, tap.pressed ? 0.67 : 0.13)
                     Behavior on border.color { ColorAnimation { duration: 120 } }
 
@@ -84,9 +85,9 @@ Item {
                     }
 
                     Rectangle {             // the one in use: a white dot
-                        visible: cell.isActive
+                        visible: cell.isActive && !Theme.neo
                         anchors { top: parent.top; right: parent.right; margins: 7 }
-                        width: 9; height: 9; radius: 4.5
+                        width: 9; height: 9; radius: Theme.r(4.5)
                         color: "#ffffff"
                     }
 
@@ -96,7 +97,8 @@ Item {
 
                 TapHandler {
                     id: tap
-                    onTapped: if (cell.fileName !== "") Status.setWallpaper(cell.fileName)
+                    // neo: the one in use again = back to its own pattern
+                    onTapped: if (cell.fileName !== "") Status.setWallpaper(Theme.neo && cell.isActive ? "" : cell.fileName)
                 }
             }
         }

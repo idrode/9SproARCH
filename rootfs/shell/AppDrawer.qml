@@ -164,8 +164,8 @@ PanelWindow {
     Rectangle {
         id: backdrop
         anchors.fill: parent
-        color: "#000000"
-        opacity: 0.45 * drawer.cover
+        color: Theme.pick("#000000", Theme.drawerBack)
+        opacity: Theme.pick(0.45, 1) * drawer.cover
         // a tap on the empty space closes (the grid's icons take their own)
         TapHandler {
             enabled: drawer.expanded
@@ -209,10 +209,11 @@ PanelWindow {
             anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
             width: Math.min(parent.width - 32, 420)
             height: 46
-            radius: 23
-            color: "#33ffffff"
-            border.color: query.activeFocus ? "#88ffffff" : "#22ffffff"
-            border.width: 1
+            radius: Theme.r(23)
+            color: Theme.pick("#33ffffff", "#ffffff")
+            border.color: Theme.edge(query.activeFocus ? "#88ffffff" : "#22ffffff")
+            border.width: Theme.line(1)
+            HardShadow { off: 5 }
             Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
 
             RowLayout {
@@ -289,13 +290,10 @@ PanelWindow {
                     spacing: 6
                     scale: touch.held ? 1.12 : touch.pressed ? 0.88 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                    Image {
+                    AppIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: Theme.appIcon; height: Theme.appIcon
-                        source: Quickshell.iconPath(cell.modelData.icon, "application-x-executable")
-                        sourceSize: Qt.size(Theme.appIcon * 2, Theme.appIcon * 2)
-                        smooth: true
-                        asynchronous: true
+                        implicitWidth: Theme.appIcon
+                        icon: cell.modelData.icon
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -310,8 +308,9 @@ PanelWindow {
                 Rectangle {
                     anchors.fill: parent
                     anchors.margins: 4
-                    radius: 18
-                    color: "#22ffffff"
+                    radius: Theme.r(18)
+                    color: Theme.pick("#22ffffff", "#ffb3ad")
+                    border { width: Theme.line(0); color: Theme.ink }
                     visible: cell.index === 0 && query.text !== ""
                     z: -1
                 }

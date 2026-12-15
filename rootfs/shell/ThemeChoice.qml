@@ -1,0 +1,87 @@
+// (a button of the theme page, HyprMenu.qml)
+// A theme to choose: a small phone drawn in its own looks, whatever the
+// one in use.
+import QtQuick
+import QtQuick.Layouts
+
+Rectangle {
+    id: tc
+    property string key
+    property string title
+    property string hint
+    readonly property bool brutal: key === "neo"
+    readonly property bool current: Theme.name === key
+    Layout.fillWidth: true
+    Layout.rightMargin: Theme.neo ? 5 : 0       // its shadow
+    implicitHeight: 168
+    radius: Theme.r(20)
+    color: themeTap.pressed ? Theme.pick("#2c2c2e", "#ffd0cc") : current ? Theme.pick("#3a3a3c", Theme.qsWhite) : Theme.pick("#1c1c1e", "#ffffff")
+    border { width: Theme.neo ? 3 : current ? 2 : 0; color: Theme.edge(Theme.qsMint) }
+    HardShadow { off: 5 }
+
+    Rectangle {
+        id: mini
+        x: 16; anchors.verticalCenter: parent.verticalCenter
+        width: 78; height: 136
+        radius: tc.brutal ? 0 : 12
+        color: tc.brutal ? "#ffe1de" : "#000000"
+        border { width: tc.brutal ? 3 : 1; color: tc.brutal ? "#000000" : "#5a5a5e" }
+        Rectangle {
+            visible: tc.brutal
+            width: parent.width; height: 17; color: "#ff3b30"
+            border { width: 3; color: "#000000" }
+        }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 4; width: 28; height: 9
+            radius: tc.brutal ? 0 : 4.5
+            color: tc.brutal ? "#ffffff" : "#242426"
+            border { width: tc.brutal ? 2 : 0; color: "#000000" }
+        }
+        Grid {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 30
+            columns: 2; spacing: 8
+            Repeater {
+                model: tc.brutal ? ["#ff3b30", "#ffffff", "#ffffff", "#ff3b30"]
+                                 : ["#00ffb7", "#ffffff", "#1a1a1a", "#00ffb7"]
+                Item {
+                    required property string modelData
+                    width: 24; height: 19
+                    Rectangle { visible: tc.brutal; x: 3; y: 3; width: 24; height: 19; color: "#000000" }
+                    Rectangle { anchors.fill: parent; radius: tc.brutal ? 0 : 8; color: parent.modelData
+                                border { width: tc.brutal ? 2 : 0; color: "#000000" } }
+                }
+            }
+        }
+        Rectangle {
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 12 }
+            width: 56; height: 20
+            radius: tc.brutal ? 0 : 10
+            color: tc.brutal ? "#ff3b30" : "#242426"
+            border { width: tc.brutal ? 2 : 0; color: "#000000" }
+        }
+    }
+    Column {
+        anchors { left: mini.right; leftMargin: 16; right: mark.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+        spacing: 4
+        Text {
+            width: parent.width
+            text: tc.title; color: Theme.fg; elide: Text.ElideRight
+            font { family: Theme.font; pixelSize: 18; weight: Theme.neo ? Font.Black : Font.Medium }
+        }
+        Text {
+            width: parent.width
+            text: tc.hint; color: Theme.pick("#a6a6ab", "#4a3b3a"); wrapMode: Text.WordWrap
+            font { family: Theme.font; pixelSize: 13 }
+        }
+    }
+    Icon {
+        id: mark
+        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+        text: tc.current ? "check" : ""
+        width: 26
+        font.pixelSize: 26; color: Theme.fg
+    }
+    MouseArea { id: themeTap; anchors.fill: parent; onClicked: Theme.setTheme(tc.key) }
+}

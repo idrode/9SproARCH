@@ -72,6 +72,8 @@ PanelWindow {
     onHeightChanged: resized.restart()
     Timer { id: resized; interval: 60; onTriggered: root.load(280) }
 
+    NeoPattern { anchors.fill: parent; visible: Theme.neo && Status.wallpaper === "" }
+
     Image {
         id: a
         anchors.fill: parent

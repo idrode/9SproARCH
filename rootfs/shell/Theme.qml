@@ -2,57 +2,115 @@ pragma Singleton
 
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import QtQuick
 
 // Colours, fonts and sizes shared by the phone shell. Sizes are in logical
 // pixels: Hyprland runs the 1116x2480 panel at scale 2 (558x1240).
 Singleton {
-    readonly property color bg:        "#000000"   // OLED: black costs nothing
-    readonly property color fg:        "#ffffff"
-    readonly property color fgDim:     "#a0a0a0"
+    id: root
+
+    // ── The theme ───────────────────────────────────────────────────────
+    // "negro" (black, round, mint) or "neo" (neobrutalism: square corners,
+    // thick black lines, hard shadows, flat red and white). Chosen in the
+    // Hyprland menu (HyprMenu.qml), kept in ~/.local/state/nx769j-theme,
+    // which nx769j.lua, the keyboard and the lock screen read too.
+    property string name: "negro"
+    readonly property bool neo: name === "neo"
+    function setTheme(n) {
+        if (n === name) return
+        name = n
+        themeFile.setText(n + "\n")
+    }
+    FileView {
+        id: themeFile
+        path: Quickshell.env("HOME") + "/.local/state/nx769j-theme"
+        blockLoading: true          // the first frame is already right
+        printErrors: false
+        onLoaded: root.name = text().trim() === "neo" ? "neo" : "negro"
+        // Hyprland's borders and kitty's colours, once the file is there
+        onSaved: Quickshell.execDetached(["sh", Quickshell.shellPath("scripts/nx769j-theme"), root.name])
+    }
+    Component.onCompleted: if (themeFile.text().trim() === "neo") name = "neo"
+
+    // what differs between both, where it is used
+    function pick(black, brutal) { return neo ? brutal : black }
+    function r(radius) { return neo ? 0 : radius }      // a corner
+    function line(w)   { return neo ? 3 : w }           // a border's width
+    function edge(c)   { return neo ? ink : c }         // and its colour
+    readonly property color ink:         "#000000"
+    // neo: one colour for each place
+    readonly property color barBack:     "#ff3b30"      // status bar, bottom bar
+    readonly property color islandBack:  "#ffffff"
+    readonly property color dockBack:    "#ff3b30"
+    readonly property color panelBack:   "#ffe1de"      // behind the quick settings
+    readonly property color drawerBack:  "#ff3b30"
+    readonly property color recentsBack: "#ffe1de"
+    readonly property color qsAction:    "#ffb3ad"      // power and Hyprland buttons
+    readonly property color qsNone:      "#e6dcdb"      // not available
+    readonly property color qsArmed:     pick(qsMint, "#e00016")
+    // rows, fields and quiet texts of the panels
+    readonly property color qsRow:         pick("#3a3a3c", "#ffffff")
+    readonly property color qsRowPress:    pick("#55555a", "#ffd0cc")
+    readonly property color qsRowInk:      pick("#ffffff", "#000000")
+    readonly property color qsRowInkDim:   pick(Qt.rgba(1, 1, 1, 0.6), Qt.rgba(0, 0, 0, 0.7))
+    readonly property color qsRowInkDim70: pick(Qt.rgba(1, 1, 1, 0.7), Qt.rgba(0, 0, 0, 0.8))
+    readonly property color qsWhitePress:  pick("#d6d6d6", "#d9372d")
+    readonly property color qsField:       pick("#1d201f", "#ffffff")
+    readonly property color qsError:       pick("#ff6b6b", "#c4000f")
+    readonly property color qsFaint:       pick("#666666", "#6b5655")
+    readonly property color qsMuted:       pick("#888888", "#4a3b3a")
+    readonly property color qsSoft:        pick("#aaaaaa", "#000000")
+    readonly property color qsMintText:    pick(qsMint, "#c4000f")     // mint as text: darker, to be read on white
+
+    readonly property color bg:        pick("#000000", "#ff3b30")   // OLED: black costs nothing
+    readonly property color fg:        pick("#ffffff", "#000000")
+    readonly property color fgDim:     pick("#a0a0a0", "#3d2d2c")
     readonly property color accent:    "#ff3b30"   // RedMagic red
     readonly property color warn:      "#ff9f0a"
     readonly property color ok:        "#34c759"
 
     // Island and its cards.
-    readonly property color island:    "#121214"
-    readonly property color islandEdge:"#2a2a2e"
-    readonly property color tile:      "#202024"
-    readonly property color tileOn:    "#0a84ff"   // iOS blue: quick settings on / filled
+    readonly property color island:    pick("#121214", "#ffffff")
+    readonly property color islandEdge:pick("#2a2a2e", "#000000")
+    readonly property color tile:      pick("#202024", "#ffffff")
+    readonly property color tileOn:    pick("#0a84ff", "#ff3b30")   // iOS blue: quick settings on / filled
     // Quick settings (QuickPanel.qml): on = white with dark text.
     readonly property color btnOn:     "#ffffff"
     readonly property color btnOnText: "#121212"
 
     // Quick settings palette, taken from the laptop's island (its M3.qml,
     // dark theme), but the panel and its cards all black, mint accent.
-    readonly property color qsPanel:        "#000000"   // all black (user request)
-    readonly property color qsCard:         "#000000"   // cards: black too, only spacing
-    readonly property color qsButton:       "#242827"   // buttons, rows (level 2)
-    readonly property color qsTrack:        "#2e3331"   // slider track (level 3)
-    readonly property color qsInk:          "#e4e8e6"
-    readonly property color qsInkVariant:   "#94a09b"
-    readonly property color qsAccent:       "#00ffb7"   // the island's mint
+    readonly property color qsPanel:        pick("#000000", "#fff3f2")   // all black (user request)
+    readonly property color qsCard:         pick("#000000", "#fff3f2")   // cards: black too, only spacing
+    readonly property color qsButton:       pick("#242827", "#ffffff")   // buttons, rows (level 2)
+    readonly property color qsTrack:        pick("#2e3331", "#ffffff")   // slider track (level 3)
+    readonly property color qsInk:          pick("#e4e8e6", "#000000")
+    readonly property color qsInkVariant:   pick("#94a09b", "#4a3b3a")
+    readonly property color qsAccent:       pick("#00ffb7", "#ff3b30")   // the island's mint
     readonly property color qsAccentContainer: Qt.rgba(0, 1, 0.718, 0.14)
     // Buttons: the island's access pills (calendar / volume: mint with a
     // black icon; wifi: white with a #121212 icon; Tailscale: dark green
     // with a white icon and border; off: dark, grey icon, hairline border).
-    readonly property color qsMint:         "#00ffb7"
+    readonly property color qsMint:         pick("#00ffb7", "#f0182a")
     readonly property color qsMintInk:      "#000000"
-    readonly property color qsWhite:        "#ffffff"
-    readonly property color qsWhiteInk:     "#121212"
-    readonly property color qsVpnOn:        "#0d1a0d"
-    readonly property color qsOff:          "#1a1a1a"
-    readonly property color qsOffInk:       "#666666"
-    readonly property color qsHairline:     "#333333"
+    readonly property color qsWhite:        pick("#ffffff", "#ff5a50")
+    readonly property color qsWhiteInk:     pick("#121212", "#000000")
+    readonly property color qsVpnOn:        pick("#0d1a0d", "#f0182a")
+    readonly property color qsOff:          pick("#1a1a1a", "#ffffff")
+    readonly property color qsOffInk:       pick("#666666", "#000000")
+    readonly property color qsHairline:     pick("#333333", "#000000")
     readonly property color qsShadow:       "#80000000"
     readonly property int   qsCardRadius:   20
     readonly property int   qsButtonRadius: 18
 
     // CPU / memory colours by threshold (the laptop's M3.cpuLine & co.):
     // blue, yellow past 50 / 60 %, red past 80 / 85 %
-    function cpuLine(v) { return v > 80 ? "#f87171" : v > 50 ? "#fbbf24" : "#7dd3fc" }
+    function cpuLine(v) { return neo ? (v > 80 ? "#e00016" : v > 50 ? "#8a0010" : "#000000")
+                               : v > 80 ? "#f87171" : v > 50 ? "#fbbf24" : "#7dd3fc" }
     function cpuFill(v) { return v > 80 ? "#dc2626" : v > 50 ? "#f59e0b" : "#0ea5e9" }
-    function memLine(v) { return v > 85 ? "#f87171" : v > 60 ? "#fbbf24" : "#a5f3fc" }
+    function memLine(v) { return neo ? (v > 85 ? "#e00016" : v > 60 ? "#8a0010" : "#000000")
+                               : v > 85 ? "#f87171" : v > 60 ? "#fbbf24" : "#a5f3fc" }
     function memFill(v) { return v > 85 ? "#dc2626" : v > 60 ? "#f59e0b" : "#06b6d4" }
 
     readonly property string font:     "Roboto"

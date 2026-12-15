@@ -123,7 +123,43 @@ window { background: #000000; color: #ffffff; }
 .call label.call-hint { font-size: 14px; color: #00ffb7; }
 "#;
 
+/// The shell's neo theme over CSS (lock screen only): square, black lines,
+/// hard shadows, red and white.
+const CSS_NEO: &str = r#"
+window { background: #ffe1de; color: #000000; }
+.shade { background: rgba(255, 225, 222, 0.45); }
+.frost-dim { background: rgba(255, 225, 222, 0.80); }
+.hint-arrow, .alarm label.alarm-time, .call label.call-hint { color: #c4000f; }
+.subtitle, .call label.call-app { color: rgba(0, 0, 0, 0.75); }
+.subtitle.error, .secret, .link { color: #c4000f; }
+.hint-text, .date, .sb, .sb-text, .sb-small { color: #000000; }
+.lock .pad button, .kbd button, .sos, .card button {
+  border-radius: 0; border: 3px solid #000000; background: #ffffff; color: #000000;
+  box-shadow: 5px 5px 0 #000000; }
+.kbd button { box-shadow: 3px 3px 0 #000000; border-width: 2px; }
+.lock .pad button:active, .kbd button:active, .sos:active, .card button:active {
+  background: #ff3b30; color: #000000; border-color: #000000; box-shadow: none; }
+.lock .pad button.action, .kbd button.action, .kbd button.mod.on, .card button.stop, .card button.answer {
+  background: #ff3b30; color: #000000; border: 3px solid #000000; }
+.kbd button.mod { background: #ffb3ad; }
+.lock .pad button.quiet { background: #ffb3ad; color: #000000; }
+.eye { color: #000000; }
+.card { background: #fff3f2; border-radius: 0; border: 3px solid #000000; box-shadow: 6px 6px 0 #000000; }
+"#;
+
 type Action = Rc<dyn Fn()>;
+
+static DARK_INK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Each channel of what is drawn by hand (clock, icons): white, or black in neo.
+fn ink() -> f64 {
+    if DARK_INK.load(std::sync::atomic::Ordering::Relaxed) { 0.0 } else { 1.0 }
+}
+
+/// The theme chosen in the shell (Theme.qml) is neo.
+fn neo_theme() -> bool {
+    std::env::var("HOME").is_ok_and(|h| read(&format!("{h}/.local/state/nx769j-theme")) == "neo")
+}
 
 /// Hyprland draws the workspaces under the lock screen (on) or black (off,
 /// as it must be while locked). Only on for the fade once the PIN or the
@@ -401,7 +437,9 @@ impl Raw {
 /// blurred copy of it (the backdrop of the keypad).
 fn load_wallpaper(w: i32, h: i32) -> Option<(Raw, Raw)> {
     let home = std::env::var("HOME").ok()?;
-    let name = read(&format!("{home}/.local/state/nx769j-wallpaper"));
+    // each theme has its own
+    let suffix = if neo_theme() { "-neo" } else { "" };
+    let name = read(&format!("{home}/.local/state/nx769j-wallpaper{suffix}"));
     if name.is_empty() || name.contains('/') {
         return None;
     }
@@ -1192,7 +1230,12 @@ fn activate(app: &gtk::Application, lock_mode: bool, preview: bool) {
         return;
     };
     let css = gtk::CssProvider::new();
-    css.load_from_string(CSS);
+    if lock_mode && neo_theme() {
+        DARK_INK.store(true, std::sync::atomic::Ordering::Relaxed);
+        css.load_from_string(&format!("{CSS}{CSS_NEO}"));
+    } else {
+        css.load_from_string(CSS);
+    }
     gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
 
     // The phone has one user: the first regular account (uid 1000), whatever its name.

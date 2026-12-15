@@ -27,11 +27,9 @@ PanelWindow {
         Behavior on x { enabled: DockApps.settling; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         Behavior on y { enabled: DockApps.settling; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-        Image {
+        AppIcon {
             anchors.fill: parent
-            source: layer.entry ? Quickshell.iconPath(layer.entry.icon, "application-x-executable") : ""
-            sourceSize: Qt.size(Theme.dockIcon * 2, Theme.dockIcon * 2)
-            smooth: true
+            icon: layer.entry ? layer.entry.icon : ""
             scale: layer.leaving ? 0.4 : DockApps.settling ? 1 : 1.15
             opacity: layer.leaving ? 0 : 1
             Behavior on scale   { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }

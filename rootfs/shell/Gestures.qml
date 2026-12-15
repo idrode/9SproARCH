@@ -187,9 +187,9 @@ PanelWindow {
         width: bottomZone.corner !== 0 && bottomZone.swiping ? 40
                : bottomZone.scrubbing && bottomZone.swiping ? 60
                : bottomZone.swiping && bottomZone.travel > root.homeDistance ? 170 : 110
-        height: 4
-        radius: 2
-        color: "#d0d0d0"
+        height: Theme.pick(4, 5)
+        radius: Theme.r(2)
+        color: Theme.edge("#d0d0d0")
         opacity: root.suspended || Theme.appFullscreen ? 0 : 0.9
         // scrubbing: it slides with the finger, so the sideways move shows
         x: bottomZone.scrubbing && bottomZone.swiping

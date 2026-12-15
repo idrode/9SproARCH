@@ -14,7 +14,7 @@ Rectangle {
     signal toggled()
 
     implicitHeight: 52 + stretch
-    radius: 20
+    radius: Theme.r(20)
     color: Theme.tile
     // on: blue, faded in over the dark tile
     Rectangle {

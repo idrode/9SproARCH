@@ -78,11 +78,16 @@ impl Clock {
         cr.select_font_face(FONT, cairo::FontSlant::Normal, cairo::FontWeight::Bold);
         cr.set_font_size(SIZE);
         for g in self.ghosts.borrow().iter() {
-            let (r, b) = if g.mint { (0.0, 0.718) } else { (1.0, 1.0) };
-            cr.set_source_rgba(r, 1.0, b, g.alpha);
+            // mint and white; the neo theme's red and black
+            let (r, gr, b) = match (g.mint, crate::ink() > 0.5) {
+                (true, true) => (0.0, 1.0, 0.718),
+                (true, false) => (0.94, 0.09, 0.16),
+                (false, _) => (crate::ink(), crate::ink(), crate::ink()),
+            };
+            cr.set_source_rgba(r, gr, b, g.alpha);
             draw_text(cr, &g.text, g.dx, g.dy);
         }
-        cr.set_source_rgb(1.0, 1.0, 1.0);
+        cr.set_source_rgb(crate::ink(), crate::ink(), crate::ink());
         draw_text(cr, &self.shown.borrow(), 0.0, 0.0);
     }
 

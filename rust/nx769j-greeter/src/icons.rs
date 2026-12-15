@@ -38,7 +38,7 @@ impl Icon {
             cr.scale(w / 16.0, h / 16.0);
             cr.set_line_cap(LineCap::Round);
             cr.set_line_width(2.4);
-            let ink = |on: bool| cr.set_source_rgba(1.0, 1.0, 1.0, if on { 1.0 } else { DIM });
+            let ink = |on: bool| cr.set_source_rgba(crate::ink(), crate::ink(), crate::ink(), if on { 1.0 } else { DIM });
             ink(bars >= 1.0);
             cr.arc(8.0, 12.0, 1.75, 0.0, TAU);
             let _ = cr.fill();
@@ -60,14 +60,14 @@ impl Icon {
             cr.set_line_width(2.6);
             for (i, top) in [11.6, 9.0, 6.35, 3.7].into_iter().enumerate() {
                 let on = bars < 0.0 || bars > i as f64;
-                cr.set_source_rgba(1.0, 1.0, 1.0, if on { 1.0 } else { DIM });
+                cr.set_source_rgba(crate::ink(), crate::ink(), crate::ink(), if on { 1.0 } else { DIM });
                 let x = 2.2 + i as f64 * 3.87;
                 cr.move_to(x, 12.4);
                 cr.line_to(x, top);
                 let _ = cr.stroke();
             }
             if bars < 0.0 {
-                cr.set_source_rgb(1.0, 1.0, 1.0);
+                cr.set_source_rgb(crate::ink(), crate::ink(), crate::ink());
                 for (op, width) in [(Operator::DestOut, 3.5), (Operator::Over, 1.5)] {
                     cr.set_operator(op);
                     cr.set_line_width(width);
@@ -86,14 +86,14 @@ impl Icon {
     pub fn battery() -> Self {
         Icon::new(30, 14, |cr, pct, w, h| {
             cr.scale(w / 26.0, h / 12.0);
-            cr.set_source_rgba(1.0, 1.0, 1.0, 0.35);
+            cr.set_source_rgba(crate::ink(), crate::ink(), crate::ink(), 0.35);
             rounded_rect(cr, 0.0, 0.0, 22.5, 12.0, 4.0);
             let _ = cr.fill();
-            cr.set_source_rgba(1.0, 1.0, 1.0, if pct >= 99.5 { 1.0 } else { 0.35 });
+            cr.set_source_rgba(crate::ink(), crate::ink(), crate::ink(), if pct >= 99.5 { 1.0 } else { 0.35 });
             rounded_rect(cr, 23.7, 3.6, 2.0, 4.8, 1.0);
             let _ = cr.fill();
             // the charge, cut by the body's own round corners
-            cr.set_source_rgb(1.0, 1.0, 1.0);
+            cr.set_source_rgb(crate::ink(), crate::ink(), crate::ink());
             rounded_rect(cr, 0.0, 0.0, 22.5, 12.0, 4.0);
             cr.clip();
             cr.rectangle(0.0, 0.0, (22.5 * pct.clamp(0.0, 100.0) / 100.0).max(1.5), 12.0);

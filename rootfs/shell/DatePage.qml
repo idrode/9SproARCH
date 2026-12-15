@@ -78,12 +78,12 @@ ColumnLayout {
             }
             Text {
                 text: page.cap(page.sel.toLocaleDateString(page.loc, "dddd"))
-                color: Theme.qsMint
+                color: Theme.qsMintText
                 font { family: Theme.barFont; pixelSize: 18; bold: true }
             }
             Text {
                 text: page.sel.toLocaleDateString(page.loc, "MMMM yyyy")
-                color: "#888888"
+                color: Theme.qsMuted
                 font { family: Theme.barFont; pixelSize: 15 }
             }
         }
@@ -105,7 +105,7 @@ ColumnLayout {
                 Icon {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     width: 40; height: 30
-                    text: "chevron_left"; font.pixelSize: 24; color: "#aaaaaa"
+                    text: "chevron_left"; font.pixelSize: 24; color: Theme.qsSoft
                     TapHandler { onTapped: page.shiftMonth(-1) }
                 }
                 Text {
@@ -117,7 +117,7 @@ ColumnLayout {
                 Icon {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     width: 40; height: 30
-                    text: "chevron_right"; font.pixelSize: 24; color: "#aaaaaa"
+                    text: "chevron_right"; font.pixelSize: 24; color: Theme.qsSoft
                     TapHandler { onTapped: page.shiftMonth(1) }
                 }
             }
@@ -129,7 +129,7 @@ ColumnLayout {
                         width: month.cellW
                         horizontalAlignment: Text.AlignHCenter
                         text: modelData
-                        color: "#666666"
+                        color: Theme.qsFaint
                         font { family: Theme.barFont; pixelSize: 12; bold: true }
                     }
                 }
@@ -151,10 +151,10 @@ ColumnLayout {
                         width: month.cellW; height: 30
                         Rectangle {
                             anchors.centerIn: parent
-                            width: 28; height: 28; radius: 14
+                            width: 28; height: 28; radius: Theme.r(14)
                             color: parent.today ? Theme.qsMint : "transparent"
-                            border.width: parent.picked && !parent.today ? 2 : 0
-                            border.color: Theme.qsMint
+                            border.width: parent.picked && !parent.today || Theme.neo ? 2 : 0
+                            border.color: Theme.edge(Theme.qsMint)
                             visible: parent.today || parent.picked
                         }
                         Text {
@@ -167,8 +167,8 @@ ColumnLayout {
                         Rectangle {     // has events
                             visible: parent.busy
                             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 0 }
-                            width: 4; height: 4; radius: 2
-                            color: parent.today ? Theme.fg : Theme.qsMint
+                            width: 4; height: 4; radius: Theme.r(2)
+                            color: parent.today ? Theme.fg : Theme.qsMintText
                         }
                         TapHandler {
                             enabled: parent.inMonth && !page.adding
@@ -192,14 +192,15 @@ ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
                 implicitHeight: 44
-                radius: 14
-                color: "#141716"
+                radius: Theme.r(14)
+                color: Theme.pick("#141716", "#ffffff")
+                border { width: Theme.line(0); color: Theme.ink }
                 RowLayout {
                     anchors { fill: parent; leftMargin: 14; rightMargin: 4 }
                     spacing: 12
                     Text {
                         text: Qt.formatDateTime(new Date(modelData.at), "HH:mm")
-                        color: Theme.qsMint
+                        color: Theme.qsMintText
                         font { family: Theme.barFont; pixelSize: 16; bold: true }
                     }
                     Text {
@@ -213,17 +214,17 @@ ColumnLayout {
                         visible: modelData.alarm >= 0
                         text: modelData.fired && modelData.snooze === 0 ? "notifications_off" : "notifications_active"
                         font.pixelSize: 18
-                        color: modelData.fired && modelData.snooze === 0 ? "#666666" : Theme.qsMint
+                        color: modelData.fired && modelData.snooze === 0 ? Theme.qsFaint : Theme.qsMintText
                     }
                     Text {
                         visible: modelData.alarm > 0
                         text: modelData.alarm >= 60 ? (modelData.alarm / 60) + " h" : modelData.alarm + "′"
-                        color: "#888888"
+                        color: Theme.qsMuted
                         font { family: Theme.barFont; pixelSize: 13 }
                     }
                     Icon {
                         Layout.preferredWidth: 40; Layout.preferredHeight: 40
-                        text: "close"; font.pixelSize: 20; color: "#888888"
+                        text: "close"; font.pixelSize: 20; color: Theme.qsMuted
                         TapHandler { onTapped: Events.remove(modelData.id) }
                     }
                 }
@@ -236,13 +237,15 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: page.selEvents.length === 0
                 text: "Sin eventos"
-                color: "#666666"
+                color: Theme.qsFaint
                 font { family: Theme.barFont; pixelSize: 15 }
             }
             Item { Layout.fillWidth: true; visible: page.selEvents.length > 0 }
             Rectangle {
-                implicitWidth: addRow.implicitWidth + 32; implicitHeight: 40; radius: 20
+                implicitWidth: addRow.implicitWidth + 32; implicitHeight: 40; radius: Theme.r(20)
                 color: Theme.qsMint
+                border { width: Theme.line(0); color: Theme.ink }
+                HardShadow { off: 4 }
                 scale: addTap.pressed ? 0.95 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                 Row {
@@ -272,10 +275,10 @@ ColumnLayout {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 46
-            radius: 23
-            color: "#1d201f"
-            border.width: 1
-            border.color: titleIn.activeFocus ? Theme.qsMint : "#333333"
+            radius: Theme.r(23)
+            color: Theme.qsField
+            border.width: Theme.line(1)
+            border.color: Theme.edge(titleIn.activeFocus ? Theme.qsMint : "#333333")
             TextInput {
                 id: titleIn
                 anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
@@ -289,7 +292,7 @@ ColumnLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: titleIn.text === ""
                     text: "Título del evento"
-                    color: "#666666"
+                    color: Theme.qsFaint
                     font: titleIn.font
                 }
             }
@@ -339,8 +342,9 @@ ColumnLayout {
                             Rectangle {
                                 visible: parent.modelData !== 0
                                 anchors.centerIn: parent
-                                width: 46; height: 46; radius: 23
-                                color: stepTap.pressed ? "#2e3331" : "#1d201f"
+                                width: 46; height: 46; radius: Theme.r(23)
+                                color: stepTap.pressed ? Theme.pick("#2e3331", "#ffb3ad") : Theme.qsField
+                                border { width: Theme.line(0); color: Theme.ink }
                                 Icon {
                                     anchors.centerIn: parent
                                     text: stepper.modelData < 0 ? "remove" : "add"
@@ -364,15 +368,16 @@ ColumnLayout {
         Flow {
             Layout.fillWidth: true
             spacing: 8
-            Icon { height: 34; text: "alarm"; font.pixelSize: 20; color: "#aaaaaa" }
+            Icon { height: 34; text: "alarm"; font.pixelSize: 20; color: Theme.qsSoft }
             Repeater {
                 model: [{ t: "No", v: -1 }, { t: "A la hora", v: 0 }, { t: "5 min", v: 5 },
                         { t: "15 min", v: 15 }, { t: "30 min", v: 30 }, { t: "1 h", v: 60 }]
                 Rectangle {
                     required property var modelData
                     readonly property bool on: page.fAlarm === modelData.v
-                    width: chip.implicitWidth + 26; height: 34; radius: 17
-                    color: on ? Theme.qsMint : "#1d201f"
+                    width: chip.implicitWidth + 26; height: 34; radius: Theme.r(17)
+                    color: on ? Theme.qsMint : Theme.qsField
+                    border { width: Theme.neo ? 2 : 0; color: Theme.ink }
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
                     Text {
                         id: chip
@@ -395,8 +400,9 @@ ColumnLayout {
                 Rectangle {
                     required property var modelData
                     Layout.fillWidth: true
-                    implicitHeight: 46; radius: 23
-                    color: modelData.k === "save" ? Theme.qsMint : "#1d201f"
+                    implicitHeight: 46; radius: Theme.r(23)
+                    color: modelData.k === "save" ? Theme.qsMint : Theme.qsField
+                    border { width: Theme.line(0); color: Theme.ink }
                     scale: btnTap.pressed ? 0.96 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                     Text {

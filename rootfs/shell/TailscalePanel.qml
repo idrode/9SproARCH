@@ -184,9 +184,11 @@ Item {
         y: tp.from.y + (tp.toY - tp.from.y) * tp.e
         width: tp.from.width + (tp.toW - tp.from.width) * tp.e
         height: Math.max(8, tp.from.height + (tp.targetH - tp.from.height) * tp.t)
-        readonly property real radius: tp.fromRadius + (40 - tp.fromRadius) * tp.e
+        readonly property real radius: Theme.r(tp.fromRadius + (Theme.r(40) - tp.fromRadius) * tp.e)
 
+        HardShadow { off: 6; opacity: tp.e }
         RectangularShadow {
+            visible: !Theme.neo
             anchors.fill: bg
             radius: box.radius
             blur: 24
@@ -194,7 +196,8 @@ Item {
             color: Theme.qsShadow
             opacity: tp.e
         }
-        Rectangle { id: bg; anchors.fill: parent; radius: box.radius; color: Theme.qsPanel }
+        Rectangle { id: bg; anchors.fill: parent; radius: box.radius; color: Theme.qsPanel
+                    border { width: Theme.line(0); color: Theme.ink } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
             radius: box.radius
@@ -306,7 +309,7 @@ Item {
                             working: tp.busy === "offer"
                             onClicked: tp.setOffer(!tp.offering)
                         }
-                        Note { visible: tp.error !== ""; color: "#ff6b6b"; text: tp.error }
+                        Note { visible: tp.error !== ""; color: Theme.qsError; text: tp.error }
 
                         // ── devices ─────────────────────────────────────
                         Section {
@@ -339,8 +342,9 @@ Item {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 56
-                        radius: 24
-                        color: backTap.pressed ? "#d6d6d6" : Theme.qsWhite
+                        radius: Theme.r(24)
+                        border { width: Theme.line(0); color: Theme.ink }
+                        color: backTap.pressed ? Theme.qsWhitePress : Theme.qsWhite
                         Icon { anchors.centerIn: parent; text: "arrow_back"; font.pixelSize: 28; color: Theme.qsWhiteInk }
                         MouseArea { id: backTap; anchors.fill: parent; onClicked: tp.close() }
                     }
@@ -366,13 +370,13 @@ Item {
     component Switch: Rectangle {
         id: sw
         property bool on: false
-        implicitWidth: 52; implicitHeight: 30; radius: 15
+        implicitWidth: 52; implicitHeight: 30; radius: Theme.r(15)
         color: on ? Theme.qsMint : Theme.qsOff
-        border.width: 1
-        border.color: on ? Theme.qsMint : Theme.qsHairline
+        border.width: Theme.line(1)
+        border.color: Theme.edge(on ? Theme.qsMint : Theme.qsHairline)
         Behavior on color { ColorAnimation { duration: 160 } }
         Rectangle {
-            width: 22; height: 22; radius: 11
+            width: 22; height: 22; radius: Theme.r(11)
             y: 4
             x: sw.on ? parent.width - width - 4 : 4
             color: sw.on ? Theme.qsMintInk : Theme.qsOffInk
@@ -392,11 +396,12 @@ Item {
         property bool dot: false        // online
         default property alias extra: side.data
         signal clicked()
-        readonly property color ink: chosen ? Theme.qsWhiteInk : "#ffffff"
+        readonly property color ink: chosen ? Theme.qsWhiteInk : Theme.qsRowInk
         Layout.fillWidth: true
         implicitHeight: 58
-        radius: 29
-        color: chosen ? (tap.pressed ? "#d6d6d6" : Theme.qsWhite) : tap.pressed ? "#55555a" : "#3a3a3c"
+        radius: Theme.r(29)
+        border { width: Theme.line(0); color: Theme.ink }
+        color: chosen ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite) : tap.pressed ? Theme.qsRowPress : Theme.qsRow
         Behavior on color { ColorAnimation { duration: 120 } }
 
         MouseArea { id: tap; anchors.fill: parent; onClicked: pill.clicked() }
@@ -427,7 +432,7 @@ Item {
             Text {
                 visible: pill.tag !== ""
                 text: pill.tag
-                color: Theme.qsMint
+                color: Theme.qsMintText
                 font { family: Theme.barFont; pixelSize: 12; weight: Font.DemiBold }
             }
             Icon {
@@ -437,13 +442,13 @@ Item {
             Icon {
                 visible: pill.working
                 text: "progress_activity"; font.pixelSize: 22
-                color: pill.chosen ? pill.ink : Theme.qsMint
+                color: pill.chosen ? pill.ink : Theme.qsMintText
                 RotationAnimation on rotation {
                     running: tp.isOpen && pill.working
                     from: 0; to: 360; duration: 900; loops: Animation.Infinite
                 }
             }
-            Rectangle { visible: pill.dot; implicitWidth: 8; implicitHeight: 8; radius: 4; color: Theme.qsMint }
+            Rectangle { visible: pill.dot; implicitWidth: 8; implicitHeight: 8; radius: Theme.r(4); color: Theme.qsMint }
             Row { id: side; visible: children.length > 0 }
         }
     }

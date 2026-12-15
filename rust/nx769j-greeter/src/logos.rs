@@ -15,7 +15,10 @@ use std::time::Duration;
 const LOGOS: [&str; 2] = ["\u{F303}", "\u{F359}"]; // archlinux, hyprland
 const FONT: &str = "CaskaydiaCove NF";
 const MINT: (f64, f64, f64) = (0.0, 1.0, 0.718);
-const WHITE: (f64, f64, f64) = (1.0, 1.0, 1.0);
+/// White, or the neo theme's black.
+fn white() -> (f64, f64, f64) {
+    (crate::ink(), crate::ink(), crate::ink())
+}
 
 const WIDTH: i32 = 200;
 const HEIGHT: i32 = 112;
@@ -211,7 +214,7 @@ impl Logos {
         let logos = self.outlines.get_or_init(|| [outline(cr, 0), outline(cr, 1)]);
         let f = self.frame.borrow();
         if f.slices.is_empty() {
-            fill_logo(cr, &logos[self.current.get()], 0.0, WHITE, 1.0);
+            fill_logo(cr, &logos[self.current.get()], 0.0, white(), 1.0);
             return;
         }
         for s in &f.slices {
@@ -219,12 +222,12 @@ impl Logos {
             cr.rectangle(0.0, s.y, WIDTH as f64, s.h);
             cr.clip();
             fill_logo(cr, &logos[s.logo], s.dx - f.ghost, MINT, 0.75);
-            fill_logo(cr, &logos[s.logo], s.dx + f.ghost, WHITE, 0.35);
-            fill_logo(cr, &logos[s.logo], s.dx, WHITE, 1.0);
+            fill_logo(cr, &logos[s.logo], s.dx + f.ghost, white(), 0.35);
+            fill_logo(cr, &logos[s.logo], s.dx, white(), 1.0);
             let _ = cr.restore();
         }
         for b in &f.blocks {
-            let (r, g, bl) = if b.mint { MINT } else { WHITE };
+            let (r, g, bl) = if b.mint { MINT } else { white() };
             cr.set_source_rgba(r, g, bl, 0.85);
             cr.rectangle(b.x, b.y, b.w, b.h);
             let _ = cr.fill();

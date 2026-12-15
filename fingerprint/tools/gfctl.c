@@ -591,6 +591,13 @@ int main(int argc, char **argv)
 	gf_cmd("setActiveGroup", T_CORE, 0, c, 0x124, 0);
 	memset(c, 0, 0x20);
 	gf_cmd("initFinish", T_CORE, 13, c, 0x20, 0);
+	/* 1000/7 enumerate, as the HAL does after init: the TA logs "Fingerlist is null" for
+	 * every enroll press and fingerFeatureRegister fails once 21 templates are reached.
+	 * GF_ENUM=0 skips it. */
+	if (!getenv("GF_ENUM") || atoi(getenv("GF_ENUM"))) {
+		memset(c, 0, 0x74);
+		gf_cmd("enumerate", T_CORE, 7, c, 0x74, 0x54);
+	}
 
 	const char *mode = argc > 1 ? argv[1] : "";
 	int enroll_state = 0;

@@ -699,6 +699,14 @@ int main(int argc, char **argv)
 					 * 1001/29 (0x2c): gid @0x20, fid @0x24, sensor temperature u16 @0x28
 					 * (Sensor::detectTemperature, 0 here), remaining u16 @0x2a. */
 					uint8_t e[0x2c];
+					/* HAL onAfterEnrollAlgo sends 1001/24 first (same layout: gid, fid,
+					 * u16 @0x28 = enroll context counter, 0 here). GF_EE24=0 skips it. */
+					if (!getenv("GF_EE24") || atoi(getenv("GF_EE24"))) {
+						memset(e, 0, sizeof(e));
+						*(uint32_t *)(e + 0x20) = *(uint32_t *)(c + 0x20);
+						*(uint32_t *)(e + 0x24) = *(uint32_t *)(c + 0x24);
+						gf_cmd("enrollAfterAlgo", T_ALGO, 24, e, sizeof(e), 0);
+					}
 					memset(e, 0, sizeof(e));
 					*(uint32_t *)(e + 0x20) = *(uint32_t *)(c + 0x20);
 					*(uint32_t *)(e + 0x24) = *(uint32_t *)(c + 0x24);

@@ -154,3 +154,27 @@ distingue dedos (que el modo test no apruebe siempre), luego demonio Rust tipo f
 - Ideas pendientes: qué escribe `[finger_ctx+28]` (compactación `0x222740`/`0x6239e4` al pasar de objetivo/2), el
   global "enroll flag" (0xd141f8), calidad de imagen (40-57 vs 60-90 del Android), posible diferencia con el HAL en la
   secuencia entre pulsaciones.
+
+### Actualización 2026-12-15: coordenadas del toque, 1001/24 y estado del atasco final
+
+- **Causa del contador atascado en 19 (resuelta):** `gfctl` no mandaba la posición del dedo. El HAL copia la
+  información del toque en la petición `readImage` (1002/101, 0x58 B): x @+0x2c, y @+0x30 (struct
+  `gf_delmar_coordinate_info_t`), major @+0x44, minor @+0x48, orientación @+0x4c. Con ceros la TA veía todas las
+  pulsaciones en el mismo sitio (`press_x=0`, `overlay=100`, `increase_rate=0`). `gfctl` rellena x/y relativos al
+  centro del disco (`GF_COORD=1` por defecto, `GF_COORD_BX/BY` = sesgo del centroide, ~55 en x; `GF_COORD=2` absolutas,
+  `0` desactiva). Con eso `remaining` baja con normalidad.
+- **1001/24 (`DelmarFingerprintCore::onAfterEnrollAlgo`)**: el HAL lo manda tras cada `enrollImage` (gid @0x20, fid @0x24,
+  u16 @0x28), además del `enrollEnd` 1001/29. `gfctl` lo manda (`GF_EE24=0` lo desactiva). Con él `remaining=1` se alcanza en
+  ~40 pulsaciones en vez de ~58. `enumerate` (1000/7) también se llama (`GF_ENUM=0` lo desactiva) pero no cambia nada.
+- **Atasco final (sin resolver):** al llegar a `template_num=21, remaining_press_count=0` la TA llama a
+  `fingerFeatureRegister` (librería de algoritmo, ofuscada; "CheckRegist") y falla en cada pulsación
+  (`fingerFeatureRegister err`, resultado 1014). La respuesta se queda en `samples_remaining=1` y `saveTemplates`
+  da 1049 porque el dedo no llega a la lista de la TA. `GF_ENROLL_STOP_AT=1` (guardar al llegar a 1) tampoco sirve.
+  `Fingerlist is null` es inocuo (lista vacía; sale desde la primera pulsación).
+- **Rechazo `1014` "maybe a logo template"**: sale cuando la rutina de calibración `0x62538c` devuelve 0x7538 (30008);
+  no depende de la distancia al centro ni del `major` (medido en 89 muestras).
+- **Hipótesis principal:** el registro final falla por calidad de imagen (`img_quality` 39-57 frente a 60-90 en Android).
+  Siguiente: comparar con lo que el HAL manda a la TA y `gfctl` no (exposición 1002/105 `setExposureTime`, valor del sensor de
+  luz en la captura, configuración de muestreo / `gf_sensors.conf`).
+- Sin resolver y sin probar: volcado de imágenes por `HalDump::getDumpData` (petición 0x64104 B) para ver las imágenes
+  aceptadas y rechazadas.

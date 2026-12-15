@@ -376,6 +376,30 @@ static int do_capture(int op)
 	memset(rd, 0, sizeof(rd));
 	*(uint64_t *)(rd + 0x20) = 1;     /* valid_sensor_ids */
 	rd[0x28] = 1;
+	/* Touch info for the TA, as the HAL's DelmarSensor::readImage copies it (req +0x2c:
+	 * gf_delmar_coordinate_info_t, x@+0x2c y@+0x30; +0x44 major, +0x48 minor,
+	 * +0x4c orientation). With zeros the TA believes every press is at the same spot
+	 * (overlay=100, no new area). GF_COORD=0 off, 1 relative to the sensor centre
+	 * (default), 2 absolute panel pixels. */
+	{
+		const char *m = getenv("GF_COORD");
+		int mode = m ? atoi(m) : 1;
+		if (mode) {
+			int32_t x = t_x, y = t_y;
+			if (mode == 1) {
+				x -= sensor_c("GF_SENSOR_CX", SENSOR_CX_DEF);
+				y -= sensor_c("GF_SENSOR_CY", SENSOR_CY_DEF);
+				/* the touch centroid sits to the right of the real contact */
+				x -= sensor_c("GF_COORD_BX", 0);
+				y -= sensor_c("GF_COORD_BY", 0);
+			}
+			*(int32_t *)(rd + 0x2c) = x;
+			*(int32_t *)(rd + 0x30) = y;
+			*(int32_t *)(rd + 0x44) = t_major;
+			*(int32_t *)(rd + 0x48) = t_major;
+			printf("   coord mode %d: press (%d,%d) major=%d\n", mode, x, y, t_major);
+		}
+	}
 	return gf_cmd("readImage", T_SENSOR, 101, rd, sizeof(rd), 0x38);
 }
 

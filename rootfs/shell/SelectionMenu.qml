@@ -27,8 +27,14 @@
 //   - kitty: a long press selects the word and SelectionHandles.qml draws
 //     handles at its ends; after Copiar / Pegar `hyprctl kselclear` drops the
 //     selection in kitty and the handles.
-// Firefox and Chromium have their own touch menu (and handles): there it
-// stays out of the way.
+// Firefox and Chromium for Linux have their own touch menu (and handles):
+// there it stays out of the way.
+// Android apps (Droidloom), Firefox among them: Android 17 leaves its floating
+// Copy / Paste menu to a SystemUI service that Droidloom does not have, so a
+// long press on a text field showed handles and no menu. Ours comes up there,
+// only if a text field is in use (`hyprctl textfield`, from the plugin): on
+// links, images or the address bar without focus the app shows its own.
+// Android does not set the primary selection, so Copiar is Ctrl+C.
 // The layer is just the pill (mapped only while shown): taps elsewhere go on
 // to the app as always.
 import Quickshell
@@ -49,7 +55,8 @@ PanelWindow {
     readonly property string appId: ToplevelManager.activeToplevel ? ToplevelManager.activeToplevel.appId : ""
     readonly property bool terminal: ["kitty", "foot", "Alacritty", "org.wezfurlong.wezterm"].includes(appId)
     // apps with their own touch selection menu: ours would be a second one
-    readonly property bool ownMenu: ["firefox", "org.mozilla.firefox", "chromium", "google-chrome"].includes(appId)
+    readonly property bool ownMenu: ["firefox", "chromium", "google-chrome"].includes(appId)
+    readonly property bool android: appId === "org.mozilla.firefox" || appId.startsWith("com.android.")
 
     // above the finger (under it if there is no room), inside the screen
     anchors { top: true; left: true }
@@ -78,7 +85,7 @@ PanelWindow {
                   "[ \"$CLIPBOARD_STATE\" = data ] && echo sel || echo clear"]
         stdout: SplitParser {
             onRead: line => {
-                if (!root.armed || root.ownMenu) return
+                if (!root.armed || root.ownMenu || root.android) return
                 if (line === "sel") { pasteTimer.stop(); settle.restart() }
                 else { settle.stop(); root.hide() }
             }
@@ -125,7 +132,18 @@ PanelWindow {
             }
         }
     }
-    Timer { id: pasteTimer; interval: 700; onTriggered: clipCheck.running = true }
+    Timer { id: pasteTimer; interval: 700; onTriggered: (root.android ? fieldCheck : clipCheck).running = true }
+    Process {
+        id: fieldCheck
+        command: ["hyprctl", "textfield"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!text.startsWith("active")) return
+                root.pasteOnly = false
+                root.shown = true
+            }
+        }
+    }
     Process {
         id: clipCheck
         command: ["wl-paste", "--list-types"]
@@ -140,11 +158,23 @@ PanelWindow {
 
     // ── Actions ─────────────────────────────────────────────────────────
     function key(mods, k) {
+        if (android) {
+            // Droidloom looks at the Ctrl key itself, not at the modifiers
+            // that send_shortcut sets: press it
+            const st = (m, kk, s) => Hyprland.dispatch('hl.dsp.send_key_state({ mods = "' + m + '", key = "' + kk
+                + '", state = "' + s + '", window = "activewindow" })')
+            st("", "Control_L", "down")
+            st(mods, k, "down")
+            st(mods, k, "up")
+            st("", "Control_L", "up")
+            return
+        }
         Hyprland.dispatch('hl.dsp.send_shortcut({ mods = "' + mods + '", key = "' + k + '" })')
     }
     function act(what) {
         hide()
-        if (what === "copy")
+        if (what === "copy" && android) key("CTRL", "C")
+        else if (what === "copy")
             // then drop kitty's touch selection and its handles (Termux does too)
             Quickshell.execDetached(["sh", "-c", "wl-paste --primary --no-newline | wl-copy; hyprctl kselclear >/dev/null"])
         else if (what === "cut") key("CTRL", "X")

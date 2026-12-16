@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..82643da
+index 0000000..20fadd4
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,1126 @@
+@@ -0,0 +1,1265 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -88,6 +88,7 @@ index 0000000..82643da
 +#include <csignal>
 +#include <cstring>
 +#include <filesystem>
++#include <optional>
 +#include <fstream>
 +#include <linux/input-event-codes.h>
 +
@@ -138,6 +139,8 @@ index 0000000..82643da
 +    SP<IPC::Socket1::SCommand>        g_kselClearCmd;
 +    SP<IPC::Socket1::SCommand>        g_kselTestCmd;
 +    SP<IPC::Socket1::SCommand>        g_focusColCmd;
++    SP<IPC::Socket1::SCommand>        g_textFieldCmd;
++    SP<IPC::Socket1::SCommand>        g_tapTestCmd;
 +    constexpr double CORNER_PX      = 28.0;  // logical px around a window corner = resize
 +    constexpr double SLOP_PX        = 10.0;  // movement that still counts as "held still"
 +    constexpr int    HOLD_MS        = 450;   // long press
@@ -419,6 +422,23 @@ index 0000000..82643da
 +        g_pEventLoopManager->addTimer(S.timer);
 +    }
 +
++    // The caret of the text field in use, in layout coordinates (apps tell it
++    // for the input method's popup), or nothing.
++    std::optional<CBox> caretBox() {
++        auto* const TI = g_pInputManager->m_relay.getFocusedTextInput();
++        if (!TI || !TI->isEnabled() || !TI->hasCursorRectangle())
++            return std::nullopt;
++        const auto W = Desktop::focusState()->window();
++        if (!W)
++            return std::nullopt;
++        return TI->cursorBox().translate(W->getWindowMainSurfaceBox().pos());
++    }
++
++    bool textFieldActive() {
++        auto* const TI = g_pInputManager->m_relay.getFocusedTextInput();
++        return TI && TI->isEnabled();
++    }
++
 +    // A short tap on a window: tell the keyboard (wvkbd --auto, patched:
 +    // SIGRTMIN+1). A text field stays active while its app is focused, so
 +    // tapping it again sends wvkbd no new activate: this shows it again.
@@ -426,8 +446,51 @@ index 0000000..82643da
 +    // wvkbd then has the activate already.
 +    constexpr int KBD_TAP_DELAY_MS = 150;
 +    SP<CEventLoopTimer> g_kbdTapTimer;
++    SP<CEventLoopTimer> g_tapTestTimer;
 +
-+    void signalKeyboard() {
++    // Telegram Desktop keeps a text field "in use" wherever you tap: "Buscar"
++    // when it opens, the message field in a chat. So there the tap has to be
++    // on the field. Where that is, from the caret it reports:
++    //   - x 0 or 6 of the window: made up, no field was touched yet;
++    //   - the message field is the bottom strip of the window, between the
++    //     clip and the emoji button (its caret's y can be out of date: the
++    //     keyboard came or went and the window changed height);
++    //   - any other field: the row of the caret, and the finger not left of
++    //     it. A tap on a field updates the caret at once; one that did not
++    //     change only counts if it is in the row where an earlier tap on the
++    //     field left it, with the window this tall.
++    const std::string        TELEGRAM = "org.telegram.desktop";
++    std::optional<CBox>      g_caretBefore; // when the finger came down
++    double                   g_fieldY = -1, g_fieldHeight = 0; // last tap on a field
++    PHLWINDOWREF             g_lastActive;
++
++    bool isTelegram(const PHLWINDOW& w) {
++        return w && w->metadata().appID() == TELEGRAM;
++    }
++
++    bool tapOnTelegramField(const PHLWINDOW& w, const Vector2D& G) {
++        constexpr double FAKE_PX = 12, HEADER_PX = 250;
++        constexpr double STRIP_PX = 75, CLIP_PX = 60, BUTTONS_PX = 130; // message field
++        constexpr double ROW_PX = 24, LEFT_PX = 20, CLEAR_PX = 60;      // others (the x of "Buscar")
++        const auto       C = caretBox();
++        if (!w || !C)
++            return false;
++        const CBox B = w->getWindowMainSurfaceBox();
++        if (C->x - B.x < FAKE_PX)
++            return false;
++        if (C->y - B.y > HEADER_PX && G.y > B.y + B.h - STRIP_PX)
++            return G.x > B.x + CLIP_PX && G.x < B.x + B.w - BUTTONS_PX;
++        if (G.y < C->y - ROW_PX || G.y > C->y + C->h + ROW_PX || G.x < C->x - LEFT_PX || G.x > B.x + B.w - CLEAR_PX)
++            return false;
++        const bool UNCHANGED = g_caretBefore && std::abs(g_caretBefore->x - C->x) < 1 && std::abs(g_caretBefore->y - C->y) < 1;
++        if (UNCHANGED && (std::abs(g_fieldY - C->y) >= 1 || std::abs(g_fieldHeight - B.h) >= 1))
++            return false;
++        g_fieldY      = C->y;
++        g_fieldHeight = B.h;
++        return true;
++    }
++
++    void signalKeyboard(int sig = SIGRTMIN + 1) {
 +        std::error_code ec;
 +        for (const auto& d : std::filesystem::directory_iterator("/proc", ec)) {
 +            const auto NAME = d.path().filename().string();
@@ -436,11 +499,11 @@ index 0000000..82643da
 +            std::ifstream comm(d.path() / "comm");
 +            std::string   c;
 +            if (std::getline(comm, c) && c == "wvkbd-mobintl")
-+                kill(std::stoi(NAME), SIGRTMIN + 1);
++                kill(std::stoi(NAME), sig);
 +        }
 +    }
 +
-+    void kbdTap() {
++    void kbdTap(PHLWINDOWREF window, Vector2D G) {
 +        if (!g_pEventLoopManager)
 +            return;
 +        if (g_kbdTapTimer) {
@@ -448,7 +511,11 @@ index 0000000..82643da
 +            g_pEventLoopManager->removeTimer(g_kbdTapTimer);
 +        }
 +        g_kbdTapTimer = makeShared<CEventLoopTimer>(
-+            std::chrono::milliseconds(KBD_TAP_DELAY_MS), [](SP<CEventLoopTimer>, void*) { signalKeyboard(); }, nullptr);
++            std::chrono::milliseconds(KBD_TAP_DELAY_MS), [window, G](SP<CEventLoopTimer>, void*) {
++                const auto W = window.lock();
++                if (!isTelegram(W) || tapOnTelegramField(W, G))
++                    signalKeyboard();
++            }, nullptr);
 +        g_pEventLoopManager->addTimer(g_kbdTapTimer);
 +    }
 +
@@ -569,6 +636,7 @@ index 0000000..82643da
 +        g_lastTouch = toGlobal(e.pos);
 +        if (info.cancelled)
 +            return;
++        g_caretBefore = caretBox();
 +        // locked: the lock screen gets every touch; open overview: its own touch code
 +        if ((g_pSessionLockManager && g_pSessionLockManager->isSessionLocked()) || overviewOpen()) {
 +            reset();
@@ -885,7 +953,7 @@ index 0000000..82643da
 +
 +        // one finger, short and still (the hold timer has not fired): a tap
 +        if (MODE == eMode::PASS && S.down == 1 && S.timer && f->window && (f->last - f->start).size() <= SLOP_PX)
-+            kbdTap();
++            kbdTap(f->window, f->last);
 +
 +        *f = {};
 +        S.down--;
@@ -1078,6 +1146,58 @@ index 0000000..82643da
 +                                                                return "ok";
 +                                                            },
 +                                                        });
++    // hyprctl textfield: is a text field in use, and where is its caret (the
++    // shell's "Pegar" bubble in Android apps)
++    g_textFieldCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                         IPC::Socket1::SCommand{
++                                                             .name    = "textfield",
++                                                             .match   = IPC::Socket1::COMMAND_MATCH_EXACT,
++                                                             .handler = [](const IPC::Socket1::SRequest&) -> IPC::Socket1::SResponse {
++                                                                 if (!textFieldActive())
++                                                                     return "none";
++                                                                 const auto C = caretBox();
++                                                                 if (!C)
++                                                                     return "active";
++                                                                 return std::format("active {:.0f},{:.0f} {:.0f}x{:.0f}", C->x, C->y, C->w, C->h);
++                                                             },
++                                                         });
++    // hyprctl taptest X Y [ms]: a finger down and up, without a finger (tests)
++    g_tapTestCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                       IPC::Socket1::SCommand{
++                                                           .name    = "taptest",
++                                                           .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++                                                           .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                                                               double x = 0, y = 0;
++                                                               int    ms = 60;
++                                                               if (std::sscanf(r.command.c_str(), "%*s %lf %lf %d", &x, &y, &ms) < 2)
++                                                                   return "usage: taptest X Y [ms]";
++                                                               if (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked())
++                                                                   return "locked";
++                                                               const auto MON = touchMonitor();
++                                                               if (!MON || g_pInputManager->m_touches.empty() || !T.ids.empty())
++                                                                   return "no touchscreen, or a finger is down";
++                                                               const auto    DEV = g_pInputManager->m_touches.front();
++                                                               constexpr int ID  = 90;
++                                                               const auto    NOW = [] {
++                                                                   return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++                                                               };
++                                                               g_pInputManager->onTouchDown({.timeMs = NOW(), .touchID = ID, .pos = (Vector2D{x, y} - MON->m_position) / MON->m_size, .device = DEV});
++                                                               g_pSeatManager->sendTouchFrame();
++                                                               if (g_tapTestTimer) {
++                                                                   g_tapTestTimer->cancel();
++                                                                   g_pEventLoopManager->removeTimer(g_tapTestTimer);
++                                                               }
++                                                               g_tapTestTimer = makeShared<CEventLoopTimer>(
++                                                                   std::chrono::milliseconds(std::clamp(ms, 10, 5000)),
++                                                                   [DEV, NOW](SP<CEventLoopTimer>, void*) {
++                                                                       g_pInputManager->onTouchUp({.timeMs = NOW(), .touchID = ID}, DEV);
++                                                                       g_pSeatManager->sendTouchFrame();
++                                                                   },
++                                                                   nullptr);
++                                                               g_pEventLoopManager->addTimer(g_tapTestTimer);
++                                                               return "ok";
++                                                           },
++                                                       });
 +    // hyprctl kseltest X Y: the long press on kitty without a finger (tests)
 +    g_kselTestCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
 +                                                        IPC::Socket1::SCommand{
@@ -1110,6 +1230,14 @@ index 0000000..82643da
 +                                                            },
 +                                                        });
 +    g_listeners.push_back(Event::bus()->m_events.input.touch.down.listen(onDown));
++    // Telegram opened or brought back with the keyboard up from another app:
++    // it focuses a field by itself, which kept the keyboard there
++    g_listeners.push_back(Event::bus()->m_events.window.active.listen([](PHLWINDOW w, Desktop::eFocusReason) {
++        if (w && w != g_lastActive.lock() && isTelegram(w))
++            signalKeyboard(SIGUSR1);
++        if (w)
++            g_lastActive = w;
++    }));
 +    g_listeners.push_back(Event::bus()->m_events.input.touch.motion.listen(onMotion));
 +    g_listeners.push_back(Event::bus()->m_events.input.touch.up.listen(onUp));
 +    g_listeners.push_back(Event::bus()->m_events.input.touch.cancel.listen(onCancel));
@@ -1140,6 +1268,17 @@ index 0000000..82643da
 +    if (g_focusColCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_focusColCmd);
 +    g_focusColCmd.reset();
++    if (g_textFieldCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_textFieldCmd);
++    g_textFieldCmd.reset();
++    if (g_tapTestTimer && g_pEventLoopManager) {
++        g_tapTestTimer->cancel();
++        g_pEventLoopManager->removeTimer(g_tapTestTimer);
++    }
++    g_tapTestTimer.reset();
++    if (g_tapTestCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_tapTestCmd);
++    g_tapTestCmd.reset();
 +    K = {};
 +    g_listeners.clear();
 +}

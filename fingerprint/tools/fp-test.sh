@@ -57,7 +57,9 @@ case "$MODE" in capture|enroll|auth)
 	;;
 esac
 
-GF_TALOG=${GF_TALOG:-4} "$FP/tools/gfctl" $MODE
+# GFCTL = another gfctl binary to test; GF_LOG = where it writes its log.
+export GF_LOG=${GF_LOG:-$FP/gfctl.log}
+GF_TALOG=${GF_TALOG:-4} "${GFCTL:-$FP/tools/gfctl}" $MODE
 
 case "$MODE" in capture|enroll|auth)
 	pkill -u ander -f "qs -p $FP/tools/fp-circle/shell.qml"
@@ -69,5 +71,5 @@ esac
 
 kill "$SUP" 2>/dev/null
 wait "$SUP" 2>/dev/null
-chown ander:ander "$FP/supplicant.log" "$FP/gfctl.log" "$FP/circle.log" 2>/dev/null
+chown ander:ander "$FP/supplicant.log" "$GF_LOG" "$FP/circle.log" 2>/dev/null
 echo "--- supplicant log: $FP/supplicant.log ($(wc -l < "$FP/supplicant.log") lines)"

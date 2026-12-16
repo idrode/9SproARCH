@@ -118,7 +118,7 @@ Bloqueo actual — calidad de imagen:
 - **Enroll avanza (2026-12-14, noche).** Causa del contador atascado: `gfctl` hacía `memset` de la petición
   `enrollImage` en cada pulsación, pero el HAL la conserva (estructura de entrada/salida: etapa `io_enr_stage`
   @0xac, restantes @0x2c, `finger_id` @0x24; además `+0x38`=first-sensor=1). Arreglado: se pone a cero solo
-  en la primera. Ahora `remaining` baja (19→13 en una pasada de ~20 pulsaciones, `overlay` ya no es siempre 0).
+  en la primera. (**Corregido el 2026-12-16: el HAL NO la conserva**, ver la última sección.) Ahora `remaining` baja (19→13 en una pasada de ~20 pulsaciones, `overlay` ya no es siempre 0).
   La etapa alterna 1/0 y el contador solo baja en las de etapa 1: hacen falta ~40 pulsaciones para llegar a 0.
 - Los `1014` restantes eran tomar la foto en el primer contacto (`major` 1-6). `gfctl` ahora espera a que
   el contacto se asiente (`SETTLE_MAJOR` 12, máx. 700 ms): casi todas las muestras dan calidad 38-67.
@@ -178,3 +178,29 @@ distingue dedos (que el modo test no apruebe siempre), luego demonio Rust tipo f
   luz en la captura, configuración de muestreo / `gf_sensors.conf`).
 - Sin resolver y sin probar: volcado de imágenes por `HalDump::getDumpData` (petición 0x64104 B) para ver las imágenes
   aceptadas y rechazadas.
+
+### Actualización 2026-12-16: la secuencia exacta del HAL (compilado, **sin probar con el dedo**)
+
+Leído en `libgf_hal.so` (`FingerprintCore::onEnrollDownEvt` y las versiones Delmar de cada paso). Por cada pulsación:
+
+1. `createEnrollCmd()`: la petición de `enrollImage` (0xb8 B) es **nueva y a cero en cada pulsación**; u16 @0x2c = u32 @8
+   de la configuración que devuelve `sensorInit` (1002/2, en +0x20).
+2. `onEnrollStart`: 1001/22 (ids a cero), `wakeupSensor` 1002/9, y `startAEC` 1002/107 solo si config[456] > 0.
+3. Captura 1002/3: `+0x44`=1, `+0x4c` = número de pulsación (desde 1), `+0x3c` = bit 1 de config[172]. Lectura 1002/101.
+4. `enrollImage` 1001/1.
+5. **1001/24 solo si la respuesta lo pide** (byte @0x88 >= 1) y desde la 2.ª pulsación, con las restantes en u16 @0x28.
+   Si sale bien, el registro termina (restantes = 0). `gfctl` lo mandaba siempre y con 0.
+6. Con restantes = 0: `saveTemplates` 1000/9 **al momento**, antes de `cancel` / `postEnroll`.
+7. Si no, y `io_enr_stage` (@0xac) != 0: **segunda llamada a `enrollImage` con la misma petición y la misma imagen**,
+   sin capturar otra vez. Después `enrollEnd` 1001/29 y `sleepSensor` 1002/8.
+
+- **Lo que estaba mal:** `gfctl` guardaba la petición entre pulsaciones y no hacía la segunda llamada: la segunda mitad
+  de cada muestra se calculaba con la imagen de la pulsación siguiente. Encaja con el registro del 15-dic (la etapa alterna
+  1/0 y solo baja cada dos pulsaciones). **Que esto cause el `fingerFeatureRegister err` final es una hipótesis.**
+- Las coordenadas: en la ruta normal de ZTE (`dealFingerPressDown`) salen de `gf_sensors.conf`, que no se ha encontrado en
+  el móvil, es decir ceros (`GF_COORD=0`). Las reales solo van por la ruta de depuración. Hay que probar las dos.
+- `gfctl` sigue ahora esa secuencia. Variables: `GF_COORD` 0/1/2, `GF_AEC` 0/1 (sin ella, lo que diga la configuración),
+  `GF_SLEEP=0` (no dormir / despertar el sensor), `GF_TEMP` (30), `GF_LOG`. Ya no existen `GF_EE24` ni `GF_ENROLL_STOP_AT`.
+  `fp-test.sh`: `GFCTL=` para usar otro binario.
+- Qué mirar en el registro: la línea `config:` (valores que antes no se leían), `first call` / `second call`, y si al
+  final sale `ENROLLED OK` o sigue `fingerFeatureRegister err`.

@@ -362,6 +362,17 @@ static void backlight_max(void)
 	close(fd);
 }
 
+/* Sensor configuration returned by 1002/2 (sensorInit reply, 0x1d8 bytes at +0x20);
+ * the HAL keeps it in HalContext+72 and reads its switches from there. */
+static uint8_t cfg[0x1d8];
+static unsigned press_count;   /* good captures of this enroll (HAL: core+340) */
+
+static int env_int(const char *name, int def)
+{
+	const char *v = getenv(name);
+	return v && *v ? atoi(v) : def;
+}
+
 /* one capture: captureImage(op) then readImage. op 1=enroll, 2=auth. */
 static int do_capture(int op)
 {
@@ -371,16 +382,23 @@ static int do_capture(int op)
 	memset(cap, 0, sizeof(cap));
 	*(uint32_t *)(cap + 0x24) = op;   /* i_operation */
 	*(uint64_t *)(cap + 0x30) = 1;    /* valid_sensor_ids */
+	if (op == 1) {                    /* as DelmarSensor::captureImage does */
+		*(uint32_t *)(cap + 0x3c) = (cfg[172] >> 1) & 1;
+		*(uint32_t *)(cap + 0x4c) = press_count + 1;  /* setValidEnrollPressCount */
+	}
+	*(uint32_t *)(cap + 0x44) = 1;    /* setCoordinateInfo() was called */
 	r = gf_cmd("captureImage", T_SENSOR, 3, cap, sizeof(cap), 0x40);
 	if (r) return r;
 	memset(rd, 0, sizeof(rd));
 	*(uint64_t *)(rd + 0x20) = 1;     /* valid_sensor_ids */
-	rd[0x28] = 1;
+	rd[0x28] = op == 1 ? cfg[176] >= 1 : 1;
 	/* Touch info for the TA, as the HAL's DelmarSensor::readImage copies it (req +0x2c:
 	 * gf_delmar_coordinate_info_t, x@+0x2c y@+0x30; +0x44 major, +0x48 minor,
 	 * +0x4c orientation). With zeros the TA believes every press is at the same spot
 	 * (overlay=100, no new area). GF_COORD=0 off, 1 relative to the sensor centre
-	 * (default), 2 absolute panel pixels. */
+	 * (default), 2 absolute panel pixels.
+	 * Note: on the stock phone the finger-down path is dealFingerPressDown(), which takes
+	 * x/y from gf_sensors.conf (absent here), i.e. GF_COORD=0. */
 	{
 		const char *m = getenv("GF_COORD");
 		int mode = m ? atoi(m) : 1;
@@ -401,6 +419,97 @@ static int do_capture(int op)
 		}
 	}
 	return gf_cmd("readImage", T_SENSOR, 101, rd, sizeof(rd), 0x38);
+}
+
+/* 1001/29 enrollEnd: gid @0x20, fid @0x24, temperature u16 @0x28, remaining u16 @0x2a. */
+static void enroll_end(uint32_t gid, uint32_t fid, int remaining)
+{
+	uint8_t e[0x2c] = { 0 };
+	*(uint32_t *)(e + 0x20) = gid;
+	*(uint32_t *)(e + 0x24) = fid;
+	*(uint16_t *)(e + 0x28) = env_int("GF_TEMP", 30);
+	*(uint16_t *)(e + 0x2a) = remaining;
+	gf_cmd("enrollEnd", T_ALGO, 29, e, sizeof(e), 0);
+}
+
+/* What the HAL does on each finger down while enrolling (FingerprintCore::onEnrollDownEvt
+ * with the Delmar overrides, read from libgf_hal.so):
+ *   onEnrollStart        1001/22 (clear ids), wakeup 1002/9, startAEC 1002/107 if cfg[456]
+ *   capture + read       1002/3, 1002/101
+ *   enrollImage          1001/1 with a request that is NEW and zeroed for every press
+ *   onAfterEnrollAlgo    1001/24 ONLY if the reply asks for it (byte 0x88) from the 2nd
+ *                        press on; if it succeeds the enroll is over (remaining = 0)
+ *   remaining == 0       saveTemplates 1000/9 at once (before cancel / postEnroll), enrollEnd
+ *   otherwise            if the reply says io_enr_stage (0xac) != 0, enrollImage AGAIN with
+ *                        the same request and the same image, then enrollEnd
+ *   onEnrollStop         sleep 1002/8
+ * Until 2026-12-16 gfctl kept the request across presses and never made the second call, so
+ * that second half was fed the image of the next press.
+ * Returns the TA result; *remaining is updated, *saved = 1 once the finger is stored. */
+static int enroll_press(int *remaining, uint32_t *fid, int *saved)
+{
+	uint8_t c[0xb8], b[0x38];
+	int r, aec = env_int("GF_AEC", -1);
+
+	memset(b, 0, sizeof(b));
+	gf_cmd("clearSensorIds", T_ALGO, 22, b, 0x38, 0);
+	if (env_int("GF_SLEEP", 1)) {
+		memset(b, 0, 0x24);
+		b[0x21] = 0xff;
+		gf_cmd("wakeup", T_SENSOR, 9, b, 0x24, 4);
+	}
+	if (aec < 0) aec = *(uint32_t *)(cfg + 456) > 0;
+	if (aec) {
+		backlight_max();
+		memset(b, 0, 0x24);
+		gf_cmd("startAEC", T_SENSOR, 107, b, 0x24, 4);
+	}
+
+	r = do_capture(1);
+	if (r) goto out;
+	press_count++;
+
+	memset(c, 0, sizeof(c));
+	*(uint16_t *)(c + 0x2c) = *(uint32_t *)(cfg + 8);
+	*(uint64_t *)(c + 0x30) = 1;            /* setEnrollSensorIds */
+	c[0x38] = 1;                            /* setFirstSensor(true) */
+	*(uint32_t *)(c + 0x3c) = env_int("GF_TEMP", 30);  /* detectTemperature(), deg C */
+	r = gf_cmd("enrollImage", T_ALGO, 1, c, sizeof(c), 0x98);
+	if (r) goto out;
+
+	uint32_t gid = *(uint32_t *)(c + 0x20);
+	*fid = *(uint32_t *)(c + 0x24);
+	*remaining = *(uint16_t *)(c + 0x2c);
+	printf("== first call: remaining=%d stage=%u finish_flag=%u\n", *remaining, c[0xac], c[0x88]);
+
+	if (press_count > 1 && c[0x88] >= 1) {
+		memset(b, 0, 0x2c);
+		*(uint32_t *)(b + 0x20) = gid;
+		*(uint32_t *)(b + 0x24) = *fid;
+		*(uint16_t *)(b + 0x28) = *remaining;
+		if (gf_cmd("finishEnroll", T_ALGO, 24, b, 0x2c, 0) == 0)
+			*remaining = 0;
+	}
+	if (*remaining == 0) {
+		memset(b, 0, 0x28);
+		*(uint32_t *)(b + 0x20) = gid;
+		*(uint32_t *)(b + 0x24) = *fid;
+		r = gf_cmd("saveTemplates", T_CORE, 9, b, 0x28, 0);
+		*saved = r == 0;
+		printf("== saveTemplates(group %u, finger %u) -> %d %s\n", gid, *fid, r,
+		       r ? "" : "ENROLLED OK");
+	} else if (c[0xac]) {
+		int r2 = gf_cmd("enrollImage(2)", T_ALGO, 1, c, sizeof(c), 0x98);
+		printf("== second call -> %d: remaining=%u stage=%u finish_flag=%u\n", r2,
+		       *(uint16_t *)(c + 0x2c), c[0xac], c[0x88]);
+	}
+	enroll_end(gid, *fid, *remaining);
+out:
+	if (env_int("GF_SLEEP", 1)) {
+		memset(b, 0, 0x20);
+		gf_cmd("sleep", T_SENSOR, 8, b, 0x20, 0);
+	}
+	return r;
 }
 
 static int load_ta(const char *path)
@@ -487,8 +596,11 @@ int main(int argc, char **argv)
 	static uint8_t sync[0x37b8];
 	int r, i;
 
-	/* Copy all output to ~/fp-re/gfctl.log as well as the terminal. */
-	FILE *tee = popen("tee /home/ander/fp-re/gfctl.log", "w");
+	/* Copy all output to GF_LOG (~/fp-re/gfctl.log) as well as the terminal. */
+	const char *log_path = getenv("GF_LOG") ? getenv("GF_LOG") : "/home/ander/fp-re/gfctl.log";
+	char tee_cmd[512];
+	snprintf(tee_cmd, sizeof(tee_cmd), "tee '%s'", log_path);
+	FILE *tee = popen(tee_cmd, "w");
 	if (tee) {
 		dup2(fileno(tee), 1);
 		dup2(fileno(tee), 2);
@@ -582,6 +694,11 @@ int main(int argc, char **argv)
 			hexdump(si + 0x208 + i * 18, idlen && idlen <= 18 ? idlen : 18);
 		}
 	}
+	memcpy(cfg, si + 0x20, sizeof(cfg));
+	printf("  config: enroll_samples[8]=%u [70]=%u [71]=%u [156]=%u [158]=%u [172]=0x%x"
+	       " [176]=%u [214]=%u [284]=%u aec[456]=%u\n",
+	       *(uint32_t *)(cfg + 8), cfg[70], cfg[71], cfg[156], cfg[158], cfg[172],
+	       cfg[176], cfg[214], cfg[284], *(uint32_t *)(cfg + 456));
 	memset(c, 0, 0x28);
 	gf_cmd("algoInit", T_ALGO, 0, c, 0x28, 8);
 
@@ -600,10 +717,6 @@ int main(int argc, char **argv)
 	}
 
 	const char *mode = argc > 1 ? argv[1] : "";
-	int enroll_state = 0;
-	/* The last presses need new areas of the finger (increase_rate > 0) and the TA answers
-	 * 1014 to half-covered pads; GF_ENROLL_STOP_AT=1 saves the template at 19/20. */
-	int stop_at = getenv("GF_ENROLL_STOP_AT") ? atoi(getenv("GF_ENROLL_STOP_AT")) : 0;
 	int do_enroll = !strcmp(mode, "enroll");
 	int do_auth = !strcmp(mode, "auth");
 	int do_cap = !strcmp(mode, "capture");
@@ -633,7 +746,7 @@ int main(int argc, char **argv)
 
 		int op = do_enroll ? 1 : 2;
 		int samples = do_enroll ? 160 : 5;
-		int remaining = -1;
+		int remaining = -1, saved = 0;
 		printf("== %s: press the lit circle and LIFT, moving the finger a\n"
 		       "   little each time (centre, edges, tip, rotate).\n", mode);
 		for (int s = 0; s < samples; s++) {
@@ -662,63 +775,27 @@ int main(int argc, char **argv)
 			} else {
 				printf("-- (no touch dev) capturing in 2 s\n");
 			}
-			if (do_capture(op)) { if (touchfd >= 0) wait_touch(0, 5000); continue; }
 			if (do_enroll) {
-				/* 1001/1 enrollImage (0xb8): valid_sensor_ids u64 @0x30.
-				 * reply @+0x2c = remaining presses. */
-				/* The request is an in/out struct the HAL keeps across presses
-				 * (io_enr_stage @0xac, remaining @0x2c, finger id @0x24...): zero it
-				 * only for the first press, otherwise every press starts a new enroll
-				 * (template_num grows, overlay=0, remaining stuck). */
-				if (!enroll_state) { memset(c, 0, 0xb8); enroll_state = 1; }
-				*(uint64_t *)(c + 0x30) = 1;   /* setEnrollSensorIds */
-				c[0x38] = 1;                    /* setFirstSensor(true) */
-				r = gf_cmd("enrollImage", T_ALGO, 1, c, 0xb8, 0x30);
-				{
-					int prev = remaining;
-					static int extra_after0;
-					if (r == 0) remaining = *(int *)(c + 0x20 + 0x0c);
-					if (r == 0 && g_rpc == 0 && remaining > 0) {
-						/* the TA's own count is 0 but the reply still says 1: the
-						 * finger is only added to the TA's list on the NEXT accepted
-						 * press (reply -> 0); keep pressing, give up after 6 */
-						printf("== TA count is 0, reply says %d: one more press (%d/6)\n", remaining, ++extra_after0);
-						if (extra_after0 >= 6) { printf("== giving up forcing\n"); remaining = 0; }
-					}
-					g_rpc = -1;
-					if (r != 0 || g_logo)
-						snprintf(g_msg, sizeof g_msg, "No valida: apoya la yema entera y firme");
-					else if (prev >= 0 && remaining < prev)
-						snprintf(g_msg, sizeof g_msg, "Contada (area nueva %d%%)", g_inc < 0 ? 0 : g_inc);
-					else
-						snprintf(g_msg, sizeof g_msg, "Repetida: mueve el dedo a otra zona");
-					g_inc = g_ov = g_q = -1; g_logo = 0;
-				}
-				if (r == 0) {
-					/* HAL onAfterEnrollNotify -> DelmarAlgo::enrollEnd(gid, fid, remaining):
-					 * 1001/29 (0x2c): gid @0x20, fid @0x24, sensor temperature u16 @0x28
-					 * (Sensor::detectTemperature, 0 here), remaining u16 @0x2a. */
-					uint8_t e[0x2c];
-					/* HAL onAfterEnrollAlgo sends 1001/24 first (same layout: gid, fid,
-					 * u16 @0x28 = enroll context counter, 0 here). GF_EE24=0 skips it. */
-					if (!getenv("GF_EE24") || atoi(getenv("GF_EE24"))) {
-						memset(e, 0, sizeof(e));
-						*(uint32_t *)(e + 0x20) = *(uint32_t *)(c + 0x20);
-						*(uint32_t *)(e + 0x24) = *(uint32_t *)(c + 0x24);
-						gf_cmd("enrollAfterAlgo", T_ALGO, 24, e, sizeof(e), 0);
-					}
-					memset(e, 0, sizeof(e));
-					*(uint32_t *)(e + 0x20) = *(uint32_t *)(c + 0x20);
-					*(uint32_t *)(e + 0x24) = *(uint32_t *)(c + 0x24);
-					*(uint16_t *)(e + 0x2a) = (uint16_t)remaining;
-					gf_cmd("enrollEnd", T_ALGO, 29, e, sizeof(e), 0);
-				}
-				printf("== enroll sample %d -> %d, remaining=%d stage=%d finger_id=%u\n",
-				       s, r, remaining, c[0xac], *(uint32_t *)(c + 0x24));
-				if (r == 0 && remaining >= 0 && remaining <= stop_at) {
+				int prev = remaining;
+				uint32_t fid = 0;
+				g_logo = 0; g_inc = g_ov = g_q = -1;
+				r = enroll_press(&remaining, &fid, &saved);
+				if (r != 0 || g_logo)
+					snprintf(g_msg, sizeof g_msg, "No valida: apoya la yema entera y firme");
+				else if (prev < 0 || remaining < prev)
+					snprintf(g_msg, sizeof g_msg, "Contada");
+				else
+					snprintf(g_msg, sizeof g_msg, "Repetida: mueve el dedo a otra zona");
+				printf("== enroll sample %d -> %d, remaining=%d finger_id=%u\n",
+				       s, r, remaining, fid);
+				if (remaining == 0) {
+					write_status(remaining);
 					if (touchfd >= 0) wait_touch(0, 5000);
 					break;
 				}
+			} else if (do_capture(op)) {
+				if (touchfd >= 0) wait_touch(0, 5000);
+				continue;
 			} else if (do_auth) {
 				/* 1001/2 authImage (0xb8): valid_sensor_ids u64 @0x90.
 				 * result 0 = match, 1008 = no match. */
@@ -731,37 +808,14 @@ int main(int argc, char **argv)
 			if (touchfd >= 0) wait_touch(0, 5000); /* finger up */
 		}
 
-		if (do_enroll) {
-			if (remaining < 0 || remaining > stop_at) {
-				printf("== enroll INCOMPLETE (remaining=%d); not saving\n",
-				       remaining);
-			} else {
-				/* 1000/4 postEnroll, then persist the template set. */
-				/* group_id @0x20 and finger_id @0x24 of the enrollImage reply identify
-				 * the finger; saveTemplates(gid, fid) takes them at the same offsets
-				 * (0 / 0 gives 1049 FINGER_NOT_EXIST). */
-				uint32_t gid = *(uint32_t *)(c + 0x20), fid = *(uint32_t *)(c + 0x24);
-				printf("== saving finger: group %u finger_id %u\n", gid, fid);
-				if (remaining > 0) {
-					/* Closing an enroll early (GF_ENROLL_STOP_AT): tell the TA it is over. */
-					uint8_t e[0x2c];
-					memset(e, 0, sizeof(e));
-					*(uint32_t *)(e + 0x20) = gid;
-					*(uint32_t *)(e + 0x24) = fid;
-					gf_cmd("enrollEnd(final)", T_ALGO, 29, e, sizeof(e), 0);
-				}
-				memset(c, 0, 0x20);
-				gf_cmd("postEnroll", T_CORE, 4, c, 0x20, 0);
-				memset(c, 0, 0x28);
-				*(uint32_t *)(c + 0x20) = gid;
-				*(uint32_t *)(c + 0x24) = fid;
-				r = gf_cmd("saveTemplates", T_CORE, 9, c, 0x28, 0);
-				printf("== saveTemplates -> %d %s\n", r,
-				       r ? "" : "ENROLLED OK");
-			}
-		}
 		memset(c, 0, 0x20);
 		gf_cmd("cancel", T_CORE, 8, c, 0x20, 0);
+		if (do_enroll) {
+			memset(c, 0, 0x20);
+			gf_cmd("postEnroll", T_CORE, 4, c, 0x20, 0);
+			printf("== enroll %s (remaining=%d, %u good captures)\n",
+			       saved ? "SAVED" : "NOT SAVED", remaining, press_count);
+		}
 		fp_hbm(0);                 /* leave global HBM */
 		if (touchfd >= 0) close(touchfd);
 	}
@@ -772,7 +826,7 @@ unload:
 off:
 	fp_ioctl(FP_IOC_POWER_OFF, "power off");
 	fflush(stdout);
-	chown("/home/ander/fp-re/gfctl.log", 1000, 1000);
+	chown(log_path, 1000, 1000);
 	if (tee) { close(1); close(2); pclose(tee); }
 	return 0;
 }

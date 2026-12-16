@@ -1,0 +1,18 @@
+[Unit]
+Description=Keep the IPA (mobile data) out of runtime suspend (RedMagic 9S Pro)
+# Workaround, 2026-12-15: ipa_runtime_suspend() can wait forever for a TX
+# transaction that never completes (gsi_channel_suspend), which blocks the
+# driver until a reboot. Remove once the driver is fixed.
+# Never start it by hand with the IPA already stuck: the write would block.
+After=systemd-modules-load.service
+Before=nx769j-rmtfs.service ModemManager.service nx769j-mobile-data.service
+ConditionPathExists=/sys/bus/platform/devices/3f40000.ipa/power/control
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "echo on > /sys/bus/platform/devices/3f40000.ipa/power/control"
+TimeoutStartSec=10
+
+[Install]
+WantedBy=multi-user.target

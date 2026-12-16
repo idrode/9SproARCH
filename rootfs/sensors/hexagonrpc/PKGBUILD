@@ -1,0 +1,35 @@
+# hexagonrpcd for the RedMagic 9S Pro: upstream plus the patch that lets the
+# sensors PD save its registry. libssc and iio-sensor-proxy (with libssc) are
+# in Arch's extra: only this one has to be built.
+# Build: makepkg -f ; install: see ../nx769j-sensors-migrate
+pkgname=hexagonrpc
+pkgver=0.5.0.r20260915
+pkgrel=1
+_commit=da7a3742ab8d5273a281b70ee11f16fb2cb6a690
+pkgdesc="FastRPC file server for Qualcomm DSPs (writable sensors registry)"
+url="https://github.com/linux-msm/hexagonrpc"
+arch=(aarch64)
+license=(GPL-3.0-or-later)
+depends=(glibc)
+makedepends=(git meson)
+options=(!debug)
+source=("git+$url.git#commit=$_commit"
+  hexagonrpcd-registry-write.patch)
+sha256sums=(SKIP
+  83dd9b9faf5b7dc3ecb2e128dc3345c6ac69ddd7e555f030b7745cc5d089f9b6)
+
+prepare() {
+  patch -d hexagonrpc -Np1 -i "$srcdir/hexagonrpcd-registry-write.patch"
+}
+
+build() {
+  arch-meson hexagonrpc build
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  # Our own nx769j-sensors.service starts it. Upstream's units would start a
+  # second one for the same PD.
+  rm -r "$pkgdir/usr/lib/systemd"
+}

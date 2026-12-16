@@ -1,0 +1,62 @@
+#!/bin/sh
+# Sensors: from the copies built by hand in /usr/local to packages.
+# libssc and iio-sensor-proxy come from Arch's extra; hexagonrpc is ours
+# (hexagonrpc/PKGBUILD). Run as root with the package's path:
+#   nx769j-sensors-migrate hexagonrpc-*.pkg.tar.*
+#   nx769j-sensors-migrate --undo
+# It does not touch the running sensors PD (a restart could take the ADSP
+# down, and battery and sound with it): the change is used from the next boot.
+set -e
+BAK=/var/lib/nx769j-sensors-usrlocal.tar
+UNIT=/etc/systemd/system/nx769j-sensors.service
+[ "$(id -u)" = 0 ] || { echo "Hace falta sudo"; exit 1; }
+
+if [ "$1" = --undo ]; then
+	[ -s "$BAK" ] || { echo "No hay copia en $BAK"; exit 1; }
+	pacman -R --noconfirm iio-sensor-proxy libssc hexagonrpc
+	tar -xpf "$BAK" -C /
+	mv "$BAK" "$BAK.old"
+	ldconfig; systemctl daemon-reload; udevadm control --reload
+	echo "Deshecho. Reinicia el móvil cuando puedas."
+	exit 0
+fi
+
+[ -f "$1" ] || { echo "Falta el paquete hexagonrpc-*.pkg.tar.*"; exit 1; }
+[ ! -e "$BAK" ] || { echo "Ya se hizo: existe $BAK"; exit 1; }
+# everything downloaded before anything is moved
+pacman -Sw --noconfirm libssc iio-sensor-proxy
+
+list=$(mktemp)
+for f in \
+	usr/local/bin/hexagonrpcd usr/local/bin/monitor-sensor usr/local/bin/ssccli \
+	usr/local/lib/libhexagonrpc.so usr/local/lib/libhexagonrpc.so.0.5 \
+	usr/local/lib/libssc.so usr/local/lib/libssc.so.2 \
+	usr/local/lib/pkgconfig/libssc.pc \
+	usr/local/lib/girepository-1.0/SSC-2.typelib usr/local/share/gir-1.0/SSC-2.gir \
+	usr/local/lib/python3.14/site-packages/ssc_server \
+	usr/local/lib/systemd/system/hexagonrpcd-adsp-rootpd.service \
+	usr/local/lib/systemd/system/hexagonrpcd-adsp-sensorspd.service \
+	usr/local/lib/systemd/system/hexagonrpcd-sdsp.service \
+	usr/local/libexec/hexagonrpc usr/local/libexec/iio-sensor-proxy \
+	usr/local/libexec/installed-tests/libssc usr/local/include/libssc \
+	usr/local/share/man/man1/hexagonrpcd.1 \
+	usr/local/share/dbus-1/system.d/net.hadess.SensorProxy.conf \
+	etc/systemd/system/iio-sensor-proxy.service \
+	usr/lib/udev/rules.d/80-iio-sensor-proxy.rules \
+	usr/share/polkit-1/actions/net.hadess.SensorProxy.policy
+do
+	[ ! -e "/$f" ] || echo "$f"
+done > "$list"
+tar -cpf "$BAK.tmp" -C / -T "$list" "${UNIT#/}"
+mv "$BAK.tmp" "$BAK"
+back() { echo "Ha fallado: vuelvo a dejarlo como estaba"; tar -xpf "$BAK" -C /; rm -f "$BAK"; ldconfig; systemctl daemon-reload; }
+trap back EXIT
+while read -r f; do rm -r "/${f:?}"; done < "$list"
+pacman -S --noconfirm libssc iio-sensor-proxy
+pacman -U --noconfirm "$1"
+sed -i 's|/usr/local/bin/hexagonrpcd|/usr/bin/hexagonrpcd|' "$UNIT"
+trap - EXIT
+rm -f "$list"
+ldconfig; systemctl daemon-reload; udevadm control --reload
+echo "Hecho. Se usa desde el próximo reinicio. Comprueba entonces que gira la pantalla."
+echo "Para volver: este mismo guion con --undo"

@@ -204,3 +204,17 @@ Leído en `libgf_hal.so` (`FingerprintCore::onEnrollDownEvt` y las versiones Del
   `fp-test.sh`: `GFCTL=` para usar otro binario.
 - Qué mirar en el registro: la línea `config:` (valores que antes no se leían), `first call` / `second call`, y si al
   final sale `ENROLLED OK` o sigue `fingerFeatureRegister err`.
+
+### Plan B (2026-12-16): exposición y volcado de lo que ve el sensor (compilado, **sin probar**)
+
+Solo si la secuencia del HAL no basta. Leído de `libgf_hal.so`, en `tools/gfctl.c`, apagado si no se pide:
+
+- **Exposición.** `1002/106` la lee y `1002/105` la cambia (0x40 bytes: `float` en +0x20, `u8` en +0x3c).
+  El HAL rechaza menos de 0,5. No se sabe la unidad: por eso `GF_EXPO=x1.5` multiplica el valor actual
+  (`GF_EXPO=<número>` lo fija). La autoexposición (`GF_AEC`) puede volver a cambiarla.
+- **Volcado.** `1004/0` (0x64104 bytes): +0x24 = primer trozo, +0x28 = qué (0 dispositivo, 1 registro,
+  2 autenticación), +0x2c = byte al azar. Respuesta: datos desde +0x2c (hasta 0x64000), longitud en +0x6402c,
+  total en +0x64030, «quedan más» en +0x64034; cada par de bytes viene intercambiado y con XOR de ese byte.
+  `GF_DUMP=<carpeta>` guarda un fichero por pulsación. **Puede contener imágenes de la huella**: carpeta en RAM,
+  borrarla al acabar y no sacarla del teléfono. No se sabe si la TA lo entrega cifrado.
+- En el móvil: `sudo bash ~/fp-re/planb/huella2.sh e|f|g` (más exposición, menos, volcado a `/run/gf-dump`).

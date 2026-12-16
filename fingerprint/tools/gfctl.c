@@ -38,6 +38,7 @@
 #define T_CORE 1000
 #define T_ALGO 1001
 #define T_SENSOR 1002
+#define T_DUMP 1004
 #define T_SYNC 1012
 
 #define PAYLOAD_SIZE (2u << 20)
@@ -371,6 +372,91 @@ static int env_int(const char *name, int def)
 {
 	const char *v = getenv(name);
 	return v && *v ? atoi(v) : def;
+}
+
+/* 1002/105 and 1002/106 (DelmarSensor::setExposureTime / getExposureTime), request of 0x40:
+ * float at +0x20, u8 at +0x3c (second argument of the HAL method, which its one-argument
+ * version leaves at the default). The HAL refuses anything under 0.5. The unit is not known;
+ * the value read back before the first change gives the scale.
+ * GF_EXPO=<float> sets it, GF_EXPO=xN multiplies the current value by N. */
+static void exposure(void)
+{
+	uint8_t b[0x40];
+	const char *v = getenv("GF_EXPO");
+	float cur = 0, want;
+
+	if (!v || !*v) return;   /* nothing asked: keep the HAL's sequence as it is */
+	memset(b, 0, sizeof(b));
+	if (gf_cmd("getExposureTime", T_SENSOR, 106, b, sizeof(b), 0) == 0)
+		memcpy(&cur, b + 0x20, 4);
+	printf("== exposure now: %f\n", cur);
+	want = *v == 'x' ? cur * strtof(v + 1, NULL) : strtof(v, NULL);
+	if (!(want >= 0.5f)) {
+		printf("== exposure %f refused (the HAL needs 0.5 or more)\n", want);
+		return;
+	}
+	memset(b, 0, sizeof(b));
+	memcpy(b + 0x20, &want, 4);
+	b[0x3c] = env_int("GF_EXPO_FLAG", 0);
+	gf_cmd("setExposureTime", T_SENSOR, 105, b, sizeof(b), 0);
+	memset(b, 0, sizeof(b));
+	if (gf_cmd("getExposureTime", T_SENSOR, 106, b, sizeof(b), 0) == 0)
+		memcpy(&cur, b + 0x20, 4);
+	printf("== exposure asked %f, now %f\n", want, cur);
+}
+
+/* HalDump::getDumpData, 1004/0, request of 0x64104: first chunk flag at +0x24, what to dump at
+ * +0x28 (0 device info, 1 enroll, 2 authenticate), one random byte at +0x2c. The reply has the
+ * data from +0x2c (at most 0x64000 a time), its length at +0x6402c, the total at +0x64030 and
+ * at +0x64034 whether more follows. The data comes with every pair of bytes swapped and XORed
+ * with the random byte (HalSecurityUtils::proguardBuffer).
+ * GF_DUMP=<dir> writes one file per press there. THE FILES CAN HOLD FINGERPRINT IMAGES: use a
+ * directory in RAM, delete them when done, never copy them off the phone. */
+#define DUMP_MAX 0x64000u
+static void dump_data(int op, int n)
+{
+	static uint8_t d[0x64104];
+	const char *dir = getenv("GF_DUMP");
+	char path[256];
+	uint32_t total = 0, done = 0;
+	int fd, first = 1;
+
+	if (!dir || !*dir) return;
+	snprintf(path, sizeof(path), "%s/op%d-%03d.bin", dir, op, n);
+	memset(d, 0, sizeof(d));
+	for (;;) {
+		uint8_t key = (uint8_t)now_ms();
+		uint32_t len;
+
+		memset(d + 0x2c, 0, DUMP_MAX);
+		*(uint32_t *)(d + 0x24) = first;
+		*(uint32_t *)(d + 0x28) = op;
+		d[0x2c] = key;
+		if (gf_cmd("getDumpData", T_DUMP, 0, d, sizeof(d), 0)) return;
+		len = *(uint32_t *)(d + 0x6402c);
+		if (first) total = *(uint32_t *)(d + 0x64030);
+		if (!len || len > DUMP_MAX || done + len > total) {
+			printf("== dump: odd length %u (done %u of %u)\n", len, done, total);
+			return;
+		}
+		for (uint32_t i = 0; i + 1 < len; i += 2) {
+			uint8_t a = d[0x2c + i];
+			d[0x2c + i] = d[0x2c + i + 1] ^ key;
+			d[0x2c + i + 1] = a ^ key;
+		}
+		if (len & 1) d[0x2c + len - 1] ^= key;
+		fd = open(path, O_CREAT | O_WRONLY | O_NOFOLLOW | (first ? O_TRUNC : O_APPEND), 0600);
+		if (fd < 0 || write(fd, d + 0x2c, len) != (ssize_t)len) {
+			perror(path);
+			if (fd >= 0) close(fd);
+			return;
+		}
+		close(fd);
+		done += len;
+		first = 0;
+		if (!*(uint32_t *)(d + 0x64034) || done >= total) break;
+	}
+	printf("== dump: %s, %u bytes\n", path, done);
 }
 
 /* one capture: captureImage(op) then readImage. op 1=enroll, 2=auth. */
@@ -716,6 +802,7 @@ int main(int argc, char **argv)
 		gf_cmd("enumerate", T_CORE, 7, c, 0x74, 0x54);
 	}
 
+	exposure();
 	const char *mode = argc > 1 ? argv[1] : "";
 	int do_enroll = !strcmp(mode, "enroll");
 	int do_auth = !strcmp(mode, "auth");
@@ -788,6 +875,7 @@ int main(int argc, char **argv)
 					snprintf(g_msg, sizeof g_msg, "Repetida: mueve el dedo a otra zona");
 				printf("== enroll sample %d -> %d, remaining=%d finger_id=%u\n",
 				       s, r, remaining, fid);
+				dump_data(1, s);
 				if (remaining == 0) {
 					write_status(remaining);
 					if (touchfd >= 0) wait_touch(0, 5000);
@@ -804,6 +892,7 @@ int main(int argc, char **argv)
 				r = gf_cmd("authImage", T_ALGO, 2, c, 0xb8, 0x30);
 				printf("== auth %d -> %d (%s)\n", s, r,
 				       r == 0 ? "MATCH" : r == 1008 ? "no match" : "?");
+				dump_data(2, s);
 			}
 			if (touchfd >= 0) wait_touch(0, 5000); /* finger up */
 		}

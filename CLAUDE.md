@@ -55,6 +55,14 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-15 (18:56): song playing in the island, with a small player (from the laptop)
+
+- `Media.qml` (new singleton): Lemon's MPRIS player (bus name `org.mpris.MediaPlayer2.sonora`, identity "Lemon"), and `shown`: while it plays and 60 s after a pause. Other players (browsers) are left out on purpose.
+- `Island.qml`: closed, it shows the cover and title of that song; a tap then opens `MiniPlayer.qml` (new: previous / play / next, progress to drag) instead of the card; a pull down still opens the card. `expanded` now means card or small player, `cardOpen` only the card. `CoverArt.qml` (new): the rounded cover. Without a song the island is as before.
+- `shell.qml`: `qs ipc call island player`.
+- Icons of 32 px need `renderType: Text.NativeRendering`: the default renderer leaves holes in filled Material Symbols.
+- Checked on the phone with `hyprctl taptest`: open, seek, play, tap outside. Not checked: the neo theme, landscape. Backups `{Island,shell}.qml.bak-2026-12-15-media`.
+
 ### 2026-12-15: themes, and a neobrutalist one in red and white (on the phone)
 
 - New page **Tema** (first) in the Hyprland menu of the quick settings: "negro" (as before) or "neo" (square corners, 3 px black lines, hard shadows; palette red / white, user's choice). Kept in `~/.local/state/nx769j-theme`. By IPC: `qs ipc call theme set negro|neo`, `theme get`; also new `panel page N`, `island page N`.

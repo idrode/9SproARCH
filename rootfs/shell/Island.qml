@@ -13,6 +13,9 @@
 // springs to open (with a little bounce) or eases closed, depending on the
 // direction you were pulling. Open, a drag up anywhere (card or screen)
 // closes it the same way. A tap opens it, a tap outside closes it.
+// With a song playing in Lemon (Media.qml) the closed capsule shows its
+// cover and title, and a tap grows it only a little, into a small player
+// (`mini`, MiniPlayer.qml); a pull down still opens the whole card.
 // (Quick settings live in QuickPanel.qml, pulled from the bar's right part.)
 //
 // One full-screen transparent layer holds both states, so the morph is just
@@ -32,7 +35,31 @@ PanelWindow {
     // ── State: 0 closed .. 1 open, past 1 stretched ─────────────────────
     property real progress: 0
     property bool dragging: false
-    readonly property bool expanded: progress > 0.001 || dragging
+    readonly property bool cardOpen: progress > 0.001 || dragging
+    readonly property bool expanded: cardOpen || miniOpen      // the card or the small player
+    // the small player: 0 closed .. 1 open (past 1 while it bounces)
+    property bool miniOpen: false
+    property real mini: 0
+    readonly property real m: Math.max(0, Math.min(1, mini))
+    SpringAnimation { id: miniSpring; target: root; property: "mini"; to: 1
+                      spring: 3.2; damping: 0.32; mass: 1; epsilon: 0.002 }
+    NumberAnimation { id: miniEase; target: root; property: "mini"; to: 0
+                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
+    function openMini() {
+        if (!Media.shown) return
+        miniOpen = true
+        miniEase.stop(); miniSpring.restart()
+    }
+    function closeMini() {
+        if (!miniOpen) return
+        miniOpen = false
+        miniSpring.stop(); miniEase.restart()
+    }
+    Binding { target: Media; property: "held"; value: root.miniOpen }
+    Connections {
+        target: Media
+        function onShownChanged() { if (!Media.shown) root.closeMini() }    // Lemon closed
+    }
     readonly property real p: Math.max(0, Math.min(1, progress))   // the morph, 0..1
     readonly property real stretchPx: Math.max(0, progress - 1) * 220
 
@@ -66,10 +93,10 @@ PanelWindow {
     // the open card is never scaled
     readonly property real showK: expanded ? 1 : showP
 
-    function open()   { easeClose.stop(); springOpen.restart() }
+    function open()   { closeMini(); easeClose.stop(); springOpen.restart() }
     function openWallpapers() { openPage(2) }
     function openPage(i) { page = i; pager.positionViewAtIndex(i, ListView.Beginning); pager.currentIndex = i; open() }
-    function close()  { springOpen.stop(); easeClose.restart() }
+    function close()  { closeMini(); springOpen.stop(); easeClose.restart() }
     function toggle() { progress > 0.5 ? close() : open() }
 
     // ── Dragging: finger px <-> progress ────────────────────────────────
@@ -134,7 +161,7 @@ PanelWindow {
             }
         }
         DragHandler {
-            enabled: root.expanded
+            enabled: root.cardOpen
             target: null
             xAxis.enabled: false
             dragThreshold: 8
@@ -153,6 +180,9 @@ PanelWindow {
     readonly property real compactY: Theme.barTop + (Theme.barHeight - Theme.barTop - compactHeight) / 2
     readonly property real openHeight: card.implicitHeight + 36
     function mix(a, b) { return a + (b - a) * root.p }
+    // what the card grows from: the capsule or the small player
+    function base(a, b) { return a + (b - a) * root.mini }
+    readonly property real miniHeight: player.implicitHeight + 32
 
     Rectangle {     // neo: its hard shadow (a child would be clipped)
         visible: Theme.neo && capsule.visible
@@ -170,12 +200,12 @@ PanelWindow {
     Rectangle {
         id: capsule
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.horizontalCenterOffset: root.mix(root.compactShift, 0)
-        y: root.mix(root.compactY, 8)
+        anchors.horizontalCenterOffset: root.mix(root.base(root.compactShift, 0), 0)
+        y: root.mix(root.base(root.compactY, 8), 8)
         // stretched: longer, and a touch wider, like a membrane pulled down
-        width:  root.mix(root.compactWidth, root.cardWidth) + root.stretchPx * 0.06
-        height: root.mix(root.compactHeight, root.openHeight) + root.stretchPx
-        radius: Theme.r(root.mix(root.compactHeight / 2, 40))
+        width:  root.mix(root.base(root.compactWidth, root.cardWidth), root.cardWidth) + root.stretchPx * 0.06
+        height: root.mix(root.base(root.compactHeight, root.miniHeight), root.openHeight) + root.stretchPx
+        radius: Theme.r(root.mix(root.base(root.compactHeight / 2, 34), 40))
         // black, no border (iPhone); neo: white
         color: !Theme.neo ? "#000000" : root.expanded ? Theme.qsPanel : Theme.islandBack
         Behavior on color { enabled: Theme.neo; ColorAnimation { duration: 180 } }
@@ -190,7 +220,7 @@ PanelWindow {
         }
         clip: true
 
-        TapHandler { enabled: !root.expanded; onTapped: root.open() }
+        TapHandler { enabled: !root.expanded; onTapped: Media.shown ? root.openMini() : root.open() }
         DragHandler {
             target: null
             xAxis.enabled: false
@@ -199,7 +229,35 @@ PanelWindow {
             onActiveTranslationChanged: if (active) root.dragMove(activeTranslation.y)
         }
 
-        // Closed: empty, just the black capsule (user request).
+        // Closed: empty, just the black capsule (user request), but for the
+        // song playing: cover and title.
+        Row {
+            x: 9
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 9
+            opacity: Media.shown ? Math.max(0, 1 - Math.max(root.m, root.p) * 3) : 0
+            visible: opacity > 0
+            Behavior on opacity { enabled: !root.expanded; NumberAnimation { duration: Theme.animNormal } }
+            CoverArt { size: 30; radius: Theme.r(15) }
+            Label {
+                width: root.compactWidth - 30 - 9 - 9 - 16
+                anchors.verticalCenter: parent.verticalCenter
+                text: Media.title
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+            }
+        }
+
+        // ── A little open: the player ───────────────────────────────────
+        MiniPlayer {
+            id: player
+            x: 16; y: 16
+            width: root.cardWidth - 32      // fixed: no reflow while it grows
+            active: root.miniOpen
+            enabled: root.miniOpen && !root.cardOpen
+            opacity: Math.max(0, (root.m - 0.35) / 0.65) * Math.max(0, 1 - root.p * 3)
+            visible: opacity > 0
+        }
 
         // ── Open: the card (one panel after another, in a column) ───────
         ColumnLayout {
@@ -268,6 +326,6 @@ PanelWindow {
     // ── System state, polled only while the card is open ────────────────
     SysInfo {
         id: sysInfo
-        active: root.expanded && root.pages[root.page] !== undefined && root.pages[root.page].k === "sys"
+        active: root.cardOpen && root.pages[root.page] !== undefined && root.pages[root.page].k === "sys"
     }
 }

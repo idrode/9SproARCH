@@ -69,10 +69,10 @@ PanelWindow {
                       spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
     NumberAnimation { id: easeClose; target: root; property: "progress"; to: 0
                       duration: Theme.animShrink; easing.type: Easing.OutCubic }
-    // pages, swiped sideways: date, system, then the wallpapers 8 by 8
+    // pages, swiped sideways: date, system, notices, then the wallpapers 8 by 8
     property int page: 0                       // the last one seen: reopens there
     readonly property var pages: {
-        const p = [{ k: "date" }, { k: "sys" }]
+        const p = [{ k: "date" }, { k: "sys" }, { k: "notif" }]
         const n = Math.max(1, Math.ceil(wallFiles.count / 8))
         for (let i = 0; i < n; i++) p.push({ k: "wall", start: i * 8 })
         return p
@@ -91,10 +91,37 @@ PanelWindow {
     // The animated value lives in Status (barShow), shared with the bar.
     readonly property real showP: Status.barShow
     // the open card is never scaled
-    readonly property real showK: expanded ? 1 : showP
+    readonly property real showK: expanded ? 1 : Math.max(showP, bell)
+
+    // the side switch was moved (Silence.qml): the closed capsule shows the
+    // bell for a moment, also with the bar hidden
+    property bool bellOn: false
+    property real bell: bellOn ? 1 : 0
+    Behavior on bell { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Connections {
+        target: Silence
+        function onMovedChanged() { root.bellOn = true; bellTimer.restart() }
+    }
+    Timer { id: bellTimer; interval: 2000; onTriggered: root.bellOn = false }
 
     function open()   { closeMini(); easeClose.stop(); springOpen.restart() }
-    function openWallpapers() { openPage(2) }
+    function pageOf(k) { return pages.findIndex(x => x.k === k) }
+    function openWallpapers() { openPage(pageOf("wall")) }
+    function openNotices() { openPage(pageOf("notif")) }
+    // a page with a list that scrolls: the card's drag must not take the
+    // finger away from it (the dots and the dimmed screen still close)
+    readonly property bool scrolls: !!(pager.currentItem && pager.currentItem.item && pager.currentItem.item.scrolls)
+    readonly property int dragGrab: scrolls
+        ? PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
+        : PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
+          | PointerHandler.ApprovesTakeOverByAnything
+    Connections {       // the updates' banner was tapped
+        target: Updates
+        function onAsked() {
+            root.openNotices()
+            Qt.callLater(() => { const i = pager.currentItem; if (i && i.item && i.item.showUpdates) i.item.showUpdates() })
+        }
+    }
     function openPage(i) { page = i; pager.positionViewAtIndex(i, ListView.Beginning); pager.currentIndex = i; open() }
     function close()  { closeMini(); springOpen.stop(); easeClose.restart() }
     function toggle() { progress > 0.5 ? close() : open() }
@@ -162,6 +189,7 @@ PanelWindow {
         }
         DragHandler {
             enabled: root.cardOpen
+            grabPermissions: root.dragGrab
             target: null
             xAxis.enabled: false
             dragThreshold: 8
@@ -222,6 +250,7 @@ PanelWindow {
 
         TapHandler { enabled: !root.expanded; onTapped: Media.shown ? root.openMini() : root.open() }
         DragHandler {
+            grabPermissions: root.dragGrab
             target: null
             xAxis.enabled: false
             dragThreshold: 6
@@ -235,7 +264,7 @@ PanelWindow {
             x: 9
             anchors.verticalCenter: parent.verticalCenter
             spacing: 9
-            opacity: Media.shown ? Math.max(0, 1 - Math.max(root.m, root.p) * 3) : 0
+            opacity: Media.shown ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) : 0
             visible: opacity > 0
             Behavior on opacity { enabled: !root.expanded; NumberAnimation { duration: Theme.animNormal } }
             CoverArt { size: 30; radius: Theme.r(15) }
@@ -245,6 +274,23 @@ PanelWindow {
                 text: Media.title
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
+            }
+        }
+
+        // Closed, the side switch just moved: silenced or not.
+        Row {
+            anchors.centerIn: parent
+            spacing: 8
+            opacity: root.bell * Math.max(0, 1 - Math.max(root.m, root.p) * 3)
+            visible: opacity > 0
+            BarGlyph {
+                text: Silence.on ? "\u{F009B}" : "\u{F009A}"     // bell_off / bell
+                color: Silence.on ? Theme.fg : Theme.qsMintText
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Label {
+                text: Silence.on ? "Silencio" : "Sonido"
+                anchors.verticalCenter: parent.verticalCenter
             }
         }
 
@@ -289,7 +335,8 @@ PanelWindow {
                     width: card.width
                     height: item ? item.implicitHeight : 0
                     sourceComponent: modelData.k === "date" ? datePage
-                                   : modelData.k === "sys" ? sysPage : wallPage
+                                   : modelData.k === "sys" ? sysPage
+                                   : modelData.k === "notif" ? notifPage : wallPage
                     property int wallStart: modelData.start || 0
                 }
             }
@@ -312,6 +359,7 @@ PanelWindow {
 
     Component { id: datePage; DatePage { viewWidth: card.width } }
     Component { id: sysPage; SysHtopView { sysState: sysInfo; viewWidth: card.width; viewHeight: 112 } }
+    Component { id: notifPage; NotifPage { viewWidth: card.width; maxHeight: root.height * 0.6; onLeave: root.close() } }
     Component { id: wallPage; WallpaperPage { files: wallFiles; viewWidth: card.width; start: parent ? parent.wallStart : 0 } }
 
     // a drag whose "let go" got lost (touch grab taken away): never stay

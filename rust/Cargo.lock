@@ -656,6 +656,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nx769j-switch"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "nx769j-wait-sns"
 version = "0.1.0"
 dependencies = [

@@ -55,6 +55,18 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-16: silence switch, notices and updates in the island, sensor packages (from the laptop; **nothing installed yet**)
+
+- **Island**: new third page, "Avisos" (`NotifPage.qml`): the notifications kept, with × and "Borrar todo", and on top the packages to update (`UpdatesCard.qml`), unfolded with old -> new version and a note on the risky ones (modemmanager, quickshell, qt6, hyprland). Wallpapers are now page 3+. "Actualizar" opens `pacman -Syu` in kitty. `qs ipc call island notices`, `qs ipc call updates check|count|open`.
+- A page with a list that scrolls sets `scrolls`: the card's DragHandlers then may not take the finger from it (`dragGrab`). Such a page closes from the dots or the dimmed screen. **In QML IPC a function cannot be called `show`**: `qs ipc call X show` lists the target instead.
+- `nx769j-updates check` uses its own database copy in `~/.cache`: never `pacman -Sy` alone (partial upgrades).
+- **Side switch = silence**: `nx769j-switch` (Rust), `Silence.qml`, udev rule 94.
+- **Sensors**: the published `hexagonrpcd-registry-write.patch` lacked `hexagonfs_writable.c` and did not build; complete now (same files as on the phone). Arch's extra has libssc 0.4.4 and iio-sensor-proxy 3.9 built with it, so only hexagonrpc needs a PKGBUILD. Change over: `sudo sh ~/sensores/a.sh` on the phone, then reboot.
+- **Kernel**: patch 0032 (drop `regulator_ignore_unused`) would turn nothing off: by reading the code, the 19 rails without a user report an unknown state, which `regulator_late_cleanup` takes as off. Suspect now: our DTS forces PWM on 9 supplies (7 SMPS + 2 BOB), also asleep.
+- `nx769j-ipa-awake.service` and `90-nx769j-hung-task.conf`: workaround for the IPA suspend hang (see `rootfs/README.md`).
+- Checked off screen (headless sway, mouse): both themes, landscape, scroll, dismiss. Not checked: the phone, a finger.
+- `~/.local/bin` scripts and shell go in with `instalar-isla.sh` on the laptop (backups `*.bak-isla`).
+
 ### 2026-12-15 (18:56): song playing in the island, with a small player (from the laptop)
 
 - `Media.qml` (new singleton): Lemon's MPRIS player (bus name `org.mpris.MediaPlayer2.sonora`, identity "Lemon"), and `shown`: while it plays and 60 s after a pause. Other players (browsers) are left out on purpose.

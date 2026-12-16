@@ -93,7 +93,8 @@ ShellRoot {
                 function close()  { island.close() }
                 function player() { island.openMini() }     // the song's small player
                 function wallpapers() { island.openWallpapers() }
-                function page(i: int) { island.openPage(i) }    // 0 date, 1 system, 2... wallpapers
+                function page(i: int) { island.openPage(i) }    // 0 date, 1 system, 2 notices, 3... wallpapers
+                function notices() { island.openNotices() }
             }
         }
     }

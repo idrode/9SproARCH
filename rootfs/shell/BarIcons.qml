@@ -1,4 +1,4 @@
-// Right side of the status bar: Tailscale (only while up), Bluetooth, mobile
+// Right side of the status bar: Tailscale (only while up), silence, Bluetooth, mobile
 // network, wifi, battery.
 // Used by the bar (StatusBar.qml) and, in the same place, by the quick
 // settings while they cover it (QuickPanel.qml).
@@ -17,6 +17,11 @@ RowLayout {
         color: Theme.fg
         connecting: Status.tailscaleConnecting
         Layout.alignment: Qt.AlignVCenter
+    }
+
+    BarGlyph {
+        visible: Silence.on                                 // side switch: calls and notifications without sound
+        text: "\u{F009B}"                                   // bell_off
     }
 
     BarGlyph {

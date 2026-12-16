@@ -1,0 +1,93 @@
+#!/bin/bash
+# The packages `pacman -Syu` would update, without root and without touching
+# the system's databases (a copy in ~/.cache, like Arch's checkupdates). The
+# island reads the result (shell/Updates.qml).
+#   nx769j-updates check [--any]   look now; on Wi-Fi or the laptop's cable
+#                                  only, unless --any (about 11 MB at most)
+#   nx769j-updates install         pacman -Syu, meant to run in a terminal
+# Result: ~/.local/state/nx769j-updates.json
+#   { "checked": <unix time>, "error": "", "packages": [
+#     { "name": "", "old": "", "new": "", "note": "" } ] }
+set -u
+export LC_ALL=C
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/nx769j-updates.json
+DB=${XDG_CACHE_HOME:-$HOME/.cache}/nx769j-updates
+LOCAL=${NX769J_PACMAN_LOCAL:-/var/lib/pacman/local}     # another one for tests
+mkdir -p "$DB" "${STATE%/*}"
+
+# what to know before updating some packages of this phone
+note() {
+	case $1 in
+	modemmanager) echo "La instalada lleva arreglos propios: con la de Arch pueden volver los cierres al dormir" ;;
+	quickshell)   echo "La instalada está compilada en el móvil para su Qt" ;;
+	qt6-base|qt6-declarative) echo "Puede hacer falta recompilar Quickshell" ;;
+	hyprland)     echo "Puede hacer falta recompilar el plugin de gestos" ;;
+	esac
+}
+
+# write STATE: $1 = error text, stdin = "name old -> new" lines
+write() {
+	local name old new _ first=1 tmp
+	tmp=$(mktemp "$STATE.XXXXXX") || exit 1
+	{
+		printf '{ "checked": %s, "error": "%s", "packages": [' "$(date +%s)" "$1"
+		while read -r name old _ new _; do
+			[ -n "$new" ] || continue
+			[ $first = 1 ] || printf ','
+			first=0
+			printf '\n  { "name": "%s", "old": "%s", "new": "%s", "note": "%s" }' \
+				"$name" "$old" "$new" "$(note "$name")"
+		done
+		printf ' ] }\n'
+	} > "$tmp"
+	mv "$tmp" "$STATE"
+}
+
+check() {
+	local dev
+	dev=$(ip route show default 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+	if [ "${1:-}" != --any ]; then
+		case $dev in wl*|usb*|eth*|en*) ;; *) echo "no Wi-Fi: not now"; return 3 ;; esac
+	fi
+	exec 9> "$DB/lock"
+	flock -n 9 || { echo "already running"; return 4; }
+	ln -sfn "$LOCAL" "$DB/local"
+	if ! timeout 180 fakeroot -- pacman -Sy --disable-sandbox --dbpath "$DB" \
+		--logfile /dev/null > "$DB/log" 2>&1; then
+		rm -f "$DB/db.lck"
+		# keep the last list; only say that it could not be refreshed
+		if [ -s "$STATE" ]; then
+			sed -i '1s/"error": "[^"]*"/"error": "No se pudo comprobar"/' "$STATE"
+		else
+			write "No se pudo comprobar" < /dev/null
+		fi
+		return 1
+	fi
+	# -Qu ends with 1 when there is nothing to update
+	pacman -Qu --dbpath "$DB" 2>/dev/null | grep -v '\[ignored\]$' | write ""
+	echo "$(grep -c '"name"' "$STATE") packages"
+}
+
+install() {
+	local out=() list p n a
+	list=$(sed -n 's/.*"name": "\([^"]*\)".*/\1/p' "$STATE" 2>/dev/null)
+	for p in $list; do
+		n=$(note "$p"); [ -n "$n" ] || continue
+		printf '\n%s: %s.\n' "$p" "$n"
+		case $p in modemmanager|quickshell)
+			read -rp "¿Dejarlo como está? [S/n] " a
+			case $a in n|N) ;; *) out+=("--ignore=$p") ;; esac ;;
+		esac
+	done
+	echo
+	sudo pacman -Syu "${out[@]}"
+	a=$?
+	check --any > /dev/null
+	return $a
+}
+
+case ${1:-} in
+check) check "${2:-}" ;;
+install) install ;;
+*) sed -n '2,9p' "$0"; exit 2 ;;
+esac

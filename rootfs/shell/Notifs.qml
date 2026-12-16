@@ -48,9 +48,19 @@ Singleton {
     }
     // tap: the default action if any (Android: opens the app)
     function open(n) {
+        if (n && n.hints && n.hints["x-nx769j-updates"]) { n.dismiss(); Updates.asked(); return }
         const a = action(n, "default")
         if (a) a.invoke()
     }
+
+    // when each one came (the server keeps no time): id -> ms
+    property var times: ({})
+    function agoOf(ms, now) {
+        const m = Math.floor((now.getTime() - ms) / 60000)
+        return m < 1 ? "ahora" : m < 60 ? "hace " + m + " min"
+             : m < 1440 ? "hace " + Math.floor(m / 60) + " h" : "hace " + Math.floor(m / 1440) + " d"
+    }
+    function ago(n) { return n && times[n.id] ? agoOf(times[n.id], Status.now) : "" }
 
     NotificationServer {
         id: server
@@ -59,9 +69,10 @@ Singleton {
         bodySupported: true
         actionsSupported: true
         imageSupported: true
-        extraHints: ["category", "x-nx769j-android"]
+        extraHints: ["category", "x-nx769j-android", "x-nx769j-updates"]
         onNotification: n => {
             n.tracked = true
+            root.times[n.id] = Date.now()
             n.closed.connect(() => {
                 if (root.call === n) root.endCall()
                 if (root.latest === n) root.latest = null
@@ -118,7 +129,7 @@ Singleton {
     }
 
     Process {      // the ringtone, over and over
-        running: root.call !== null && !root.silenced
+        running: root.call !== null && !root.silenced && !Silence.on    // side switch: the card shows, no sound
         command: ["sh", "-c", "trap 'kill $p 2>/dev/null; exit' TERM INT; " +
                   "while :; do pw-play '" + root.ringtone + "' & p=$!; wait $p; sleep 0.2; done"]
     }

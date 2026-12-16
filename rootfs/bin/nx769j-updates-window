@@ -1,0 +1,7 @@
+#!/bin/sh
+# pacman -Syu in a kitty window, from the island's updates (NotifPage.qml).
+exec kitty --title "Actualizar el sistema" sh -c '
+"$HOME/.local/bin/nx769j-updates" install
+echo
+printf "Pulsa Intro para cerrar. "
+read _'

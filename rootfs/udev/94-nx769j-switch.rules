@@ -1,0 +1,5 @@
+# /etc/udev/rules.d/94-nx769j-switch.rules
+# The side (game mode) switch is in gpio-keys, with the volume-up key: the
+# video group (ander) may read it, for nx769j-switch (silence calls and
+# notifications from the shell). Only this device, not the touchscreen.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="gpio-keys", GROUP="video", MODE="0640"

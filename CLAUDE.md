@@ -108,6 +108,11 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - A type name that failed to load once stays "not a type" in the running qs, even after the file exists: copy new `.qml` files before the ones that use them.
 - Checked with screenshots, both themes. Backups: `~/.config/quickshell-bak-2026-12-15-theme/`, `*.bak-2026-12-15-theme` (nx769j.lua, kitty.conf, wvkbd sources and binary).
 
+### 2026-12-15: iOS-style app icons (rounded squares) (on the phone)
+
+- `AppIcon.qml` (new): the icon as a rounded square, radius 22.4 % of the side (iOS curve), hairline border. Droidloom icons (`droidloom-*`, already square) fill the tile and are cropped with `MultiEffect` mask; Linux glyph icons (transparent) sit at 74 % on a light gradient tile. Used by `AppDrawer.qml` (52 px), `Dock.qml` (60 px) and `DockDragLayer.qml`, which keep their scale / opacity animations.
+- Hot reload failed ("AppIcon is not a type": new file); restarting qs fixed it. Checked with grim (drawer + dock). Backups `*.bak-2026-12-15-squircle`. `Notifs.qml` icons not changed.
+
 ### 2026-12-14 (night): fingerprint enroll progress; **does not work yet** (from the laptop)
 
 - `fingerprint/`: `gfctl` keeps the `enrollImage` struct across presses, waits for the contact to settle, sends `enrollEnd` per press, shows "Quedan N" + hints on screen (`/run/gf-status`, `fp-circle/shell.qml`), disc at (625,1915) (`GF_DISC_R` sets its radius). `fp-test.sh` holds an idle inhibitor.

@@ -347,7 +347,7 @@ index 060cb00..927d1f1 100644
  
  #endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..0ad1974 100644
+index ea3be7e..147611c 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -1,9 +1,13 @@
@@ -621,7 +621,7 @@ index ea3be7e..0ad1974 100644
  size_t
  kbd_get_layer_index(struct kbd *kb, struct layout *l)
  {
-@@ -294,9 +482,663 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
+@@ -294,9 +482,664 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
          zwp_virtual_keyboard_v1_key(vkbd, time, KEY_RIGHTALT, state);
  }
  
@@ -987,9 +987,9 @@ index ea3be7e..0ad1974 100644
 +}
 +
 +/* The magnified key shown above the finger. */
-+/* The neo theme's colours: white keys, red ones for the rest. */
-+#define NEO_PALE {.bgra = {173, 179, 255, 255}} /* #FFB3AD */
-+#define NEO_RED {.bgra = {48, 59, 255, 255}}    /* #FF3B30 */
++/* The neo theme's colours: white keys, cyan and mint ones for the rest. */
++#define NEO_CYAN {.bgra = {255, 255, 0, 255}} /* #00FFFF */
++#define NEO_MINT {.bgra = {183, 255, 0, 255}} /* #00FFB7 */
 +#define NEO_INK {.bgra = {0, 0, 0, 255}}
 +#define NEO_WHITE {.bgra = {255, 255, 255, 255}}
 +static Color
@@ -1062,7 +1062,8 @@ index ea3be7e..0ad1974 100644
 +    kb->last_popup_y = y;
 +    kb->last_popup_w = total;
 +    kb->last_popup_h = k->h + KBD_SHADOW;
-+    Color shadow = KBD_SHADOW_COLOR, sel = neo_or((Color)NEO_RED, (Color)KBD_SELECT_COLOR), white = {.bgra = {255, 255, 255, 255}};
++    Color shadow = KBD_SHADOW_COLOR, sel = neo_or((Color)NEO_MINT, (Color)KBD_SELECT_COLOR);
++    Color white = neo_or((Color)NEO_INK, (Color)NEO_WHITE); // on the chosen one
 +    draw_inset(kb->popup_surf, x0, y + KBD_SHADOW, total, k->h, 2, shadow, sc->rounding);
 +    draw_inset(kb->popup_surf, x0, y, total, k->h, 2, sc->fg, sc->rounding);
 +    for (int i = 0; i < kb->alt_n; i++) {
@@ -1285,7 +1286,7 @@ index ea3be7e..0ad1974 100644
      bool unlatch_shift, unlatch_ctrl, unlatch_alt, unlatch_super, unlatch_altgr, unlatch_tab;
      unlatch_shift = unlatch_ctrl = unlatch_alt = unlatch_super = unlatch_altgr = unlatch_tab = false;
      if (kb->last_press) {
-@@ -308,10 +1150,15 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -308,10 +1151,15 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
  
          if (kb->last_press->type == Copy) {
              if (kb->debug) fprintf(stderr, "release copy key (unlatch_shift=%d, mods=%d)\n", unlatch_shift, kb->mods);
@@ -1303,7 +1304,7 @@ index ea3be7e..0ad1974 100644
              if ((kb->shift_space_is_tab) && (kb->last_press->code == KEY_SPACE) && (unlatch_shift)) {
                  // shift + space is tab
                  unlatch_shift = false;
-@@ -356,6 +1203,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -356,6 +1204,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
          if (kb->compose >= 2) {
              kb->compose = 0;
              kbd_switch_layout(kb, kb->last_abc_layout, kb->last_abc_index);
@@ -1318,7 +1319,7 @@ index ea3be7e..0ad1974 100644
          } else if (unlatch_shift||unlatch_ctrl||unlatch_alt||unlatch_super||unlatch_altgr||unlatch_tab) {
              kbd_draw_layout(kb);
          } else {
-@@ -366,6 +1221,18 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -366,6 +1222,18 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
      }
  }
  
@@ -1337,7 +1338,7 @@ index ea3be7e..0ad1974 100644
  void
  kbd_release_key(struct kbd *kb, uint32_t time)
  {
-@@ -379,16 +1246,25 @@ kbd_release_key(struct kbd *kb, uint32_t time)
+@@ -379,16 +1247,25 @@ kbd_release_key(struct kbd *kb, uint32_t time)
      }
  
      kbd_clear_last_popup(kb);
@@ -1364,7 +1365,7 @@ index ea3be7e..0ad1974 100644
          return;
      }
  
-@@ -416,6 +1292,40 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+@@ -416,6 +1293,40 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
  
  void
  kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
@@ -1405,7 +1406,7 @@ index ea3be7e..0ad1974 100644
  {
      if ((kb->compose == 1) && (k->type != Compose) && (k->type != Mod)) {
          if ((k->type == NextLayer) || (k->type == BackLayer) ||
-@@ -438,7 +1348,40 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -438,7 +1349,40 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
      }
  
      switch (k->type) {
@@ -1446,7 +1447,7 @@ index ea3be7e..0ad1974 100644
          if (k->code_mod) {
              zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, k->code_mod, WL_KEYBOARD_KEY_STATE_PRESSED);
              if (k->reset_mod) {
-@@ -474,6 +1417,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -474,6 +1418,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Mod:
@@ -1459,7 +1460,7 @@ index ea3be7e..0ad1974 100644
          kb->mods ^= k->code;
          if (kb->mods & k->code) {
              if (kb->debug)
-@@ -496,6 +1445,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -496,6 +1446,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
          break;
      case Layout:
@@ -1470,7 +1471,7 @@ index ea3be7e..0ad1974 100644
          // switch to the layout determined by the key
          kbd_switch_layout(kb, k->layout, kbd_get_layer_index(kb, k->layout));
          // reset previous layout to default/first so we don't get any weird
-@@ -540,10 +1493,25 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -540,10 +1494,25 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Copy:
@@ -1497,7 +1498,7 @@ index ea3be7e..0ad1974 100644
          if (kb->mods & Shift) {
              if (kb->debug)
                      fprintf(stderr, "Pressing copy key (with shift)\n");
-@@ -640,63 +1608,241 @@ kbd_clear_last_popup(struct kbd *kb)
+@@ -640,63 +1609,241 @@ kbd_clear_last_popup(struct kbd *kb)
      }
  }
  
@@ -1554,8 +1555,8 @@ index ea3be7e..0ad1974 100644
 +        ink = red_ink;
 +    }
 +    if (drw_neo) {
-+        face = k->tone ? (Color)NEO_RED : (Color)NEO_PALE;
-+        press = blue = (Color)NEO_RED;
++        face = k->tone ? (Color)NEO_MINT : (Color)NEO_CYAN;
++        press = blue = (Color)NEO_MINT;
 +        ink = white = (Color)NEO_INK;
 +    }
 +    if (on) {
@@ -1622,7 +1623,7 @@ index ea3be7e..0ad1974 100644
 +        best_font = pango_font_description_from_string(KBD_SUG_BEST_FONT);
 +    }
 +    const uint32_t B = KBD_KEY_BORDER;
-+    Color ink = KBD_BTN_TEXT, line = KBD_FLICK_COLOR, press = neo_or((Color)NEO_PALE, (Color)KBD_BTN_COLOR);
++    Color ink = KBD_BTN_TEXT, line = KBD_FLICK_COLOR, press = neo_or((Color)NEO_CYAN, (Color)KBD_BTN_COLOR);
 +    ink.bgra[3] *= a;
 +    line.bgra[3] = 110 * a;
 +    press.bgra[3] *= a;
@@ -1738,8 +1739,8 @@ index ea3be7e..0ad1974 100644
 -                      kb->show_highlight ? scheme->text_press : scheme->text,
 -                      k->x, kb->last_popup_y, k->w, k->h, KBD_KEY_BORDER, label,
 +    kbd_clear_cell(kb, k);
-+    if (drw_neo) { // a white box on its shadow; red and flat while pressed
-+        Color face = type == Press ? (Color)NEO_RED : (Color)NEO_WHITE;
++    if (drw_neo) { // a white box on its shadow; mint and flat while pressed
++        Color face = type == Press ? (Color)NEO_MINT : (Color)NEO_WHITE;
 +        if (type != Press)
 +            drw_hard_shadow(kb->surf, k->x + B, k->y + B, k->w - 2 * B, k->h - 2 * B, 1.0);
 +        draw_inset(kb->surf, k->x, k->y, k->w, k->h, B, face, 1);
@@ -1759,7 +1760,7 @@ index ea3be7e..0ad1974 100644
 +        hint_font = pango_font_description_from_string(KBD_HINT_FONT);
 +    if (kbd_flick(k) && kbd_flick(k)[0]) {
 +        // flick char small and grey on top, the letter below it
-+        Color fc = neo_or((Color){.bgra = {90, 86, 107, 255}}, (Color)KBD_FLICK_COLOR);
++        Color fc = neo_or((Color){.bgra = {90, 90, 90, 255}}, (Color)KBD_FLICK_COLOR);
 +        uint32_t top = k->h * 0.36;
 +        drw_draw_text(kb->surf, fc, k->x, k->y + KBD_KEY_BORDER, k->w, top, 0,
 +                      kbd_flick(k), hint_font);
@@ -1785,7 +1786,7 @@ index ea3be7e..0ad1974 100644
      }
  }
  
-@@ -708,15 +1854,17 @@ kbd_draw_layout(struct kbd *kb)
+@@ -708,15 +1855,17 @@ kbd_draw_layout(struct kbd *kb)
      if (kb->debug)
          fprintf(stderr, "Draw layout\n");
  
@@ -2398,7 +2399,7 @@ index d42c19f..605221c 100644
    {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
    {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
 diff --git a/main.c b/main.c
-index 221fecc..768b4b8 100644
+index 221fecc..73b880c 100644
 --- a/main.c
 +++ b/main.c
 @@ -11,6 +11,10 @@
@@ -2672,7 +2673,7 @@ index 221fecc..768b4b8 100644
 +}
 +
 +/* The shell's theme (~/.local/state/nx769j-theme), read each time the
-+ * keyboard is shown. neo: a pale red board, square. */
++ * keyboard is shown. neo: a white board, square. */
 +static void
 +read_theme(void)
 +{
@@ -2692,7 +2693,7 @@ index 221fecc..768b4b8 100644
 +        fclose(f);
 +    }
 +    drw_neo = !strncmp(name, "neo", 3);
-+    Color neo_bg = {.bgra = {222, 225, 255, bg.bgra[3]}}; // #FFE1DE
++    Color neo_bg = {.bgra = {255, 255, 255, bg.bgra[3]}};
 +    keyboard.schemes[0].bg = keyboard.schemes[1].bg = drw_neo ? neo_bg : bg;
 +    keyboard.corner_radius = drw_neo ? 0 : radius;
  }
@@ -2871,15 +2872,16 @@ index 221fecc..768b4b8 100644
      int WAYLAND_FD = 0;
      int SIGNAL_FD = 1;
      fds[WAYLAND_FD].events = POLLIN;
-@@ -1292,6 +1561,7 @@ main(int argc, char **argv)
+@@ -1292,6 +1561,8 @@ main(int argc, char **argv)
      sigaddset(&signal_mask, SIGUSR1);
      sigaddset(&signal_mask, SIGUSR2);
      sigaddset(&signal_mask, SIGRTMIN);
 +    sigaddset(&signal_mask, SIGRTMIN + 1);
++    sigaddset(&signal_mask, SIGRTMIN + 2);
      sigaddset(&signal_mask, SIGPIPE);
      if (sigprocmask(SIG_BLOCK, &signal_mask, NULL) == -1) {
          die("Failed to disable handled signals: %d\n", errno);
-@@ -1302,9 +1572,54 @@ main(int argc, char **argv)
+@@ -1302,9 +1573,54 @@ main(int argc, char **argv)
          die("Failed to get signalfd: %d\n", errno);
      }
  
@@ -2935,7 +2937,7 @@ index 221fecc..768b4b8 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
-@@ -1315,17 +1630,44 @@ main(int argc, char **argv)
+@@ -1315,17 +1631,54 @@ main(int argc, char **argv)
              die("Wayland socket has been disconnected.\n");
          }
  
@@ -2979,6 +2981,16 @@ index 221fecc..768b4b8 100644
 +                }
 +                if (im_pending)
 +                    im_hide_at = 0;
++            }
++            // SIGRTMIN+2: the shell's theme changed (scripts/nx769j-theme):
++            // drawn again at once if it is on screen.
++            else if (si.ssi_signo == SIGRTMIN + 2) {
++                if (layer_surface) {
++                    bool by_auto = im_shown;
++                    hide();
++                    show();
++                    im_shown = by_auto;
++                }
 +            }
              else if (si.ssi_signo == SIGPIPE)
                  pipewarn();

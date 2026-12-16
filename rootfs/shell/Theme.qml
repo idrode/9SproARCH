@@ -12,7 +12,7 @@ Singleton {
 
     // ── The theme ───────────────────────────────────────────────────────
     // "negro" (black, round, mint) or "neo" (neobrutalism: square corners,
-    // thick black lines, hard shadows, flat red and white). Chosen in the
+    // thick black lines, hard shadows, flat cyan and white). Chosen in the
     // Hyprland menu (HyprMenu.qml), kept in ~/.local/state/nx769j-theme,
     // which nx769j.lua, the keyboard and the lock screen read too.
     property string name: "negro"
@@ -39,64 +39,71 @@ Singleton {
     function line(w)   { return neo ? 3 : w }           // a border's width
     function edge(c)   { return neo ? ink : c }         // and its colour
     readonly property color ink:         "#000000"
+    // neo's palette: cyan, white and black, some mint, magenta only for
+    // small things that must stand out. No reds, no pinks (user request).
+    readonly property color cyan:        "#00ffff"
+    readonly property color mint:        "#00ffb7"
+    readonly property color magenta:     "#ff00ff"
+    readonly property color magentaText: "#b000b0"      // to be read on white
+    readonly property color white:       "#ffffff"
     // neo: one colour for each place
-    readonly property color barBack:     "#ff3b30"      // status bar, bottom bar
+    readonly property color barBack:     cyan      // status bar, bottom bar
     readonly property color islandBack:  "#ffffff"
-    readonly property color dockBack:    "#ff3b30"
-    readonly property color panelBack:   "#ffe1de"      // behind the quick settings
-    readonly property color drawerBack:  "#ff3b30"
-    readonly property color recentsBack: "#ffe1de"
-    readonly property color qsAction:    "#ffb3ad"      // power and Hyprland buttons
-    readonly property color qsNone:      "#e6dcdb"      // not available
-    readonly property color qsArmed:     pick(qsMint, "#e00016")
+    readonly property color dockBack:    cyan
+    readonly property color panelBack:   white      // behind the quick settings
+    readonly property color drawerBack:  cyan
+    readonly property color recentsBack: white
+    readonly property color qsAction:    mint      // power and Hyprland buttons
+    readonly property color qsNone:      "#dcdcdc"      // not available
+    readonly property color qsArmed:     pick(qsMint, magenta)
     // rows, fields and quiet texts of the panels
     readonly property color qsRow:         pick("#3a3a3c", "#ffffff")
-    readonly property color qsRowPress:    pick("#55555a", "#ffd0cc")
+    readonly property color qsRowPress:    pick("#55555a", mint)
     readonly property color qsRowInk:      pick("#ffffff", "#000000")
     readonly property color qsRowInkDim:   pick(Qt.rgba(1, 1, 1, 0.6), Qt.rgba(0, 0, 0, 0.7))
     readonly property color qsRowInkDim70: pick(Qt.rgba(1, 1, 1, 0.7), Qt.rgba(0, 0, 0, 0.8))
-    readonly property color qsWhitePress:  pick("#d6d6d6", "#d9372d")
+    readonly property color qsWhitePress:  pick("#d6d6d6", mint)
     readonly property color qsField:       pick("#1d201f", "#ffffff")
-    readonly property color qsError:       pick("#ff6b6b", "#c4000f")
-    readonly property color qsFaint:       pick("#666666", "#6b5655")
-    readonly property color qsMuted:       pick("#888888", "#4a3b3a")
+    readonly property color qsError:       pick("#ff6b6b", magentaText)
+    readonly property color qsFaint:       pick("#666666", "#6b6b6b")
+    readonly property color qsMuted:       pick("#888888", "#404040")
     readonly property color qsSoft:        pick("#aaaaaa", "#000000")
-    readonly property color qsMintText:    pick(qsMint, "#c4000f")     // mint as text: darker, to be read on white
+    readonly property color qsMintText:    pick(qsMint, ink)     // mint as text: black, to be read on white
 
-    readonly property color bg:        pick("#000000", "#ff3b30")   // OLED: black costs nothing
+    readonly property color bg:        pick("#000000", cyan)   // OLED: black costs nothing
     readonly property color fg:        pick("#ffffff", "#000000")
-    readonly property color fgDim:     pick("#a0a0a0", "#3d2d2c")
-    readonly property color accent:    "#ff3b30"   // RedMagic red
-    readonly property color warn:      "#ff9f0a"
-    readonly property color ok:        "#34c759"
+    readonly property color fgDim:     pick("#a0a0a0", "#333333")
+    readonly property color accent:    pick("#ff3b30", magenta)   // RedMagic red
+    readonly property color warn:      pick("#ff9f0a", cyan)
+    readonly property color ok:        pick("#34c759", mint)
 
     // Island and its cards.
     readonly property color island:    pick("#121214", "#ffffff")
     readonly property color islandEdge:pick("#2a2a2e", "#000000")
     readonly property color tile:      pick("#202024", "#ffffff")
-    readonly property color tileOn:    pick("#0a84ff", "#ff3b30")   // iOS blue: quick settings on / filled
+    readonly property color tileOn:    pick("#0a84ff", cyan)   // iOS blue: quick settings on / filled
     // Quick settings (QuickPanel.qml): on = white with dark text.
     readonly property color btnOn:     "#ffffff"
     readonly property color btnOnText: "#121212"
 
     // Quick settings palette, taken from the laptop's island (its M3.qml,
     // dark theme), but the panel and its cards all black, mint accent.
-    readonly property color qsPanel:        pick("#000000", "#fff3f2")   // all black (user request)
-    readonly property color qsCard:         pick("#000000", "#fff3f2")   // cards: black too, only spacing
+    readonly property color qsPanel:        pick("#000000", white)   // all black (user request)
+    readonly property color qsCard:         pick("#000000", white)   // cards: black too, only spacing
     readonly property color qsButton:       pick("#242827", "#ffffff")   // buttons, rows (level 2)
     readonly property color qsTrack:        pick("#2e3331", "#ffffff")   // slider track (level 3)
     readonly property color qsInk:          pick("#e4e8e6", "#000000")
-    readonly property color qsInkVariant:   pick("#94a09b", "#4a3b3a")
-    readonly property color qsAccent:       pick("#00ffb7", "#ff3b30")   // the island's mint
+    readonly property color qsInkVariant:   pick("#94a09b", "#404040")
+    readonly property color qsAccent:       pick("#00ffb7", cyan)   // the island's mint
     readonly property color qsAccentContainer: Qt.rgba(0, 1, 0.718, 0.14)
     // Buttons: the island's access pills (calendar / volume: mint with a
     // black icon; wifi: white with a #121212 icon; Tailscale: dark green
     // with a white icon and border; off: dark, grey icon, hairline border).
-    readonly property color qsMint:         pick("#00ffb7", "#f0182a")
+    readonly property color qsMint:         pick("#00ffb7", cyan)
     readonly property color qsMintInk:      "#000000"
-    readonly property color qsWhite:        pick("#ffffff", "#ff5a50")
+    readonly property color qsWhite:        pick("#ffffff", cyan)
     readonly property color qsWhiteInk:     pick("#121212", "#000000")
-    readonly property color qsVpnOn:        pick("#0d1a0d", "#f0182a")
+    readonly property color qsVpnOn:        pick("#0d1a0d", mint)
     readonly property color qsOff:          pick("#1a1a1a", "#ffffff")
     readonly property color qsOffInk:       pick("#666666", "#000000")
     readonly property color qsHairline:     pick("#333333", "#000000")
@@ -106,12 +113,14 @@ Singleton {
 
     // CPU / memory colours by threshold (the laptop's M3.cpuLine & co.):
     // blue, yellow past 50 / 60 %, red past 80 / 85 %
-    function cpuLine(v) { return neo ? (v > 80 ? "#e00016" : v > 50 ? "#8a0010" : "#000000")
+    function cpuLine(v) { return neo ? (v > 80 ? magentaText : v > 50 ? "#6a006a" : ink)
                                : v > 80 ? "#f87171" : v > 50 ? "#fbbf24" : "#7dd3fc" }
-    function cpuFill(v) { return v > 80 ? "#dc2626" : v > 50 ? "#f59e0b" : "#0ea5e9" }
-    function memLine(v) { return neo ? (v > 85 ? "#e00016" : v > 60 ? "#8a0010" : "#000000")
+    function cpuFill(v) { return neo ? (v > 80 ? magenta : v > 50 ? mint : cyan)
+                               : v > 80 ? "#dc2626" : v > 50 ? "#f59e0b" : "#0ea5e9" }
+    function memLine(v) { return neo ? (v > 85 ? magentaText : v > 60 ? "#6a006a" : ink)
                                : v > 85 ? "#f87171" : v > 60 ? "#fbbf24" : "#a5f3fc" }
-    function memFill(v) { return v > 85 ? "#dc2626" : v > 60 ? "#f59e0b" : "#06b6d4" }
+    function memFill(v) { return neo ? (v > 85 ? magenta : v > 60 ? mint : cyan)
+                               : v > 85 ? "#dc2626" : v > 60 ? "#f59e0b" : "#06b6d4" }
 
     readonly property string font:     "Roboto"
     readonly property string icons:    "Material Symbols Rounded"

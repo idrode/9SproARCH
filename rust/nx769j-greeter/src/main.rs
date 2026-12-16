@@ -124,27 +124,28 @@ window { background: #000000; color: #ffffff; }
 "#;
 
 /// The shell's neo theme over CSS (lock screen only): square, black lines,
-/// hard shadows, red and white.
+/// hard shadows, cyan and white, some mint.
 const CSS_NEO: &str = r#"
-window { background: #ffe1de; color: #000000; }
-.shade { background: rgba(255, 225, 222, 0.45); }
-.frost-dim { background: rgba(255, 225, 222, 0.80); }
-.hint-arrow, .alarm label.alarm-time, .call label.call-hint { color: #c4000f; }
+window { background: #ffffff; color: #000000; }
+.shade { background: rgba(255, 255, 255, 0.45); }
+.frost-dim { background: rgba(255, 255, 255, 0.80); }
+.hint-arrow, .alarm label.alarm-time, .call label.call-hint { color: #000000; }
 .subtitle, .call label.call-app { color: rgba(0, 0, 0, 0.75); }
-.subtitle.error, .secret, .link { color: #c4000f; }
+.secret, .link { color: #000000; }
+.subtitle.error { color: #b000b0; }
 .hint-text, .date, .sb, .sb-text, .sb-small { color: #000000; }
 .lock .pad button, .kbd button, .sos, .card button {
   border-radius: 0; border: 3px solid #000000; background: #ffffff; color: #000000;
   box-shadow: 5px 5px 0 #000000; }
 .kbd button { box-shadow: 3px 3px 0 #000000; border-width: 2px; }
 .lock .pad button:active, .kbd button:active, .sos:active, .card button:active {
-  background: #ff3b30; color: #000000; border-color: #000000; box-shadow: none; }
+  background: #00ffb7; color: #000000; border-color: #000000; box-shadow: none; }
 .lock .pad button.action, .kbd button.action, .kbd button.mod.on, .card button.stop, .card button.answer {
-  background: #ff3b30; color: #000000; border: 3px solid #000000; }
-.kbd button.mod { background: #ffb3ad; }
-.lock .pad button.quiet { background: #ffb3ad; color: #000000; }
+  background: #00ffff; color: #000000; border: 3px solid #000000; }
+.kbd button.mod { background: #00ffb7; }
+.lock .pad button.quiet { background: #00ffb7; color: #000000; }
 .eye { color: #000000; }
-.card { background: #fff3f2; border-radius: 0; border: 3px solid #000000; box-shadow: 6px 6px 0 #000000; }
+.card { background: #ffffff; border-radius: 0; border: 3px solid #000000; box-shadow: 6px 6px 0 #000000; }
 "#;
 
 type Action = Rc<dyn Fn()>;

@@ -116,7 +116,7 @@ PanelWindow {
                 width: parent.width - 2 * track.inset
                 height: Math.max(width, (parent.height - 2 * track.inset) * root.vol)
                 radius: Theme.r(width / 2)
-                color: root.muted ? Theme.pick("#ffffff", "#a39392") : Theme.pick(root.mint, Theme.qsAccent)
+                color: root.muted ? Theme.pick("#ffffff", "#9a9a9a") : Theme.pick(root.mint, Theme.qsAccent)
                 border { width: Theme.neo ? 2 : 0; color: Theme.ink }
                 opacity: root.muted && !Theme.neo ? 0.4 : 1
                 Behavior on height { enabled: !drag.active; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }

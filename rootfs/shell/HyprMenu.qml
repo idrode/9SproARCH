@@ -35,10 +35,10 @@ Item {
         readonly property color secondaryInk:   Theme.pick("#ffffff", "#000000")
         readonly property color surface:       Theme.pick("#0c0c0d", Theme.qsPanel)
         readonly property color row:           Theme.pick("#1c1c1e", "#ffffff")
-        readonly property color rowPressed:    Theme.pick("#2c2c2e", "#ffd0cc")
+        readonly property color rowPressed:    Theme.pick("#2c2c2e", Theme.mint)
         readonly property color track:         Theme.pick("#2c2c2e", "#ffffff")    // a switch that is off
         readonly property color text:          Theme.pick("#ffffff", "#000000")
-        readonly property color textDim:       Theme.pick("#a6a6ab", "#4a3b3a")
+        readonly property color textDim:       Theme.pick("#a6a6ab", Theme.qsMuted)
         readonly property color outline:       Theme.pick("#8e8e93", "#000000")
         readonly property color badge:         Theme.pick("#3a3a3c", Theme.qsAction)      // round icons
         readonly property color slide:         Theme.pick(Theme.qsMint, Theme.qsAccent)
@@ -270,7 +270,7 @@ Item {
     Component { id: themePage; Page {
         spacing: 14
         ThemeChoice { key: "negro"; title: "Negro"; hint: "Negro OLED, esquinas redondas y menta" }
-        ThemeChoice { key: "neo"; title: "Neobrutalista"; hint: "Esquinas cuadradas, sombras duras, rojo y blanco" }
+        ThemeChoice { key: "neo"; title: "Neobrutalista"; hint: "Esquinas cuadradas, sombras duras, cian, blanco y negro" }
         Item { implicitHeight: 1 }
     } }
     Component { id: windowsPage; Page {
@@ -664,7 +664,7 @@ Item {
                         width: (editor.width - 30) / 6; height: 46
                         radius: Theme.r(capTap.pressed ? 10 : 16)
                         border { width: Theme.line(0); color: Theme.ink }
-                        color: ok ? Theme.qsWhite : capTap.pressed ? Theme.pick(m3.outline, "#ffd0cc") : m3.secondary
+                        color: ok ? Theme.qsWhite : capTap.pressed ? Theme.pick(m3.outline, Theme.mint) : m3.secondary
                         Text {
                             anchors.centerIn: parent
                             visible: cap.modelData.length === 1
@@ -814,7 +814,7 @@ Item {
         clip: true
         color: Theme.pick("#48484a", Theme.panelBack)
         readonly property real out: HyprSettings.num("general.gaps_out", 6)
-        readonly property real gap: 2 * HyprSettings.num("general.gaps_in", 4)
+        readonly property real gap: 2 * HyprSettings.num("general.gaps_in", Theme.pick(7, 10))
         readonly property real winW: (width - 2 * out - gap) / 2
         PreviewWindow {
             x: preview.out; y: preview.out

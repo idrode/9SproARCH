@@ -66,7 +66,7 @@ Row {
             color: view.valueColor
             text: !view.st ? "" :
                   "<font color='" + view.labelColor + "'><b>Tasks</b></font> " + view.st.tasksTotal
-                + ", <font color='" + Theme.pick("#a3e635", "#c4000f") + "'>" + view.st.tasksRunning + " run</font>"
+                + ", <font color='" + Theme.pick("#a3e635", Theme.magentaText) + "'>" + view.st.tasksRunning + " run</font>"
                 + "  <font color='" + view.labelColor + "'><b>Load</b></font> " + view.st.loadAvg
         }
 

@@ -180,7 +180,7 @@ PanelWindow {
                     width: lbl.implicitWidth + 24
                     height: 36
                     radius: Theme.r(18)
-                    color: tap.pressed ? Theme.pick(Theme.tile, "#ffb3ad") : "transparent"
+                    color: tap.pressed ? Theme.pick(Theme.tile, Theme.mint) : "transparent"
                     Label {
                         id: lbl
                         anchors.centerIn: parent

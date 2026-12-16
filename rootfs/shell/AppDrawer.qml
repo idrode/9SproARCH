@@ -309,7 +309,7 @@ PanelWindow {
                     anchors.fill: parent
                     anchors.margins: 4
                     radius: Theme.r(18)
-                    color: Theme.pick("#22ffffff", "#ffb3ad")
+                    color: Theme.pick("#22ffffff", Theme.mint)
                     border { width: Theme.line(0); color: Theme.ink }
                     visible: cell.index === 0 && query.text !== ""
                     z: -1

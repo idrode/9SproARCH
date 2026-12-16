@@ -63,11 +63,31 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - Icons of 32 px need `renderType: Text.NativeRendering`: the default renderer leaves holes in filled Material Symbols.
 - Checked on the phone with `hyprctl taptest`: open, seek, play, tap outside. Not checked: the neo theme, landscape. Backups `{Island,shell}.qml.bak-2026-12-15-media`.
 
+### 2026-12-15 (evening): neo back to cyan, white and black (on the phone)
+
+- The user asked for the earlier palette again: `#00ffff`, white, black, some `#00ffb7`, magenta details. The colour names of the darkvoid version (next entry) are gone; those of the entry "the neo theme in cyan, white and black" are valid again: `cyan`, `mint`, `magenta`, `magentaText`, `white`, `ink` (black).
+- Everywhere: shell, kitty `neo.conf`, Hyprland borders (black), wvkbd (patch regenerated, installed, restarted), lock screen `CSS_NEO` (built, **not installed**: `sudo sh ~/bloqueo.sh`). Kept from later: `gaps_in` 10 / 7, the login screen's check for greetd.
+- The shell loaded without errors and the lock screen was seen with `--preview`; the rest not seen (the phone was locked). The dark version is kept in `*.bak-2026-12-15-oscuro`, `~/.config/quickshell-bak-2026-12-15-oscuro/`.
+
+### 2026-12-15 (13:05): neo goes dark, with darkvoid's colours (on the phone)
+
+- The cyan and white neo was too pastel for the user: same square shapes, now the palette of the Neovim theme darkvoid. `Theme.qml` names: `base` #1c1c1c, `card` #303030, `press` #404040, `ink` #585858 (lines), `shadow` black, `text` #e1e1e1, `textDim` #a1a1a1, `glow` #1bfd9c (what is on, **dark text over it**), `teal` #66b2b2 (VPN), `lime` #bdfe58 (errors, armed). `cyan`, `mint`, `magenta`, `white` are gone. darkvoid's light reds are not used (no reds, no pinks).
+- Also: kitty `neo.conf` (its red is magenta), Hyprland borders (active green, inactive grey), wvkbd (patch regenerated, installed, restarted), lock screen `CSS_NEO` (built, **not installed**: `sudo sh ~/bloqueo.sh`).
+- Default `gaps_in` (user's choice): 10 in neo, 7 in negro (`nx769j.lua`; Hyprland puts it on each side, so twice that between two windows).
+- Checked with screenshots: bar, quick settings, theme page, drawer, island, keyboard, first lock screen (not its keypad). Backups `*.bak-2026-12-15-darkvoid`, `~/.config/quickshell-bak-2026-12-15-darkvoid/`.
+
 ### 2026-12-15 (12:50): a login screen over the open session, fixed (on the phone)
 
 - A three-line `sudo install ... nx769j-greeter` given to the user lost its `\\` when pasted: zsh ran `nx769j-greeter` itself, twice. Without arguments it is the login screen; outside greetd it covered Hyprland and could not log in, so the user rebooted.
 - `nx769j-greeter` now exits with a message when it has neither `--lock`, `--preview` nor `GREETD_SOCK`. **Give the user one short line for sudo** (the terminal is 61 columns wide), e.g. a script.
 - The word suggestions seen over "Contraseña de ..." were not a leak: that was this login screen (it has its own keyboard), with wvkbd forced open by a test.
+
+### 2026-12-15 (later): the neo theme in cyan, white and black (on the phone)
+
+- The user changed neo's palette: `#00ffff`, white and black, some `#00ffb7` (actions, presses, VPN), small magenta details (armed, errors, wallpaper in use, selection handles). **No pinks, no light reds.** Named colours in `Theme.qml`: `cyan`, `mint`, `magenta`, `magentaText`, `white`.
+- Same palette in `NeoPattern.qml`, `ThemeChoice.qml`, kitty (`neo.conf`), wvkbd (white board and keys, cyan buttons, mint presses; patch regenerated) and the lock screen (`CSS_NEO`, the clock's ghosts).
+- wvkbd: new signal SIGRTMIN+2, sent by `scripts/nx769j-theme`: a keyboard on screen changes theme at once (an older wvkbd without it would be killed by the signal). Installed in `~/.local/bin` and restarted. nx769j-greeter is built, **not installed** (sudo).
+- Checked with screenshots: status bar, quick settings, theme page, drawer, island, keyboard (switching both ways while shown). Backups `*.bak-2026-12-15-cian`, `~/.config/quickshell-bak-2026-12-15-cian/`.
 
 ### 2026-12-15: themes, and a neobrutalist one in red and white (on the phone)
 

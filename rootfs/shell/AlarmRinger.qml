@@ -26,7 +26,7 @@ PanelWindow {
     Rectangle {
         id: fade
         anchors.fill: parent
-        color: Theme.pick("#000000", "#ff3b30")
+        color: Theme.pick("#000000", Theme.cyan)
         opacity: root.ev ? 0.94 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
         MouseArea { anchors.fill: parent }      // nothing below gets the touches
@@ -78,7 +78,7 @@ PanelWindow {
             Rectangle {
                 required property var modelData
                 width: 200; height: 68; radius: Theme.r(34)
-                color: modelData.k === "stop" ? Theme.qsMint : Theme.pick("#242827", "#ffffff")
+                color: modelData.k === "stop" ? Theme.pick(Theme.qsMint, Theme.mint) : Theme.pick("#242827", "#ffffff")
                 border { width: Theme.line(0); color: Theme.ink }
                 HardShadow { off: 6 }
                 scale: tap.pressed ? 0.95 : 1

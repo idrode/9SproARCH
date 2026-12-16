@@ -15,7 +15,7 @@ Rectangle {
     Layout.rightMargin: Theme.neo ? 5 : 0       // its shadow
     implicitHeight: 168
     radius: Theme.r(20)
-    color: themeTap.pressed ? Theme.pick("#2c2c2e", "#ffd0cc") : current ? Theme.pick("#3a3a3c", Theme.qsWhite) : Theme.pick("#1c1c1e", "#ffffff")
+    color: themeTap.pressed ? Theme.pick("#2c2c2e", Theme.mint) : current ? Theme.pick("#3a3a3c", Theme.qsWhite) : Theme.pick("#1c1c1e", "#ffffff")
     border { width: Theme.neo ? 3 : current ? 2 : 0; color: Theme.edge(Theme.qsMint) }
     HardShadow { off: 5 }
 
@@ -24,11 +24,11 @@ Rectangle {
         x: 16; anchors.verticalCenter: parent.verticalCenter
         width: 78; height: 136
         radius: tc.brutal ? 0 : 12
-        color: tc.brutal ? "#ffe1de" : "#000000"
+        color: tc.brutal ? "#ffffff" : "#000000"
         border { width: tc.brutal ? 3 : 1; color: tc.brutal ? "#000000" : "#5a5a5e" }
         Rectangle {
             visible: tc.brutal
-            width: parent.width; height: 17; color: "#ff3b30"
+            width: parent.width; height: 17; color: "#00ffff"
             border { width: 3; color: "#000000" }
         }
         Rectangle {
@@ -43,7 +43,7 @@ Rectangle {
             y: 30
             columns: 2; spacing: 8
             Repeater {
-                model: tc.brutal ? ["#ff3b30", "#ffffff", "#ffffff", "#ff3b30"]
+                model: tc.brutal ? ["#00ffff", "#ffffff", "#00ffb7", "#00ffff"]
                                  : ["#00ffb7", "#ffffff", "#1a1a1a", "#00ffb7"]
                 Item {
                     required property string modelData
@@ -58,7 +58,7 @@ Rectangle {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 12 }
             width: 56; height: 20
             radius: tc.brutal ? 0 : 10
-            color: tc.brutal ? "#ff3b30" : "#242426"
+            color: tc.brutal ? "#00ffff" : "#242426"
             border { width: tc.brutal ? 2 : 0; color: "#000000" }
         }
     }
@@ -72,7 +72,7 @@ Rectangle {
         }
         Text {
             width: parent.width
-            text: tc.hint; color: Theme.pick("#a6a6ab", "#4a3b3a"); wrapMode: Text.WordWrap
+            text: tc.hint; color: Theme.pick("#a6a6ab", Theme.qsMuted); wrapMode: Text.WordWrap
             font { family: Theme.font; pixelSize: 13 }
         }
     }

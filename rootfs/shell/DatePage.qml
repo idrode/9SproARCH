@@ -343,7 +343,7 @@ ColumnLayout {
                                 visible: parent.modelData !== 0
                                 anchors.centerIn: parent
                                 width: 46; height: 46; radius: Theme.r(23)
-                                color: stepTap.pressed ? Theme.pick("#2e3331", "#ffb3ad") : Theme.qsField
+                                color: stepTap.pressed ? Theme.pick("#2e3331", Theme.mint) : Theme.qsField
                                 border { width: Theme.line(0); color: Theme.ink }
                                 Icon {
                                     anchors.centerIn: parent

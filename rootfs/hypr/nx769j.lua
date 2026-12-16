@@ -55,9 +55,9 @@ hl.config({
         layout = "scrolling",
         -- Border: hyprland.lua's default (2 px, cyan-to-green gradient on
         -- the focused window, grey on the others).
-        -- Small gaps: the windows use more of the screen (hyprland.lua: 20 / 5).
+        -- Small gaps: the windows use more of the screen (hyprland.lua: 20 / 5; between windows 7, user choice).
         gaps_out = 6,
-        gaps_in  = 4,
+        gaps_in  = 7,
     },
     decoration = {
         -- rounder corners (hyprland.lua: 12)
@@ -91,7 +91,7 @@ if NEO then
     hl.config({
         general = {
             gaps_out    = 10,
-            gaps_in     = 7,
+            gaps_in     = 10,
             border_size = 4,
             col = {
                 active_border   = "rgba(000000ff)",

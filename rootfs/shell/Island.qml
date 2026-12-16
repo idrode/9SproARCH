@@ -302,7 +302,7 @@ PanelWindow {
                     Rectangle {
                         required property int index
                         width: index === pager.currentIndex ? 16 : 6; height: 6; radius: Theme.r(3)
-                        color: index === pager.currentIndex ? Theme.fg : Theme.pick("#444444", "#d0b8b6")
+                        color: index === pager.currentIndex ? Theme.fg : Theme.pick("#444444", "#b8b8b8")
                         Behavior on width { NumberAnimation { duration: 200 } }
                     }
                 }

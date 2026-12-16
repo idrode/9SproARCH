@@ -41,7 +41,7 @@ Rectangle {
                               : kind === "vpn" ? Theme.qsVpnOn
                               : Theme.qsMint
     readonly property color ink: armed ? Theme.qsMintInk
-                               : !on ? (available ? Theme.qsOffInk : Theme.pick(Theme.qsOffInk, "#8f7f7e"))
+                               : !on ? (available ? Theme.qsOffInk : Theme.pick(Theme.qsOffInk, "#808080"))
                                : kind === "white" || kind === "action" ? Theme.qsWhiteInk
                                : kind === "vpn" ? Theme.qsRowInk
                                : Theme.qsMintInk

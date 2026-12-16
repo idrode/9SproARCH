@@ -58,7 +58,7 @@ Item {
                     radius: Theme.r(12)
                     color: Qt.rgba(1, 1, 1, 0.10)
                     border.width: Theme.neo ? (cell.isActive ? 6 : 3) : cell.isActive ? 2 : 1
-                    border.color: Theme.neo ? (cell.isActive ? Theme.qsMint : Theme.ink)
+                    border.color: Theme.neo ? (cell.isActive ? Theme.magenta : Theme.ink)
                                 : cell.isActive ? "#ffffff"
                                 : Qt.rgba(1, 1, 1, tap.pressed ? 0.67 : 0.13)
                     Behavior on border.color { ColorAnimation { duration: 120 } }

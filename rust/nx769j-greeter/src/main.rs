@@ -1,6 +1,6 @@
 //! Touch login and lock screen for the RedMagic 9S Pro.
 //!
-//! Login (default): run by greetd inside cage.
+//! Login (default): run by greetd inside cage; without greetd it exits.
 //!
 //! 1. SIM PIN: when ModemManager reports the SIM locked, a numeric keypad
 //!    sends the PIN to it (polkit lets the greeter user do it). It can be
@@ -1304,6 +1304,12 @@ fn main() -> glib::ExitCode {
     let arg = |name: &str| std::env::args().skip(1).any(|a| a == name);
     let preview = arg("--preview") && !arg("--lock");
     let lock_mode = arg("--lock") || preview;
+    // Started by mistake inside a session, the login screen would cover it
+    // and could never log in: only greetd may start it.
+    if !lock_mode && std::env::var_os("GREETD_SOCK").is_none() {
+        eprintln!("nx769j-greeter: the login screen is started by greetd (--preview: look at the lock screen)");
+        return glib::ExitCode::FAILURE;
+    }
     let app = gtk::Application::builder()
         .application_id(if preview { "org.nx769j.LockPreview" } else if lock_mode { "org.nx769j.Lock" } else { "org.nx769j.Greeter" })
         .flags(if lock_mode { gio::ApplicationFlags::empty() } else { gio::ApplicationFlags::NON_UNIQUE })

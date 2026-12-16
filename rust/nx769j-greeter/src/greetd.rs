@@ -28,7 +28,7 @@ impl Greetd {
 /// every secret or visible prompt with the password.
 pub fn login(user: &str, password: &str, cmd: &[String]) -> Result<(), String> {
     let Ok(sock) = std::env::var("GREETD_SOCK") else {
-        return Err("sin greetd (modo de prueba)".into());
+        return Err("sin greetd".into());
     };
     let io = |e: std::io::Error| e.to_string();
     let mut g = Greetd::connect(&sock).map_err(io)?;

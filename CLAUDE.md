@@ -63,6 +63,12 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - Icons of 32 px need `renderType: Text.NativeRendering`: the default renderer leaves holes in filled Material Symbols.
 - Checked on the phone with `hyprctl taptest`: open, seek, play, tap outside. Not checked: the neo theme, landscape. Backups `{Island,shell}.qml.bak-2026-12-15-media`.
 
+### 2026-12-15 (12:50): a login screen over the open session, fixed (on the phone)
+
+- A three-line `sudo install ... nx769j-greeter` given to the user lost its `\\` when pasted: zsh ran `nx769j-greeter` itself, twice. Without arguments it is the login screen; outside greetd it covered Hyprland and could not log in, so the user rebooted.
+- `nx769j-greeter` now exits with a message when it has neither `--lock`, `--preview` nor `GREETD_SOCK`. **Give the user one short line for sudo** (the terminal is 61 columns wide), e.g. a script.
+- The word suggestions seen over "Contraseña de ..." were not a leak: that was this login screen (it has its own keyboard), with wvkbd forced open by a test.
+
 ### 2026-12-15: themes, and a neobrutalist one in red and white (on the phone)
 
 - New page **Tema** (first) in the Hyprland menu of the quick settings: "negro" (as before) or "neo" (square corners, 3 px black lines, hard shadows; palette red / white, user's choice). Kept in `~/.local/state/nx769j-theme`. By IPC: `qs ipc call theme set negro|neo`, `theme get`; also new `panel page N`, `island page N`.

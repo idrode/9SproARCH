@@ -1,0 +1,12 @@
+[Unit]
+Description=Modem calls to the phone shell (screen, ringing, no sleep in a call)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/nx769j-call-bridge
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

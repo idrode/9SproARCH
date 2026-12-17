@@ -1,0 +1,8 @@
+[package]
+name = "nx769j-call-bridge"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "ModemManager calls -> the phone shell's call screen, and no sleep during a call"
+
+[dependencies]

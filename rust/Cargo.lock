@@ -609,6 +609,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nx769j-call-bridge"
+version = "0.1.0"
+
+[[package]]
 name = "nx769j-charger"
 version = "0.1.0"
 dependencies = [

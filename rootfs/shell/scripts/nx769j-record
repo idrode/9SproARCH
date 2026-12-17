@@ -1,0 +1,68 @@
+#!/bin/sh
+# Screen recording for the quick settings' "Grabar" button (Recorder.qml).
+#   nx769j-record start "X,Y WxH"   record that area (logical px) until stop
+#   nx769j-record stop
+# wf-recorder, H.264 at 60 fps plus the phone's own sound (not the
+# microphone), into ~/Videos/Grabación de pantalla. While it records:
+# no idle lock nor suspend, and two fingers zoom the screen (hyprctl
+# reclens, PhoneTouch.cpp). Locking the phone ends the recording, so the
+# PIN is never in it. State for the shell: "PID file" in the state file,
+# empty when not recording.
+state=${XDG_RUNTIME_DIR:?}/nx769j-recording
+log=$XDG_RUNTIME_DIR/nx769j-recording.log
+rot=${XDG_STATE_HOME:-$HOME/.local/state}/nx769j-rotation-locked      # rotation locked (Status.qml)
+dir=$(xdg-user-dir VIDEOS 2>/dev/null || echo "$HOME/Videos")/"Grabación de pantalla"
+
+say() {
+	gdbus call --session --dest org.freedesktop.Notifications \
+		--object-path /org/freedesktop/Notifications \
+		--method org.freedesktop.Notifications.Notify \
+		"Grabación de pantalla" 0 "media-record" "$1" "$2" "[]" "{}" 6000 >/dev/null 2>&1
+}
+pid() { p=$(cut -d' ' -f1 "$state" 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo "$p"; }
+
+case "$1" in
+start)
+	[ -n "$(pid)" ] && exit 0
+	exec systemd-inhibit --what=sleep:idle --who="Grabación" \
+		--why="Grabando la pantalla" --mode=block "$0" run "$2"
+	;;
+run)
+	mkdir -p "$dir"
+	file="$dir/Grabación $(date '+%Y-%m-%d %H.%M.%S').mp4"
+	rec=$(command -v /usr/bin/wf-recorder || echo "$HOME/.local/bin/wf-recorder")
+	sink=$(pactl get-default-sink 2>/dev/null)
+	set -- -g "$2" -f "$file" -r 60 -c libx264 -p preset=veryfast -p crf=22 -x yuv420p
+	[ -n "$sink" ] && set -- "$@" -a"$sink.monitor" -C aac
+	# the name tells InCall.qml that this is not a call
+	PULSE_PROP="node.name=nx769j_record" "$rec" "$@" >"$log" 2>&1 </dev/null &
+	p=$!
+	# a turn of the screen would break the recording
+	unlock=
+	[ -e "$rot" ] || { unlock=1; touch "$rot"; pkill -USR1 -x nx769j-rotate; }
+	echo "$p $file" >"$state"
+	hyprctl reclens on >/dev/null
+	while kill -0 $p 2>/dev/null; do
+		pgrep -x nx769j-greeter >/dev/null && kill -INT $p
+		sleep 1
+	done
+	wait $p
+	hyprctl reclens off >/dev/null
+	[ -n "$unlock" ] && { rm -f "$rot"; pkill -USR1 -x nx769j-rotate; }
+	: >"$state"
+	if [ -s "$file" ] && ffprobe -v error "$file" 2>/dev/null; then
+		say "Vídeo guardado" "Vídeos / Grabación de pantalla / $(basename "$file")"
+	else
+		say "No se pudo grabar" "$(tail -n 1 "$log")"
+	fi
+	;;
+stop)
+	hyprctl reclens off >/dev/null
+	p=$(pid)
+	if [ -n "$p" ]; then kill -INT "$p"; else : >"$state"; fi
+	;;
+*)
+	echo "usage: nx769j-record start \"X,Y WxH\" | stop" >&2
+	exit 2
+	;;
+esac

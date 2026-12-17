@@ -48,7 +48,8 @@ Singleton {
                 try {
                     for (const o of JSON.parse(text)) {
                         const name = (o.properties && o.properties["node.name"]) || ""
-                        if (!o.corked && name !== "nx769j_mic.capture") on = true
+                        if (!o.corked && name !== "nx769j_mic.capture"
+                            && name !== "nx769j_record") on = true      // the screen recorder (Recorder.qml)
                     }
                 } catch (e) {}
                 root.active = on

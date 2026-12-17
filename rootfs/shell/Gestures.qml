@@ -33,6 +33,10 @@ PanelWindow {
     required property var recents
     required property var dock      // the floating one
     readonly property bool suspended: island.expanded || panel.expanded || drawer.expanded
+    // A game played with the thumbs on the screen (PhoneTouch.cpp, isTouchGame):
+    // no back / forward strips on the sides while it is fullscreen.
+    readonly property bool touchGame: Theme.appFullscreen && ToplevelManager.activeToplevel !== null
+                                      && ToplevelManager.activeToplevel.appId === "Game-arm64"
 
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
@@ -211,7 +215,7 @@ PanelWindow {
         property bool fromLeft: true
         readonly property real pull: drag.active ? Math.max(0, fromLeft ? drag.activeTranslation.x : -drag.activeTranslation.x) : 0
         readonly property real fingerY: drag.centroid.position.y + y
-        width: root.suspended ? 0 : Theme.edgeWidth
+        width: root.suspended || root.touchGame ? 0 : Theme.edgeWidth
         anchors { top: parent.top; bottom: parent.bottom
                   // ends well above the bottom: the bottom corners are the
                   // apps' toolbar buttons (Firefox's menu)

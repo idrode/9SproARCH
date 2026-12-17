@@ -19,6 +19,13 @@ RowLayout {
         Layout.alignment: Qt.AlignVCenter
     }
 
+    Rectangle {                                             // the screen is being recorded
+        visible: Recorder.active
+        implicitWidth: 12; implicitHeight: 12; radius: 6
+        color: Theme.accent
+        Layout.alignment: Qt.AlignVCenter
+    }
+
     BarGlyph {
         visible: Silence.on                                 // side switch: calls and notifications without sound
         text: "\u{F009B}"                                   // bell_off

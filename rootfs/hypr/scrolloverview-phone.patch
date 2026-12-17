@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..20fadd4
+index 0000000..6fbe407
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,1265 @@
+@@ -0,0 +1,1493 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -71,6 +71,17 @@ index 0000000..20fadd4
 +//                                         windows shrink above it (not on a
 +//                                         fullscreen app).
 +//
++//   two fingers pinched while the screen
++//   is being recorded ................... zoom of the whole screen, as in a
++//                                         browser: pinch and drag with two
++//                                         fingers; one finger keeps using the
++//                                         app (its touches are put where the
++//                                         zoom shows them). The recording gets
++//                                         it. A touch on the top edge goes back
++//                                         to 1x. hyprctl reclens on|off|state,
++//                                         from the shell (Recorder.qml). Needs
++//                                         cursor:zoom_detached_camera = false.
++//
 +// While the overview is open it handles touch itself (scrollOverview.cpp).
 +// A touch is passed to the app until a gesture is recognised; then the app
 +// gets a touch cancel and the rest of the touch is ours.
@@ -115,11 +126,13 @@ index 0000000..20fadd4
 +#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
 +#include <hyprland/src/pointer/PointerManager.hpp>
 +#include <hyprland/src/output/Monitor.hpp>
++#include <hyprland/src/render/Renderer.hpp>
 +#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 +#include <hyprland/protocols/wlr-layer-shell-unstable-v1.hpp>
 +#include <hyprland/src/desktop/view/LayerSurface.hpp>
 +#include <hyprland/src/protocols/LayerShell.hpp>
 +#include <hyprland/src/protocols/core/Compositor.hpp>
++#include <map>
 +#include <ranges>
 +
 +namespace {
@@ -141,10 +154,13 @@ index 0000000..20fadd4
 +    SP<IPC::Socket1::SCommand>        g_focusColCmd;
 +    SP<IPC::Socket1::SCommand>        g_textFieldCmd;
 +    SP<IPC::Socket1::SCommand>        g_tapTestCmd;
++    SP<IPC::Socket1::SCommand>        g_lensCmd;
++    SP<IPC::Socket1::SCommand>        g_touchTestCmd;
 +    constexpr double CORNER_PX      = 28.0;  // logical px around a window corner = resize
 +    constexpr double SLOP_PX        = 10.0;  // movement that still counts as "held still"
 +    constexpr int    HOLD_MS        = 450;   // long press
 +    constexpr double SWIPE_START_PX = 24.0;  // two fingers, horizontal, to start a workspace swipe
++    constexpr uint32_t GAME_THREE_MS = 200;  // on a game: three fingers down within this = gesture
 +    constexpr double THREE_START_PX = 40.0;  // three fingers, vertical, to (un)fullscreen
 +    constexpr double DOCK_START_PX  = 40.0;  // two fingers, vertical, to pin / unpin the dock
 +    constexpr double PINCH_IN       = 0.65;  // three fingers: spread shrunk to this = float
@@ -173,6 +189,7 @@ index 0000000..20fadd4
 +        KSEL,      // one finger long press on kitty: word selection, extended as it moves
 +        KHANDLE,   // dragging a handle of the kitty selection
 +        SWAPPED,   // two-finger swap done, wait for the fingers to lift
++        LENS,      // two finger zoom of the screen while recording
 +        CONSUME,   // gesture over, eat the rest until all fingers are up
 +    };
 +
@@ -189,6 +206,8 @@ index 0000000..20fadd4
 +        int                    down = 0;
 +        SP<CEventLoopTimer>    timer;
 +        double                 swipeStartX = 0;
++        bool                   game        = false; // the touch began on a game (isTouchGame)
++        uint32_t               downMs      = 0;     // when its first finger came down
 +        bool                   columnRight = false; // COLUMNS: go to the column on the right
 +        double                 zoomRef     = 0;     // ZOOM: finger distance at the last step
 +        pid_t                  zoomPid     = 0;     // ZOOM: the kitty process
@@ -304,6 +323,13 @@ index 0000000..20fadd4
 +        return w && w->metadata().appID() == "kitty";
 +    }
 +
++    // Games played with the fingers on the screen (virtual pad): no two-finger
++    // gestures nor long press there, the game gets every touch. Only three
++    // fingers put down together keep working (leave fullscreen / close).
++    bool isTouchGame(const PHLWINDOW& w) {
++        return w && w->metadata().appID() == "Game-arm64"; // Infinite Fusion (mkxp-z)
++    }
++
 +    // ZOOM: one text size step per ZOOM_STEP of finger distance
 +    void zoomMotion() {
 +        const double D = (S.f[0].last - S.f[1].last).size();
@@ -330,6 +356,79 @@ index 0000000..20fadd4
 +    Vector2D toGlobal(const Vector2D& rel) {
 +        const auto MON = touchMonitor();
 +        return MON ? MON->m_position + rel * MON->m_size : rel;
++    }
++
++    bool overviewOpen();
++
++    // ── Zoom of the whole screen while it is recorded (hyprctl reclens) ──
++    // The zoom is Hyprland's own (cursor zoom) with its anchor pinned, so it
++    // is in the screen captures too. Positions here are logical px on the
++    // monitor: "raw" = where the finger is on the glass; with the zoom on,
++    // the touch is given to Hyprland at lensToWorld(raw), where that point
++    // of the glass really is.
++    constexpr double LENS_MAX    = 6.0;
++    constexpr double LENS_EDGE   = 24.0; // a touch this near the top: back to 1x (the status bar's pulls)
++    struct SRawTouch {
++        Vector2D start, last;
++    };
++    struct SLens {
++        bool                         on      = false;
++        bool                         feeding = false; // a touch already put in its place comes back
++        double                       z       = 1;
++        Vector2D                     cam;             // top left of what is shown
++        std::map<int32_t, SRawTouch> raw;
++        double                       z0 = 1, d0 = 1;  // the pinch: zoom and finger distance at its start
++        Vector2D                     world0;          // and the point between the fingers
++    } L;
++
++    Vector2D lensToWorld(const Vector2D& raw) {
++        return L.z > 1 ? L.cam + raw / L.z : raw;
++    }
++
++    void lensSet(double z, Vector2D cam) {
++        const auto MON = touchMonitor();
++        if (!MON || !MON->m_cursorZoom)
++            return;
++        const bool WAS = L.z > 1;
++        L.z            = z < 1.001 ? 1.0 : std::min(z, LENS_MAX);
++        if (L.z <= 1) {
++            L.cam = {};
++            if (!WAS)
++                return;
++            MON->m_zoomController.clearAnchor();
++        } else {
++            const auto MAX = MON->m_size * (1.0 - 1.0 / L.z);
++            L.cam          = Vector2D(std::clamp(cam.x, 0.0, MAX.x), std::clamp(cam.y, 0.0, MAX.y));
++            // Hyprland scales around the anchor: the point that stays put
++            MON->m_zoomController.pinAnchor(L.cam / (1.0 - 1.0 / L.z));
++        }
++        MON->m_cursorZoom->setValueAndWarp((float)L.z);
++        g_pHyprRenderer->damageMonitor(MON);
++    }
++
++    void lensBegin(int32_t a, int32_t b) {
++        const auto A = L.raw[a].last, B = L.raw[b].last;
++        L.z0     = L.z;
++        L.d0     = std::max(1.0, (A - B).size());
++        L.world0 = lensToWorld((A + B) / 2.0);
++    }
++
++    void lensMotion(int32_t a, int32_t b) {
++        const auto   A = L.raw[a].last, B = L.raw[b].last;
++        const double Z = std::clamp(L.z0 * (A - B).size() / L.d0, 1.0, LENS_MAX);
++        lensSet(Z, L.world0 - (A + B) / 2.0 / Z); // the same point stays between the fingers
++    }
++
++    // Two fingers: is it the recording's zoom? At 1x only fingers that part
++    // (the swipes of two fingers keep working); zoomed in, any movement.
++    bool lensWants(int32_t a, int32_t b) {
++        if (!L.on || !L.raw.contains(a) || !L.raw.contains(b))
++            return false;
++        const auto &A = L.raw[a], &B = L.raw[b];
++        if (L.z > 1)
++            return (A.last - A.start).size() > SLOP_PX || (B.last - B.start).size() > SLOP_PX;
++        const double D0 = (A.start - B.start).size(), D1 = (A.last - B.last).size();
++        return D0 > ZOOM_MIN_PX && D1 > D0 * (1.0 + ZOOM_START);
 +    }
 +
 +    bool overviewOpen() {
@@ -552,6 +651,7 @@ index 0000000..20fadd4
 +        for (auto& f : S.f)
 +            f = {};
 +        S.down = 0;
++        S.game = false;
 +    }
 +
 +    // Midpoint of the fingers that are down (MOVE follows it).
@@ -691,8 +791,25 @@ index 0000000..20fadd4
 +                beginDrag(W, G, MBIND_RESIZE, C);
 +                return;
 +            }
-+            S.mode = eMode::PASS;
++            S.mode   = eMode::PASS;
++            S.game   = isTouchGame(W);
++            S.downMs = nowMs();
++            if (S.game)
++                return;
 +            startTimer(onOneHold); // the app's long press; kitty: word selection
++            return;
++        }
++
++        // a game: every finger is its own, except three put down together
++        if (S.game && S.mode == eMode::PASS) {
++            for (auto& slot : S.f)
++                if (slot.id == -1) {
++                    slot = {e.touchID, G, G, windowAt(G)};
++                    S.down++;
++                    break;
++                }
++            if (S.down == 3 && nowMs() - S.downMs <= GAME_THREE_MS)
++                S.mode = eMode::THREE;
 +            return;
 +        }
 +
@@ -732,6 +849,19 @@ index 0000000..20fadd4
 +                g_pInputManager->onTouchMove(e, DEV); // the same, for moves
 +                return;
 +            }
++        // recording with zoom: the touch goes where the zoom shows it
++        if (L.on && !L.feeding && !info.cancelled)
++            if (const auto MON = touchMonitor(); MON && L.raw.contains(e.touchID)) {
++                L.raw[e.touchID].last = e.pos * MON->m_size;
++                if (const auto DEV = g_edgeDevice.lock(); DEV && L.z > 1) {
++                    info.cancelled = true;
++                    e.pos          = lensToWorld(e.pos * MON->m_size) / MON->m_size;
++                    L.feeding      = true;
++                    g_pInputManager->onTouchMove(e, DEV);
++                    L.feeding = false;
++                    return;
++                }
++            }
 +        g_lastTouch = toGlobal(e.pos);
 +        if (S.mode == eMode::IDLE || info.cancelled)
 +            return;
@@ -769,6 +899,15 @@ index 0000000..20fadd4
 +                return;
 +            case eMode::TWO: {
 +                auto &a = S.f[0], &b = S.f[1];
++                // recording: zoom of the screen
++                if (lensWants(a.id, b.id)) {
++                    stopTimer();
++                    cancelClientTouch();
++                    info.cancelled = true;
++                    S.mode         = eMode::LENS;
++                    lensBegin(a.id, b.id);
++                    return;
++                }
 +                // pinch on kitty: its text size (other apps get the pinch)
 +                if (a.window && a.window == b.window && isKitty(a.window)) {
 +                    const double D0 = (a.start - b.start).size(), D1 = (a.last - b.last).size();
@@ -826,6 +965,10 @@ index 0000000..20fadd4
 +            case eMode::ZOOM:
 +                info.cancelled = true;
 +                zoomMotion();
++                return;
++            case eMode::LENS:
++                info.cancelled = true;
++                lensMotion(S.f[0].id, S.f[1].id);
 +                return;
 +            case eMode::SWIPE: {
 +                info.cancelled = true;
@@ -924,6 +1067,10 @@ index 0000000..20fadd4
 +            info.cancelled = true;
 +
 +        switch (MODE) {
++            case eMode::LENS:
++                if (L.z < 1.08) // nearly whole: whole
++                    lensSet(1, {});
++                break;
 +            case eMode::RESIZE:
 +            case eMode::MOVE: g_layoutManager->endDragTarget(); break;
 +            case eMode::SWIPE:
@@ -965,7 +1112,7 @@ index 0000000..20fadd4
 +        } else if (MODE == eMode::THREE) // three fingers that did nothing
 +            S.mode = eMode::CONSUME;
 +        else if (MODE == eMode::SWIPE || MODE == eMode::COLUMNS || MODE == eMode::RESIZE || MODE == eMode::MOVE || MODE == eMode::SWAPPED ||
-+                 MODE == eMode::ZOOM || MODE == eMode::KSEL || MODE == eMode::KHANDLE)
++                 MODE == eMode::ZOOM || MODE == eMode::LENS || MODE == eMode::KSEL || MODE == eMode::KHANDLE)
 +            S.mode = eMode::CONSUME;
 +
 +        if (S.down <= 0)
@@ -985,6 +1132,7 @@ index 0000000..20fadd4
 +                g_pUnifiedWorkspaceSwipe->cancel();
 +        reset();
 +        T = {};
++        L.raw.clear();
 +    }
 +
 +    // Which clients got the fingers of the current touch sequence.
@@ -1027,6 +1175,24 @@ index 0000000..20fadd4
 +    }
 +
 +    void onDown(ITouch::SDownEvent e, Event::SCallbackInfo& info) {
++        if (L.on && !L.feeding && !info.cancelled && e.device)
++            if (const auto MON = touchMonitor()) {
++                const auto RAW   = e.pos * MON->m_size;
++                L.raw[e.touchID] = {RAW, RAW};
++                // the top edge (quick settings, to stop), the lock screen and
++                // the overview: without zoom
++                if (L.z > 1 && ((L.raw.size() == 1 && RAW.y <= LENS_EDGE) || (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked()) || overviewOpen()))
++                    lensSet(1, {});
++                if (L.z > 1) {
++                    g_edgeDevice   = e.device;
++                    info.cancelled = true;
++                    e.pos          = lensToWorld(RAW) / MON->m_size;
++                    L.feeding      = true;
++                    g_pInputManager->onTouchDown(e); // comes back here, in its place
++                    L.feeding = false;
++                    return;
++                }
++            }
 +        if (std::ranges::find(T.ids, e.touchID) == T.ids.end())
 +            T.ids.push_back(e.touchID);
 +        T.downs++;
@@ -1035,6 +1201,7 @@ index 0000000..20fadd4
 +    }
 +
 +    void onUp(ITouch::SUpEvent e, Event::SCallbackInfo& info) {
++        L.raw.erase(e.touchID);
 +        onUpImpl(e, info);
 +        if (info.cancelled)
 +            T.ate = true;
@@ -1198,6 +1365,60 @@ index 0000000..20fadd4
 +                                                               return "ok";
 +                                                           },
 +                                                       });
++    // hyprctl reclens on|off|state|set Z X Y: the zoom while recording
++    // (set: tests; X Y = the top left shown)
++    g_lensCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                    IPC::Socket1::SCommand{
++                                                        .name    = "reclens",
++                                                        .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++                                                        .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                                                            double z = 1, x = 0, y = 0;
++                                                            if (r.command.ends_with(" on"))
++                                                                L.on = true;
++                                                            else if (r.command.ends_with(" off")) {
++                                                                lensSet(1, {});
++                                                                L.on = false;
++                                                                L.raw.clear();
++                                                            } else if (std::sscanf(r.command.c_str(), "%*s set %lf %lf %lf", &z, &x, &y) == 3) {
++                                                                if (!L.on)
++                                                                    return "off";
++                                                                lensSet(z, {x, y});
++                                                            } else if (!r.command.ends_with(" state"))
++                                                                return "usage: reclens on|off|state|set Z X Y";
++                                                            return std::format("{} zoom {:.2f} at {:.0f},{:.0f}", L.on ? "on" : "off", L.z, L.cam.x, L.cam.y);
++                                                        },
++                                                    });
++    // hyprctl touchtest down|move|up ID X Y: one step of a finger that is not
++    // there, to try gestures of several fingers from a script
++    g_touchTestCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                         IPC::Socket1::SCommand{
++                                                             .name    = "touchtest",
++                                                             .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++                                                             .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                                                                 char   what[8] = "";
++                                                                 int    id      = 0;
++                                                                 double x = 0, y = 0;
++                                                                 if (std::sscanf(r.command.c_str(), "%*s %7s %d %lf %lf", what, &id, &x, &y) != 4)
++                                                                     return "usage: touchtest down|move|up ID X Y";
++                                                                 if (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked())
++                                                                     return "locked";
++                                                                 const auto MON = touchMonitor();
++                                                                 if (!MON || g_pInputManager->m_touches.empty())
++                                                                     return "no touchscreen";
++                                                                 const auto DEV = g_pInputManager->m_touches.front();
++                                                                 const auto POS = (Vector2D{x, y} - MON->m_position) / MON->m_size;
++                                                                 const auto ID  = 90 + std::clamp(id, 0, 5);
++                                                                 const std::string W{what};
++                                                                 if (W == "down")
++                                                                     g_pInputManager->onTouchDown({.timeMs = nowMs(), .touchID = ID, .pos = POS, .device = DEV});
++                                                                 else if (W == "move")
++                                                                     g_pInputManager->onTouchMove({.timeMs = nowMs(), .touchID = ID, .pos = POS}, DEV);
++                                                                 else
++                                                                     g_pInputManager->onTouchUp({.timeMs = nowMs(), .touchID = ID}, DEV);
++                                                                 g_pSeatManager->sendTouchFrame();
++                                                                 return "ok";
++                                                             },
++                                                         });
 +    // hyprctl kseltest X Y: the long press on kitty without a finger (tests)
 +    g_kselTestCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
 +                                                        IPC::Socket1::SCommand{
@@ -1245,6 +1466,13 @@ index 0000000..20fadd4
 +
 +void PhoneTouch::exit() {
 +    reset();
++    lensSet(1, {});
++    L = {};
++    for (auto* c : {&g_lensCmd, &g_touchTestCmd}) {
++        if (*c)
++            HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, *c);
++        c->reset();
++    }
 +    if (g_kbdTapTimer && g_pEventLoopManager) {
 +        g_kbdTapTimer->cancel();
 +        g_pEventLoopManager->removeTimer(g_kbdTapTimer);

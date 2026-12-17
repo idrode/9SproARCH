@@ -48,6 +48,9 @@ hl.monitor({
     transform = ROTATION,
 })
 hl.config({ input = { touchdevice = { transform = ROTATION } } })
+-- The zoom while the screen is recorded (PhoneTouch.cpp, reclens) pins its
+-- own anchor; the detached camera would ignore it.
+hl.config({ cursor = { zoom_detached_camera = false } })
 
 hl.config({
     general = {

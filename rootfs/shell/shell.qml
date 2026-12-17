@@ -34,6 +34,7 @@ ShellRoot {
             Recents { id: recents; screen: perScreen.modelData }
             // Last: on top of the other overlays (only its edge strips take input).
             Gestures { id: gestures; screen: perScreen.modelData; island: island; panel: panel; drawer: drawer; recents: recents; dock: floatingDock }
+            RecordArea { screen: perScreen.modelData }      // choosing what to record, over the gestures
             // the volume bar on the right edge (hardware keys)
             VolumeOsd { screen: perScreen.modelData }
             // a calendar alarm ringing (Events.qml): over everything

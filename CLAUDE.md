@@ -55,6 +55,28 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-17 (12:00): screen recording from the quick settings, with zoom (on the phone)
+
+- **"Grabar" button** (`QuickPanel.qml`): a finger draws the area (a tap: whole screen) and the recording starts; the button again stops it. New: `Recorder.qml`, `RecordArea.qml`, `scripts/nx769j-record`; red dot in `BarIcons.qml`; `InCall.qml` ignores the recorder's audio stream (`nx769j_record`), which counted as a call. Files: `~/Videos/Grabación de pantalla`, H.264 60 fps + the phone's sound, no microphone.
+- **wf-recorder** 0.6.0-3, from Arch's `extra` (`pacman -S wf-recorder`); the script falls back to a copy in `~/.local/bin`.
+- **Zoom while recording** (`PhoneTouch.cpp`, mode LENS): pinch / drag with two fingers; Hyprland's cursor zoom with a pinned anchor, so it is in the capture; touches are mapped. `hyprctl reclens on|off|state|set Z X Y`, and `hyprctl touchtest down|move|up ID X Y` for gestures without fingers. Needs `cursor.zoom_detached_camera = false` (`nx769j.lua`).
+- Also in the plugin patch, from 2026-12-16 and not logged then: `isTouchGame` (Infinite Fusion, `Game-arm64`): no two-finger gestures nor long press there, only three fingers put down together; `Gestures.qml` drops the side strips while it is fullscreen.
+- Locking the phone ends the recording (the PIN must not be in it). Rotation is locked meanwhile.
+- Checked with simulated fingers (button, area, pinch, drag, stop) and in the videos; not with real ones, nor in landscape.
+- Backups `*.bak-2026-12-17-rec`, plugin and `nx769j.lua` `*.bak-2026-12-17-lens`.
+
+### 2026-12-17 (10:45): lower keys, flick characters as exponents, keyboard off the bottom edge (on the phone)
+
+- **wvkbd** (`drw.c`, `drw.h`, `keyboard.c`, `keyboard.h`, `main.c`, `layout.mobintl.h`; patch regenerated), user request. The drag-down character is drawn raised beside the letter (e³, `drw_draw_text_sup`), not above it. Letter rows 88 -> 71 px. `KBD_BOTTOM_PAD` 40 (portrait only): empty board under the bottom row; a touch there counts for the key above it.
+- Start it with `-H 370` (was 400): `hyprland.lua`, and `AppDrawer.qml` `keyboardHeight`. To raise the keys more: add the same px to `KBD_BOTTOM_PAD`, `-H` and `keyboardHeight`.
+- Checked off screen, both themes, small and capital letters, touches down to the last pixel. Not checked: a real finger, landscape. Backups `*.bak-2026-12-17-sup`.
+
+### 2026-12-17 (10:35): blurry keyboard the first time after a boot, fixed (on the phone)
+
+- **wvkbd** `main.c` (patch regenerated): the first picture was drawn at scale 1 and stretched by Hyprland, because a surface is only told its scale (2) once it is on screen, and that event was just stored for the next `show()`. Now the first guess comes from `wl_output.scale` (bound at start), and `update_scale()` draws the board again if a later scale event differs.
+- Checked with `WAYLAND_DEBUG=client` on a second instance (own `XDG_RUNTIME_DIR`, full path in `WAYLAND_DISPLAY`): first buffer 538x400 before, scale 2 from the first picture now. Not checked: a real boot. Installed in `~/.local/bin`; the running keyboard was not restarted.
+- Backups: `~/src/wvkbd/main.c.bak-2026-12-17-scale`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-17-scale`.
+
 ### 2026-12-17: modem calls: audio and incoming call screen (from the laptop; installed)
 
 - **Call audio**: `/lib/firmware/qcom/sm8650/SM8650-NX769J-voice.bin` (not in the repo, factory calibration; recipe in `audio/voice/`), UCM `VoiceCall.conf` + `SM8650-NX769J.conf`. The kernel reads the profile at every call start: no reboot to change it, only the first time (PCM 13 and the "Voice Call" controls appear at probe).
@@ -708,7 +730,7 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 
 - **wvkbd** (`drw.c`, `drw.h`, `keyboard.c`, `main.c`; patch regenerated): outside the board's rounded top corners the surface is now the space bar's white (`drw_corner_fill` = `schemes[0].fg`) instead of transparent, so with an app fullscreen no desktop shows beside the corners. `kbd_draw_layout` fills the whole surface white before the rounded board; `drw_fill_rounded_clipped` (partial redraws) paints the clip white instead of clearing it.
 - Tried first and reverted: exclusive zone minus the rounding (windows reaching behind the corners). It hid the bottom 28 px of the app, Firefox's address bar text included.
-- Restarting it by hand: use the full path `~/.local/bin/wvkbd-mobintl -H 400 -L 260 --hidden --auto` (as `hyprland.lua` does): a bare `wvkbd-mobintl` runs the old copy in `/usr/local/bin`. Backups: `~/src/wvkbd/{main,drw,keyboard}.c.bak-2026-12-07`, `drw.h.bak-2026-12-07`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-07`.
+- Restarting it by hand: use the full path `~/.local/bin/wvkbd-mobintl -H 370 -L 260 --hidden --auto` (as `hyprland.lua` does): a bare `wvkbd-mobintl` runs the old copy in `/usr/local/bin`. Backups: `~/src/wvkbd/{main,drw,keyboard}.c.bak-2026-12-07`, `drw.h.bak-2026-12-07`, `~/.local/bin/wvkbd-mobintl.bak-2026-12-07`.
 
 ### 2026-12-07: the island follows the finger (elastic)
 

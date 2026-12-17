@@ -379,7 +379,12 @@ PanelWindow {
             QuickTile {
                 stretch: panel.tileStretch
                 icon: "record-bold"; label: "Grabar"
-                available: false    // no screen recorder installed yet
+                // draw the area and it starts; again: it stops (Recorder.qml)
+                active: Recorder.active
+                onTapped: {
+                    if (Recorder.active) Recorder.stop()
+                    else { panel.close(); Recorder.choose() }
+                }
             }
         }
         property Component mic: Component {

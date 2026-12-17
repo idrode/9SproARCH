@@ -346,6 +346,6 @@ PanelWindow {
         }
     }
 
-    // the on-screen keyboard (wvkbd -H 400, logical px) over the bottom bar
-    readonly property int keyboardHeight: 400 + Theme.navHeight
+    // the on-screen keyboard (wvkbd -H 370, logical px) over the bottom bar
+    readonly property int keyboardHeight: 370 + Theme.navHeight
 }

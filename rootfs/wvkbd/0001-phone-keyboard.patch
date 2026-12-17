@@ -76,7 +76,7 @@ index fd6591a..4b5f71b 100644
  };
  
 diff --git a/drw.c b/drw.c
-index 89ec8d8..8e24a32 100644
+index 89ec8d8..e5f0ce5 100644
 --- a/drw.c
 +++ b/drw.c
 @@ -171,6 +171,23 @@ drw_do_clear(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
@@ -172,7 +172,7 @@ index 89ec8d8..8e24a32 100644
  void
  drw_fill_rectangle(struct drwsurf *d, Color color, uint32_t x, uint32_t y,
                     uint32_t w, uint32_t h, int rounding)
-@@ -276,10 +346,125 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
+@@ -276,10 +346,179 @@ setup_buffer(struct drwsurf *drwsurf, struct drwbuf *drwbuf)
          cairo_destroy(drwbuf->cairo);
      drwbuf->cairo = cairo_create(drwbuf->cairo_surf);
      cairo_scale(drwbuf->cairo, drwsurf->scale, drwsurf->scale);
@@ -209,6 +209,60 @@ index 89ec8d8..8e24a32 100644
 +    cairo_move_to(d->cairo, x, y + ((int)h - height) / 2);
 +    pango_cairo_show_layout(d->cairo, d->layout);
 +    pango_layout_set_ellipsize(d->layout, PANGO_ELLIPSIZE_NONE);
++    cairo_restore(d->cairo);
++}
++
++/* label centred, with sup raised at its right, like an exponent (e³). Both
++ * move left when sup would come closer than b to the right edge. */
++void
++drw_draw_text_sup(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                  uint32_t w, uint32_t h, uint32_t b, const char *label,
++                  PangoFontDescription *font_description, Color sup_color,
++                  const char *sup, PangoFontDescription *sup_font)
++{
++    drwsurf_flip(ds);
++    struct drwbuf *d = ds->back_buffer;
++    drwsurf_damage(ds, x, y, w, h);
++
++    cairo_save(d->cairo);
++    pango_layout_set_width(d->layout, -1);
++    pango_layout_set_height(d->layout, -1);
++    const double P = PANGO_SCALE;
++    PangoRectangle si, li, ll;
++    pango_layout_set_font_description(d->layout, sup_font);
++    pango_layout_set_text(d->layout, sup, -1);
++    pango_layout_get_extents(d->layout, &si, NULL);
++    double sup_base = pango_layout_get_baseline(d->layout) / P;
++
++    pango_layout_set_font_description(d->layout, font_description);
++    pango_layout_set_text(d->layout, label, -1);
++    pango_layout_get_extents(d->layout, &li, &ll);
++    double base = pango_layout_get_baseline(d->layout) / P;
++    double size = pango_font_description_get_size(font_description) / P * 96 / 72;
++
++    // ink edges: the letter centred, sup 2 px after it
++    double lx = x + (w - li.width / P) / 2, sx = lx + li.width / P + 2;
++    double over = sx + si.width / P - (x + w - b);
++    if (over > 0) {
++        lx -= over;
++        sx -= over;
++        if (lx < x + b - 1) { // a W: no room for both, share it
++            lx = x + b - 1;
++            sx = lx + li.width / P + 1;
++        }
++    }
++    double ly = y + (h - ll.height / P) / 2;
++    cairo_set_source_rgba(d->cairo, color.bgra[2] / 255.0, color.bgra[1] / 255.0,
++                          color.bgra[0] / 255.0, color.bgra[3] / 255.0);
++    cairo_move_to(d->cairo, lx - li.x / P, ly);
++    pango_cairo_show_layout(d->cairo, d->layout);
++
++    pango_layout_set_font_description(d->layout, sup_font);
++    pango_layout_set_text(d->layout, sup, -1);
++    cairo_set_source_rgba(d->cairo, sup_color.bgra[2] / 255.0, sup_color.bgra[1] / 255.0,
++                          sup_color.bgra[0] / 255.0, sup_color.bgra[3] / 255.0);
++    cairo_move_to(d->cairo, sx - si.x / P, ly + base - size * 0.5 - sup_base);
++    pango_cairo_show_layout(d->cairo, d->layout);
 +    cairo_restore(d->cairo);
 +}
 +
@@ -300,7 +354,7 @@ index 89ec8d8..8e24a32 100644
 +    cairo_restore(d->cairo);
 +}
 diff --git a/drw.h b/drw.h
-index 060cb00..927d1f1 100644
+index 060cb00..8b27e54 100644
 --- a/drw.h
 +++ b/drw.h
 @@ -45,6 +45,16 @@ void drw_do_clear(struct drwsurf *ds, uint32_t x, uint32_t y,
@@ -320,11 +374,15 @@ index 060cb00..927d1f1 100644
  void drw_fill_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                          uint32_t w, uint32_t h, int rounding);
  void drw_over_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
-@@ -54,6 +64,25 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+@@ -54,6 +64,29 @@ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
                     uint32_t w, uint32_t h, uint32_t b, const char *label,
                     PangoFontDescription *font_description);
  
 +/* centred, one line, cut with "…" if it does not fit */
++void drw_draw_text_sup(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                       uint32_t w, uint32_t h, uint32_t b, const char *label,
++                       PangoFontDescription *font_description, Color sup_color,
++                       const char *sup, PangoFontDescription *sup_font);
 +void drw_draw_text_fit(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
 +                       uint32_t w, uint32_t h, const char *label,
 +                       PangoFontDescription *font_description);
@@ -347,7 +405,7 @@ index 060cb00..927d1f1 100644
  
  #endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..147611c 100644
+index ea3be7e..69a0ba1 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -1,9 +1,13 @@
@@ -392,7 +450,7 @@ index ea3be7e..147611c 100644
  uint8_t
  kbd_get_rows(struct layout *l)
  {
-@@ -204,13 +222,56 @@ kbd_init(struct kbd *kb, struct layout *layouts, char *layer_names_list,
+@@ -204,13 +222,59 @@ kbd_init(struct kbd *kb, struct layout *layouts, char *layer_names_list,
      create_and_upload_keymap(kb, kb->layout->keymap_name, 0);
  }
  
@@ -419,6 +477,8 @@ index ea3be7e..147611c 100644
 +    return k->type == Strip || k->type == Preview || k->strip;
 +}
 +
++uint32_t kbd_bottom_pad = 0;
++
 +/* Height of the floating top row (no board behind it), 0 if none. */
 +uint32_t
 +kbd_float_height(struct layout *l, uint32_t height)
@@ -426,7 +486,7 @@ index ea3be7e..147611c 100644
 +    if (!kbd_row_floats(l->keys))
 +        return 0;
 +    uint8_t rows = kbd_get_rows(l);
-+    double unit = (height - 2.0 * KBD_KEY_BORDER) / (rows - 2 + KBD_STRIP_ROW + KBD_BOTTOM_ROW);
++    double unit = (height - kbd_bottom_pad - 2.0 * KBD_KEY_BORDER) / (rows - 2 + KBD_STRIP_ROW + KBD_BOTTOM_ROW);
 +    return KBD_KEY_BORDER + unit * KBD_STRIP_ROW;
 +}
 +
@@ -440,6 +500,7 @@ index ea3be7e..147611c 100644
 +    // outer margin = border: the edges get the same gap as between keys
 +    const uint32_t m = KBD_KEY_BORDER;
 +    width -= 2 * m;
++    height -= kbd_bottom_pad;
 +    // the floating top row (strip / preview) is thinner than the others
 +    bool strip_row = kbd_row_floats(l->keys);
 +    // (and the bottom row, ?123 , ❖ space . ⏎, lower than the letters)
@@ -450,7 +511,7 @@ index ea3be7e..147611c 100644
  
      struct key *k = l->keys;
      double rowlength = kbd_get_row_length(k);
-@@ -218,15 +279,19 @@ kbd_init_layout(struct layout *l, uint32_t width, uint32_t height)
+@@ -218,15 +282,19 @@ kbd_init_layout(struct layout *l, uint32_t width, uint32_t height)
      while (k->type != Last) {
          if (k->type == EndRow) {
              y += l->keyheight;
@@ -475,7 +536,7 @@ index ea3be7e..147611c 100644
              if (x < (rowwidth / rowlength) * (double)width) {
                  k->w++;
                  x++;
-@@ -242,7 +307,7 @@ kbd_get_row_length(struct key *k)
+@@ -242,7 +310,7 @@ kbd_get_row_length(struct key *k)
  {
      double l = 0.0;
      while ((k->type != Last) && (k->type != EndRow)) {
@@ -484,7 +545,7 @@ index ea3be7e..147611c 100644
          k++;
      }
      return l;
-@@ -255,6 +320,12 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
+@@ -255,6 +323,17 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
      struct key *k = l->keys;
      if (kb->debug)
          fprintf(stderr, "get key: +%d+%d\n", x, y);
@@ -493,11 +554,16 @@ index ea3be7e..147611c 100644
 +    if (x < m) x = m;
 +    if (y < m) y = m;
 +    if (kb->w > 2 * m && x >= kb->w - m) x = kb->w - m - 1;
-+    if (kb->h > 2 * m && y >= kb->h - m) y = kb->h - m - 1;
++    // (under the last row too: a touch that falls short still types)
++    uint32_t end = 0;
++    for (struct key *e = k; e->type != Last; e++)
++        if (e->type != EndRow && e->type != Pad && e->w && e->y + e->h > end)
++            end = e->y + e->h;
++    if (end && y >= end) y = end - 1;
      while (k->type != Last) {
          if ((k->type != EndRow) && (k->type != Pad) && (k->type != Pad) &&
              (x >= k->x) && (y >= k->y) && (x < k->x + k->w) &&
-@@ -266,6 +337,123 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
+@@ -266,6 +345,123 @@ kbd_get_key(struct kbd *kb, uint32_t x, uint32_t y)
      return NULL;
  }
  
@@ -523,7 +589,7 @@ index ea3be7e..147611c 100644
 +kbd_row_height(struct kbd *kb)
 +{
 +    int rows = kbd_get_rows(kb->layout);
-+    return kb->h / (kbd_row_floats(kb->layout->keys)
++    return (kb->h - kbd_bottom_pad) / (kbd_row_floats(kb->layout->keys)
 +                    ? rows - 2 + KBD_STRIP_ROW + KBD_BOTTOM_ROW : rows);
 +}
 +
@@ -621,7 +687,7 @@ index ea3be7e..147611c 100644
  size_t
  kbd_get_layer_index(struct kbd *kb, struct layout *l)
  {
-@@ -294,9 +482,664 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
+@@ -294,9 +490,664 @@ zwp_virtual_keyboard_v1_key_mods(struct zwp_virtual_keyboard_v1 *vkbd, uint32_t
          zwp_virtual_keyboard_v1_key(vkbd, time, KEY_RIGHTALT, state);
  }
  
@@ -1286,7 +1352,7 @@ index ea3be7e..147611c 100644
      bool unlatch_shift, unlatch_ctrl, unlatch_alt, unlatch_super, unlatch_altgr, unlatch_tab;
      unlatch_shift = unlatch_ctrl = unlatch_alt = unlatch_super = unlatch_altgr = unlatch_tab = false;
      if (kb->last_press) {
-@@ -308,10 +1151,15 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -308,10 +1159,15 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
  
          if (kb->last_press->type == Copy) {
              if (kb->debug) fprintf(stderr, "release copy key (unlatch_shift=%d, mods=%d)\n", unlatch_shift, kb->mods);
@@ -1304,7 +1370,7 @@ index ea3be7e..147611c 100644
              if ((kb->shift_space_is_tab) && (kb->last_press->code == KEY_SPACE) && (unlatch_shift)) {
                  // shift + space is tab
                  unlatch_shift = false;
-@@ -356,6 +1204,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -356,6 +1212,14 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
          if (kb->compose >= 2) {
              kb->compose = 0;
              kbd_switch_layout(kb, kb->last_abc_layout, kb->last_abc_index);
@@ -1319,7 +1385,7 @@ index ea3be7e..147611c 100644
          } else if (unlatch_shift||unlatch_ctrl||unlatch_alt||unlatch_super||unlatch_altgr||unlatch_tab) {
              kbd_draw_layout(kb);
          } else {
-@@ -366,6 +1222,18 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
+@@ -366,6 +1230,18 @@ kbd_unpress_key(struct kbd *kb, uint32_t time)
      }
  }
  
@@ -1338,7 +1404,7 @@ index ea3be7e..147611c 100644
  void
  kbd_release_key(struct kbd *kb, uint32_t time)
  {
-@@ -379,16 +1247,25 @@ kbd_release_key(struct kbd *kb, uint32_t time)
+@@ -379,16 +1255,25 @@ kbd_release_key(struct kbd *kb, uint32_t time)
      }
  
      kbd_clear_last_popup(kb);
@@ -1365,7 +1431,7 @@ index ea3be7e..147611c 100644
          return;
      }
  
-@@ -416,6 +1293,40 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
+@@ -416,6 +1301,40 @@ kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y)
  
  void
  kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
@@ -1406,7 +1472,7 @@ index ea3be7e..147611c 100644
  {
      if ((kb->compose == 1) && (k->type != Compose) && (k->type != Mod)) {
          if ((k->type == NextLayer) || (k->type == BackLayer) ||
-@@ -438,7 +1349,40 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -438,7 +1357,40 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
      }
  
      switch (k->type) {
@@ -1447,7 +1513,7 @@ index ea3be7e..147611c 100644
          if (k->code_mod) {
              zwp_virtual_keyboard_v1_key_mods(kb->vkbd, time, k->code_mod, WL_KEYBOARD_KEY_STATE_PRESSED);
              if (k->reset_mod) {
-@@ -474,6 +1418,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -474,6 +1426,12 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Mod:
@@ -1460,7 +1526,7 @@ index ea3be7e..147611c 100644
          kb->mods ^= k->code;
          if (kb->mods & k->code) {
              if (kb->debug)
-@@ -496,6 +1446,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -496,6 +1454,10 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          zwp_virtual_keyboard_v1_modifiers(kb->vkbd, kb->mods, 0, 0, 0);
          break;
      case Layout:
@@ -1471,7 +1537,7 @@ index ea3be7e..147611c 100644
          // switch to the layout determined by the key
          kbd_switch_layout(kb, k->layout, kbd_get_layer_index(kb, k->layout));
          // reset previous layout to default/first so we don't get any weird
-@@ -540,10 +1494,25 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+@@ -540,10 +1502,25 @@ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
          }
          break;
      case Copy:
@@ -1498,7 +1564,7 @@ index ea3be7e..147611c 100644
          if (kb->mods & Shift) {
              if (kb->debug)
                      fprintf(stderr, "Pressing copy key (with shift)\n");
-@@ -640,63 +1609,241 @@ kbd_clear_last_popup(struct kbd *kb)
+@@ -640,63 +1617,238 @@ kbd_clear_last_popup(struct kbd *kb)
      }
  }
  
@@ -1759,13 +1825,10 @@ index ea3be7e..147611c 100644
 +    if (!hint_font)
 +        hint_font = pango_font_description_from_string(KBD_HINT_FONT);
 +    if (kbd_flick(k) && kbd_flick(k)[0]) {
-+        // flick char small and grey on top, the letter below it
++        // flick char small and grey, raised beside the letter: e³
 +        Color fc = neo_or((Color){.bgra = {90, 90, 90, 255}}, (Color)KBD_FLICK_COLOR);
-+        uint32_t top = k->h * 0.36;
-+        drw_draw_text(kb->surf, fc, k->x, k->y + KBD_KEY_BORDER, k->w, top, 0,
-+                      kbd_flick(k), hint_font);
-+        drw_draw_text(kb->surf, text, k->x, k->y + k->h * 0.30, k->w,
-+                      k->h * 0.70 - KBD_KEY_BORDER, 0, label, scheme->font_description);
++        drw_draw_text_sup(kb->surf, text, k->x, k->y, k->w, k->h, KBD_KEY_BORDER + 4,
++                          label, scheme->font_description, fc, kbd_flick(k), hint_font);
 +    } else {
 +        drw_draw_text(kb->surf, text, k->x, k->y, k->w, k->h, KBD_KEY_BORDER, label,
                        scheme->font_description);
@@ -1786,7 +1849,7 @@ index ea3be7e..147611c 100644
      }
  }
  
-@@ -708,15 +1855,17 @@ kbd_draw_layout(struct kbd *kb)
+@@ -708,15 +1860,17 @@ kbd_draw_layout(struct kbd *kb)
      if (kb->debug)
          fprintf(stderr, "Draw layout\n");
  
@@ -1812,7 +1875,7 @@ index ea3be7e..147611c 100644
              continue;
          }
 diff --git a/keyboard.h b/keyboard.h
-index f1cf4c0..fc5f99f 100644
+index f1cf4c0..e91c8b0 100644
 --- a/keyboard.h
 +++ b/keyboard.h
 @@ -2,6 +2,7 @@
@@ -1936,7 +1999,7 @@ index f1cf4c0..fc5f99f 100644
  };
  
  void draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
-@@ -158,6 +229,21 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
+@@ -158,6 +229,22 @@ void kbd_next_layer(struct kbd *kb, struct key *k, bool invert);
  void kbd_switch_layout(struct kbd *kb, struct layout *l, size_t layer_index);
  void create_and_upload_keymap(struct kbd *kb, const char *name, uint32_t comp_unichr);
  int64_t monotime();
@@ -1954,15 +2017,16 @@ index f1cf4c0..fc5f99f 100644
 +void kbd_ctx_sync(struct kbd *kb, bool new_field);
 +int kbd_late_timeout(struct kbd *kb);
 +void kbd_late_flush(struct kbd *kb);
++extern uint32_t kbd_bottom_pad; // empty board under the last row, px
 +#define KBD_LONG_PRESS_MS 380
  
  #ifndef LAYOUT
  #error "make sure to define LAYOUT"
 diff --git a/layout.mobintl.h b/layout.mobintl.h
-index d42c19f..605221c 100644
+index d42c19f..ec7644e 100644
 --- a/layout.mobintl.h
 +++ b/layout.mobintl.h
-@@ -6,11 +6,52 @@
+@@ -6,11 +6,54 @@
  #define KBD_PIXEL_LANDSCAPE_HEIGHT 120
  
  /* spacing around each key */
@@ -1992,8 +2056,10 @@ index d42c19f..605221c 100644
 +#define KBD_BUBBLE_FONT "Sans 26"
 +#define KBD_ALTS_FONT "Sans 20"
 +#define KBD_PREVIEW_FONT "Sans 15"
-+#define KBD_STRIP_ROW 0.6        /* top row height, in rows */
-+#define KBD_BOTTOM_ROW 0.8       /* bottom row height, in rows */
++#define KBD_STRIP_ROW 0.64       /* top row height, in rows */
++#define KBD_BOTTOM_ROW 0.82      /* bottom row height, in rows */
++#define KBD_BOTTOM_PAD 40        /* empty board under the bottom row (portrait), px:
++                                  * keeps it off the edge of the phone */
 +#define KBD_ANIM_MS 220          /* strip slide in/out */
 +#define KBD_ANIM_FRAME_MS 12
 +#define KBD_BOARD_ROUNDING 28
@@ -2016,7 +2082,7 @@ index d42c19f..605221c 100644
  	FullWide,
  	Special,
  	SpecialPad,
-@@ -64,11 +105,14 @@ enum layout_id {
+@@ -64,11 +107,14 @@ enum layout_id {
  	ComposeCyrChe,
  	ComposeCyrG,
  	ComposeCyrK,
@@ -2032,7 +2098,7 @@ index d42c19f..605221c 100644
    keys_cyrillic[], keys_arabic[], keys_persian[], keys_georgian[], keys_greek[], keys_hebrew[],
    keys_emoji[], keys_nav[], keys_landscape[], keys_landscape_special[], keys_compose_a[],
    keys_compose_e[], keys_compose_y[], keys_compose_u[], keys_compose_i[],
-@@ -81,12 +125,20 @@ static struct key keys_full[], keys_full_wide[], keys_special[], keys_specialpad
+@@ -81,12 +127,20 @@ static struct key keys_full[], keys_full_wide[], keys_special[], keys_specialpad
    keys_compose_cyr_i[], keys_compose_cyr_j[], keys_compose_cyr_e[],
    keys_compose_cyr_u[], keys_compose_cyr_l[], keys_compose_cyr_n[],
    keys_compose_cyr_tse[], keys_compose_cyr_che[], keys_compose_cyr_g[],
@@ -2054,7 +2120,7 @@ index d42c19f..605221c 100644
    [FullWide] = {keys_full_wide, "latin", "fullwide", true},
    [Special] = {keys_special, "latin", "special", false},
    [SpecialPad] = {keys_specialpad, "latin", "specialpad", false},
-@@ -244,6 +296,343 @@ static struct key keys_full[] = {
+@@ -244,6 +298,343 @@ static struct key keys_full[] = {
    {"", "", 0.0, Last},
  };
  
@@ -2399,7 +2465,7 @@ index d42c19f..605221c 100644
    {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
    {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
 diff --git a/main.c b/main.c
-index 221fecc..73b880c 100644
+index 221fecc..db6750d 100644
 --- a/main.c
 +++ b/main.c
 @@ -11,6 +11,10 @@
@@ -2468,7 +2534,41 @@ index 221fecc..73b880c 100644
  static uint32_t custom_width = 0;
  static double width_ratio = 1.0;
  static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
-@@ -266,9 +306,14 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+@@ -189,10 +229,33 @@ wl_surface_leave(void *data, struct wl_surface *wl_surface,
+                  struct wl_output *wl_output) {
+ }
+ 
++/* The compositor only tells a surface its scale once it is on screen: after the
++ * first picture, drawn at 1. Draw the board again if the scale is another. */
++static void
++update_scale(void)
++{
++    double scale = keyboard.preferred_fractional_scale
++                       ? keyboard.preferred_fractional_scale
++                       : keyboard.preferred_scale;
++    if (!layer_surface_configured || scale == keyboard.scale)
++        return;
++    keyboard.scale = scale;
++    if (!(wfs_mgr && viewporter)) {
++        wl_surface_set_buffer_scale(draw_surf.surf, keyboard.scale);
++        wl_surface_set_buffer_scale(popup_draw_surf.surf, keyboard.scale);
++    }
++    kbd_resize(&keyboard, layouts, NumLayouts);
++    wl_surface_damage(draw_surf.surf, 0, 0, keyboard.w, keyboard.h);
++    drwsurf_attach(&draw_surf);
++}
++
+ void
+ wl_preferred_buffer_scale(void *data, struct wl_surface *wl_surface,
+                           int scale) {
+     keyboard.preferred_scale = scale;
++    // with the fractional protocol, its own event decides
++    if (!(wfs_mgr && viewporter))
++        update_scale();
+ }
+ 
+ void
+@@ -266,9 +329,14 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
      touch_x = wl_fixed_to_int(x);
      touch_y = wl_fixed_to_int(y);
  
@@ -2484,7 +2584,7 @@ index 221fecc..73b880c 100644
      if (next_key) {
          kbd_press_key(&keyboard, next_key, time);
      } else if (keyboard.compose) {
-@@ -282,6 +327,9 @@ void
+@@ -282,6 +350,9 @@ void
  wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
              uint32_t time, int32_t id)
  {
@@ -2494,7 +2594,7 @@ index 221fecc..73b880c 100644
      if(!layer_surface_configured || !popup_xdg_surface_configured) {
          return;
      }
-@@ -293,12 +341,18 @@ void
+@@ -293,12 +364,18 @@ void
  wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
                  int32_t id, wl_fixed_t x, wl_fixed_t y)
  {
@@ -2513,7 +2613,7 @@ index 221fecc..73b880c 100644
      touch_x = wl_fixed_to_int(x);
      touch_y = wl_fixed_to_int(y);
  
-@@ -317,7 +371,8 @@ wl_touch_cancel(void *data, struct wl_touch *wl_touch)
+@@ -317,7 +394,8 @@ wl_touch_cancel(void *data, struct wl_touch *wl_touch)
          return;
      }
  
@@ -2523,7 +2623,7 @@ index 221fecc..73b880c 100644
  }
  
  void
-@@ -381,6 +436,8 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer, uint32_t serial,
+@@ -381,6 +459,8 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer, uint32_t serial,
  
      if (cur_press && cur_x >= 0 && cur_y >= 0) {
          next_key = kbd_get_key(&keyboard, cur_x, cur_y);
@@ -2532,7 +2632,67 @@ index 221fecc..73b880c 100644
          if (next_key) {
              kbd_press_key(&keyboard, next_key, time);
          } else if (keyboard.compose) {
-@@ -529,19 +586,34 @@ static const struct wp_fractional_scale_v1_listener
+@@ -445,6 +525,40 @@ static const struct xdg_wm_base_listener xdg_wm_base_listener = {
+     .ping = xdg_wm_base_ping,
+ };
+ 
++/* The screen's scale, known before any surface exists: a first guess, so the
++ * first picture is sharp. update_scale() corrects it if needed. */
++static void
++output_scale(void *data, struct wl_output *wl_output, int32_t factor)
++{
++    if (!keyboard.preferred_fractional_scale && !layer_surface_configured)
++        keyboard.preferred_scale = factor;
++}
++
++static void
++output_geometry(void *data, struct wl_output *wl_output, int32_t x, int32_t y,
++                int32_t pw, int32_t ph, int32_t subpixel, const char *make,
++                const char *model, int32_t transform)
++{
++}
++
++static void
++output_mode(void *data, struct wl_output *wl_output, uint32_t flags, int32_t w,
++            int32_t h, int32_t refresh)
++{
++}
++
++static void
++output_done(void *data, struct wl_output *wl_output)
++{
++}
++
++static const struct wl_output_listener output_listener = {
++    .geometry = output_geometry,
++    .mode = output_mode,
++    .done = output_done,
++    .scale = output_scale,
++};
++
+ void
+ handle_global(void *data, struct wl_registry *registry, uint32_t name,
+               const char *interface, uint32_t version)
+@@ -454,6 +568,10 @@ handle_global(void *data, struct wl_registry *registry, uint32_t name,
+             wl_registry_bind(registry, name, &wl_compositor_interface, 6);
+     } else if (strcmp(interface, wl_shm_interface.name) == 0) {
+         draw_ctx.shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
++    } else if (strcmp(interface, wl_output_interface.name) == 0) {
++        struct wl_output *output = wl_registry_bind(
++            registry, name, &wl_output_interface, version < 2 ? version : 2);
++        wl_output_add_listener(output, &output_listener, NULL);
+     } else if (strcmp(interface, wl_seat_interface.name) == 0) {
+         seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
+         wl_seat_add_listener(seat, &seat_listener, NULL);
+@@ -519,6 +637,7 @@ wp_fractional_scale_preferred_scale(
+     uint32_t scale)
+ {
+     keyboard.preferred_fractional_scale = (double)scale / 120;
++    update_scale();
+ }
+ 
+ static const struct wp_fractional_scale_v1_listener
+@@ -529,19 +648,34 @@ static const struct wp_fractional_scale_v1_listener
  void
  im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
@@ -2569,7 +2729,7 @@ index 221fecc..73b880c 100644
  }
  
  void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
-@@ -552,11 +624,36 @@ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_meth
+@@ -552,11 +686,36 @@ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_meth
  void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
                       uint32_t hint, uint32_t purpose)
  {
@@ -2606,7 +2766,7 @@ index 221fecc..73b880c 100644
  }
  
  void
-@@ -582,6 +679,8 @@ redimension_keyboard()
+@@ -582,10 +741,13 @@ redimension_keyboard()
          keyboard.w = custom_width;
      } else if (dock_mode != DOCK_FULL) {
          keyboard.w = (uint32_t)((double)available_width * width_ratio);
@@ -2615,7 +2775,12 @@ index 221fecc..73b880c 100644
      } else {
          keyboard.w = available_width;
      }
-@@ -606,8 +705,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+     keyboard.h = height;
++    kbd_bottom_pad = keyboard.landscape ? 0 : KBD_BOTTOM_PAD;
+     keyboard.layout = &keyboard.layouts[layer];
+     keyboard.layer_index = 0;
+     keyboard.prevlayout = keyboard.layout;
+@@ -606,8 +768,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
      // Not what we expected, or redimension, refresh and restart
      if (keyboard.w != w || keyboard.h != h) {
          zwlr_layer_surface_v1_ack_configure(surface, serial);
@@ -2626,7 +2791,7 @@ index 221fecc..73b880c 100644
          return;
      };
  
-@@ -656,6 +757,7 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+@@ -656,6 +820,7 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
  
      zwlr_layer_surface_v1_ack_configure(surface, serial);
  
@@ -2634,7 +2799,7 @@ index 221fecc..73b880c 100644
      kbd_resize(&keyboard, layouts, NumLayouts);
      drwsurf_attach(&draw_surf);
  }
-@@ -752,7 +854,11 @@ hide()
+@@ -752,7 +917,11 @@ hide()
  
      // Ensure active keys are released, so they're not repeated infinitely.
      uint32_t time = (uint32_t) (monotime() + keyboard.last_press_offset);
@@ -2646,7 +2811,7 @@ index 221fecc..73b880c 100644
  
      if (wfs_draw_surf) {
          wp_fractional_scale_v1_destroy(wfs_draw_surf);
-@@ -793,6 +899,52 @@ hide()
+@@ -793,6 +962,52 @@ hide()
      draw_surf.attached = false;
  
      hidden = true;
@@ -2699,7 +2864,7 @@ index 221fecc..73b880c 100644
  }
  
  void
-@@ -803,6 +955,10 @@ show()
+@@ -803,6 +1018,10 @@ show()
      }
  
      refresh_available_dimension();
@@ -2710,7 +2875,7 @@ index 221fecc..73b880c 100644
      redimension_keyboard();
  
      draw_surf.surf = wl_compositor_create_surface(compositor);
-@@ -836,13 +992,115 @@ show()
+@@ -836,13 +1055,115 @@ show()
      }
      zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
      zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
@@ -2826,7 +2991,7 @@ index 221fecc..73b880c 100644
  }
  
  void
-@@ -922,6 +1180,7 @@ main(int argc, char **argv)
+@@ -922,6 +1243,7 @@ main(int argc, char **argv)
      keyboard.layers = (enum layout_id *)&layers;
      keyboard.landscape_layers = (enum layout_id *)&landscape_layers;
      keyboard.schemes = schemes;
@@ -2834,7 +2999,7 @@ index 221fecc..73b880c 100644
      keyboard.landscape = true;
      keyboard.layer_index = 0;
      keyboard.preferred_scale = 1;
-@@ -930,6 +1189,9 @@ main(int argc, char **argv)
+@@ -930,6 +1252,9 @@ main(int argc, char **argv)
      keyboard.corner_radius = 0;
      keyboard.show_popup = true;
      keyboard.show_highlight = true;
@@ -2844,7 +3009,7 @@ index 221fecc..73b880c 100644
  
      uint8_t alpha = 0;
      bool alpha_defined = false;
-@@ -1262,10 +1524,15 @@ main(int argc, char **argv)
+@@ -1262,10 +1587,15 @@ main(int argc, char **argv)
      kbd_init(&keyboard, (struct layout *)&layouts, layer_names_list,
               landscape_layer_names_list);
  
@@ -2860,7 +3025,7 @@ index 221fecc..73b880c 100644
      }
  
      for (i = 0; i < countof(schemes); i++) {
-@@ -1275,8 +1542,10 @@ main(int argc, char **argv)
+@@ -1275,8 +1605,10 @@ main(int argc, char **argv)
  
      if (!hidden)
          show();
@@ -2872,7 +3037,7 @@ index 221fecc..73b880c 100644
      int WAYLAND_FD = 0;
      int SIGNAL_FD = 1;
      fds[WAYLAND_FD].events = POLLIN;
-@@ -1292,6 +1561,8 @@ main(int argc, char **argv)
+@@ -1292,6 +1624,8 @@ main(int argc, char **argv)
      sigaddset(&signal_mask, SIGUSR1);
      sigaddset(&signal_mask, SIGUSR2);
      sigaddset(&signal_mask, SIGRTMIN);
@@ -2881,7 +3046,7 @@ index 221fecc..73b880c 100644
      sigaddset(&signal_mask, SIGPIPE);
      if (sigprocmask(SIG_BLOCK, &signal_mask, NULL) == -1) {
          die("Failed to disable handled signals: %d\n", errno);
-@@ -1302,9 +1573,54 @@ main(int argc, char **argv)
+@@ -1302,9 +1636,54 @@ main(int argc, char **argv)
          die("Failed to get signalfd: %d\n", errno);
      }
  
@@ -2937,7 +3102,7 @@ index 221fecc..73b880c 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
-@@ -1315,17 +1631,54 @@ main(int argc, char **argv)
+@@ -1315,17 +1694,54 @@ main(int argc, char **argv)
              die("Wayland socket has been disconnected.\n");
          }
  

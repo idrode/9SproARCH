@@ -7,4 +7,4 @@ patch -p1 --forward < "$here/0001-phone-keyboard.patch" || true
 # the Makefile only copies config.mobintl.h when build-mobintl/config.h is missing
 mkdir -p build-mobintl && cp config.mobintl.h build-mobintl/config.h
 make
-echo "install: sudo make install PREFIX=/usr/local ; start with: wvkbd-mobintl -H 400 -L 260"
+echo "install: sudo make install PREFIX=/usr/local ; start with: wvkbd-mobintl -H 370 -L 260"

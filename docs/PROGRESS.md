@@ -2,6 +2,10 @@
 
 Newest first. / Lo más reciente primero.
 
+## 2026-12-17
+- **EN:** Modem calls with audio both ways: a call profile made from the phone's own stock calibration (`audio/voice/`, method from Denial's Phonewave) and a "Voice Call" UCM mode with AMIC4. Incoming calls reach the phone's call screen, also when locked (`nx769j-call-bridge`). No echo cancellation yet; over 3G, no VoLTE.
+- **ES:** Llamadas del módem con audio en los dos sentidos: un perfil de llamada hecho con la calibración de fábrica del propio teléfono (`audio/voice/`, método de Phonewave, de Denial) y un modo UCM "Voice Call" con AMIC4. Las llamadas entrantes llegan a la pantalla de llamada, también bloqueado (`nx769j-call-bridge`). Aún sin cancelación de eco; por 3G, sin VoLTE.
+
 ## 2026-12-10
 - **EN:** The keyboard suggests Spanish words (completion, correction, next word) on its top row and aims better: follows one finger at a time, favours letters that continue a word and learns the finger's usual offset. Not tested with a finger yet.
 - **ES:** El teclado sugiere palabras en español (completar, corregir, palabra siguiente) en su fila superior y apunta mejor: sigue un solo dedo a la vez, favorece las letras que continúan una palabra y aprende el desvío habitual del dedo. Aún sin probar con el dedo.

@@ -36,7 +36,7 @@ Other models, regions and firmware versions are **untested**.
 | Camera | ❌ | not started |
 | Modem: mobile data | ✅ | rmtfs (read only) + tqftpserv + IPA + ModemManager; data as a fallback behind Wi-Fi |
 | Modem: SMS | 🟡 | Chatty with a patched ModemManager; sending and receiving work with the phone awake, not tested while suspended |
-| Modem: calls | ❌ | not started; the kernel has no voice-call audio driver enabled |
+| Modem: calls | 🟡 | GNOME Calls over 3G (no VoLTE), audio both ways, incoming call screen; no echo cancellation, speaker button untested; see [audio/voice](audio/voice/README.md) |
 | Arch Linux ARM root filesystem | ✅ | installed in `userdata`, boots on its own |
 | Off-mode charging | ✅ | screen off, charge LED, powers off when unplugged, long power key press boots |
 | Graphical shell | 🟡 | Hyprland + Quickshell phone shell: status bar, quick settings, app drawer, dock, touch gestures, Termux-style text selection (handles, copy / paste menu); on-screen keyboard; touch login and lock screen (SIM PIN, lock PIN, password); notifications and incoming call screen |
@@ -68,10 +68,11 @@ No proprietary firmware, bootloaders, boot images or partition dumps. You take t
 ## Credits
 
 - [linux-perpetua](https://github.com/denialwm/linux-perpetua) (Denial), the base tree and its boot tools.
+- [phonewave](https://github.com/denialwm/phonewave) (Denial, MIT): the call audio method, `voicegen` and the call UCM.
 - [KernelSU](https://github.com/tiann/KernelSU), used to read data from the running stock system.
 - [bkerler/edl](https://github.com/bkerler/edl), the EDL client.
 - Developed with the help of Claude Code.
 
 ## Licence
 
-GPL-2.0 (see `LICENSE`). Exceptions: the patch in `audio/` is BSD-3-Clause like its upstream, and the UCM files in `rootfs/ucm2/` derive from alsa-ucm-conf (BSD-3-Clause).
+GPL-2.0 (see `LICENSE`). Exceptions: the patch in `audio/` is BSD-3-Clause like its upstream, and the UCM files in `rootfs/ucm2/` derive from alsa-ucm-conf (BSD-3-Clause); `VoiceCall.conf` and `audio/voice/` derive from Phonewave (MIT, `audio/voice/LICENSE.phonewave`).

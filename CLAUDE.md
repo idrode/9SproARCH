@@ -55,6 +55,14 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-17: modem calls: audio and incoming call screen (from the laptop; installed)
+
+- **Call audio**: `/lib/firmware/qcom/sm8650/SM8650-NX769J-voice.bin` (not in the repo, factory calibration; recipe in `audio/voice/`), UCM `VoiceCall.conf` + `SM8650-NX769J.conf`. The kernel reads the profile at every call start: no reboot to change it, only the first time (PCM 13 and the "Voice Call" controls appear at probe).
+- The first profile let the other side be heard but sent nothing; the installed one keeps module 0x4199 in the microphone chain. The user reports calls working with it. A TX graph the ADSP rejects shows as `voice command N TX OPEN failed: -121`.
+- callaudiod switches the card profile at call start and end. Only AMIC4 works on this unit: keep it in any call or recording path.
+- **`rust/nx769j-call-bridge`** (new, user unit, enabled): GNOME Calls sends no notification for incoming calls, so the shell never knew. Follows ModemManager, sends `category=call.incoming`, accepts with `mmcli`, holds a sleep / idle inhibitor while a call exists.
+- Missing: echo cancellation / noise suppression (Fluence module served to the ADSP: needs `memory-region` + `qcom,vmids` in the ADSP fastrpc node and `adsprpcd audiopd`), speaker button, contact name on the call screen, hanging up from the lock screen.
+
 ### 2026-12-16: silence switch, notices and updates in the island, sensor packages (from the laptop; **nothing installed yet**)
 
 - **Island**: new third page, "Avisos" (`NotifPage.qml`): the notifications kept, with × and "Borrar todo", and on top the packages to update (`UpdatesCard.qml`), unfolded with old -> new version and a note on the risky ones (modemmanager, quickshell, qt6, hyprland). Wallpapers are now page 3+. "Actualizar" opens `pacman -Syu` in kitty. `qs ipc call island notices`, `qs ipc call updates check|count|open`.

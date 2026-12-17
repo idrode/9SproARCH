@@ -36,7 +36,7 @@ Otros modelos, regiones y versiones de firmware están **sin probar**.
 | Cámara | ❌ | sin empezar |
 | Módem: datos móviles | ✅ | rmtfs (solo lectura) + tqftpserv + IPA + ModemManager; datos como respaldo de la wifi |
 | Módem: SMS | 🟡 | Chatty con un ModemManager parcheado; enviar y recibir funcionan con el teléfono despierto, sin probar suspendido |
-| Módem: llamadas | ❌ | sin empezar; el kernel no tiene activado un driver de audio de voz |
+| Módem: llamadas | 🟡 | GNOME Calls por 3G (sin VoLTE), audio en los dos sentidos, pantalla de llamada entrante; sin cancelación de eco, botón de altavoz sin probar; ver [audio/voice](audio/voice/README.md) |
 | Sistema Arch Linux ARM | ✅ | instalado en `userdata`, arranca solo |
 | Carga con el teléfono apagado | ✅ | pantalla apagada, LED de carga, se apaga al desenchufar, pulsación larga del botón para arrancar |
 | Interfaz gráfica | 🟡 | Hyprland + capa de teléfono con Quickshell: barra de estado, ajustes rápidos, cajón de apps, dock, gestos táctiles, selección de texto estilo Termux (tiradores, menú copiar / pegar); teclado en pantalla; inicio de sesión y bloqueo táctiles (PIN de la SIM, PIN de bloqueo, contraseña); notificaciones y pantalla de llamada entrante |
@@ -68,6 +68,7 @@ Ni firmware propietario, ni bootloaders, ni imágenes de arranque, ni copias de 
 ## Créditos
 
 - [linux-perpetua](https://github.com/denialwm/linux-perpetua) (Denial): árbol base y herramientas de arranque.
+- [phonewave](https://github.com/denialwm/phonewave) (Denial, MIT): el método del audio de llamada, `voicegen` y el UCM de llamada.
 - [KernelSU](https://github.com/tiann/KernelSU): usado para leer datos del sistema de stock en marcha.
 - [bkerler/edl](https://github.com/bkerler/edl): cliente EDL.
 - Desarrollado con ayuda de Claude Code.

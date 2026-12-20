@@ -16,7 +16,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {}
 
-    readonly property bool leaving: DockApps.settling && !DockApps.over
+    readonly property bool leaving: DockApps.settling && !DockApps.over && !DockApps.landing
     readonly property var entry: DockApps.appId !== "" ? DesktopEntries.byId(DockApps.appId) : null
 
     Item {
@@ -24,16 +24,17 @@ PanelWindow {
         width: Theme.dockIcon; height: Theme.dockIcon
         x: DockApps.x - width / 2
         y: DockApps.y - height / 2
-        Behavior on x { enabled: DockApps.settling; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on y { enabled: DockApps.settling; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: DockApps.settling; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: DockApps.settling; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
 
         AppIcon {
             anchors.fill: parent
             icon: layer.entry ? layer.entry.icon : ""
-            scale: layer.leaving ? 0.4 : DockApps.settling ? 1 : 1.15
+            // let go: to its size where it lands (a folder's small icon is smaller)
+            scale: layer.leaving ? 0.4 : DockApps.settling ? DockApps.landSize / Theme.dockIcon : 1.15
             opacity: layer.leaving ? 0 : 1
-            Behavior on scale   { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 160 } }
+            Behavior on scale   { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 200 } }
         }
     }
 }

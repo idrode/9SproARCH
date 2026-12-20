@@ -22,6 +22,7 @@ ShellRoot {
             required property var modelData
             StatusBar { screen: perScreen.modelData }
             Wallpaper { screen: perScreen.modelData }   // at the bottom, under everything
+            Home { id: homeScreen; screen: perScreen.modelData }   // apps and folders over the wallpaper
             Island { id: island; screen: perScreen.modelData }
             QuickPanel { id: panel; screen: perScreen.modelData }
             AppDrawer { id: drawer; screen: perScreen.modelData }
@@ -84,6 +85,15 @@ ShellRoot {
                     return "drawer " + drawer.progress + " panel " + panel.progress + " island " + island.expanded
                          + " recents " + recents.shown + " suspended " + gestures.suspended
                 }
+            }
+
+            // qs ipc call home open <i>|close  (a folder of the home screen, Home.qml)
+            IpcHandler {
+                target: "home"
+                function open(i: int) { homeScreen.openFolder(i) }
+                function close()      { homeScreen.closeFolder() }
+                function debug(): string { return homeScreen.debugMinis() }
+                function resync(): string { homeScreen._resyncAll(); return homeScreen.debugMinis() }
             }
 
             // qs ipc call island toggle|open|close  (tests, future gestures)

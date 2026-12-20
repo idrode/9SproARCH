@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Contactos
+Comment=Agenda del teléfono
+Exec=@HOME@/.local/bin/nx769j-contactos
+Icon=nx769j-contactos
+Terminal=false
+Categories=Office;ContactManagement;
+StartupWMClass=nx769j-contactos

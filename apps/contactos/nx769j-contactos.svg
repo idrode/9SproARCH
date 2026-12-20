@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Contactos: an address book with a person. Own drawing, GPL-3.0-or-later. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1fe6a8"/>
+      <stop offset="1" stop-color="#00b386"/>
+    </linearGradient>
+  </defs>
+  <!-- index tabs -->
+  <rect x="96" y="26" width="14" height="18" rx="5" fill="#0a8f6c"/>
+  <rect x="96" y="55" width="14" height="18" rx="5" fill="#0a8f6c"/>
+  <rect x="96" y="84" width="14" height="18" rx="5" fill="#0a8f6c"/>
+  <!-- the book -->
+  <rect x="18" y="12" width="86" height="104" rx="18" fill="url(#g)"/>
+  <!-- spine -->
+  <rect x="18" y="12" width="14" height="104" rx="7" fill="#000" fill-opacity="0.12"/>
+  <!-- the person -->
+  <circle cx="64" cy="52" r="15" fill="#fff"/>
+  <path d="M38 94c0-14.4 11.6-24 26-24s26 9.6 26 24v2H38z" fill="#fff"/>
+</svg>

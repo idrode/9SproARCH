@@ -2,6 +2,12 @@
 
 Newest first. / Lo más reciente primero.
 
+## 2026-12-20
+- **EN:** Home screen with Android-style folders: apps dragged from the drawer onto a grid over the wallpaper, two dropped together make a folder that opens where it sits; apps go in and out with spring animations, long press for app info or to remove it.
+- **ES:** Pantalla de inicio con carpetas al estilo Android: apps arrastradas desde el cajón a una cuadrícula sobre el fondo; dos juntas forman una carpeta que se abre donde está; las apps entran y salen con animaciones de muelle; pulsación larga para ver la info de la app o quitarla.
+- **EN:** First app of our own, Contactos (`apps/contactos/`, Rust + QML with cxx-qt): reads and writes the system address book (evolution-data-server, shared with GNOME Calls and Chatty), keeps every vCard field it does not edit, contact photos cropped from the phone's files; it replaces GNOME Contacts. Checked with a self-test on the real book; not yet with a finger.
+- **ES:** Primera app propia, Contactos (`apps/contactos/`, Rust + QML con cxx-qt): lee y escribe la agenda del sistema (evolution-data-server, compartida con Llamadas y Chatty), conserva los campos de la vCard que no edita, y pone fotos de contacto recortadas desde los archivos del teléfono; sustituye a GNOME Contacts. Comprobada con una autoprueba sobre la agenda real; con el dedo, todavía no.
+
 ## 2026-12-17
 - **EN:** Modem calls with audio both ways: a call profile made from the phone's own stock calibration (`audio/voice/`, method from Denial's Phonewave) and a "Voice Call" UCM mode with AMIC4. Incoming calls reach the phone's call screen, also when locked (`nx769j-call-bridge`). No echo cancellation yet; over 3G, no VoLTE.
 - **ES:** Llamadas del módem con audio en los dos sentidos: un perfil de llamada hecho con la calibración de fábrica del propio teléfono (`audio/voice/`, método de Phonewave, de Denial) y un modo UCM "Voice Call" con AMIC4. Las llamadas entrantes llegan a la pantalla de llamada, también bloqueado (`nx769j-call-bridge`). Aún sin cancelación de eco; por 3G, sin VoLTE.

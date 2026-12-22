@@ -55,6 +55,74 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-21 (23:10): bigger round PIN keys (on the phone)
+
+- `rust/nx769j-greeter/src/main.rs`: PIN keys 96 px (were 84), digits 39 px, `PIN_BOTTOM` 176. negro: still white at 20 %. neo: now round and see-through too (white at 45 %, black line, no hard shadow); the rest of neo stays square.
+- The sources copied here also bring that evening's work, built in `~/.cache/nx769j-depth` and not in the repo until now: `depth.rs` (the wallpaper's subject in front of the clock, masks in `~/Pictures/wallpapers/.depth/`) and the keypad as a layer of its own.
+- **The keys were rectangles on the real lock**: `~/.config/gtk-4.0/gtk.css` (`button { border-radius: 20px; min-height: 40px }`) beats application styles. The greeter's CSS now loads at `PRIORITY_USER + 1`; this also gives the password keyboard and SOS their intended sizes back. `--preview` tests with another HOME must copy that gtk.css, or they do not show it.
+- negro: pressed PIN key white with a black digit, typed dots white (both were mint).
+- Checked off screen: both themes, with a call card, wrong and right PIN. Not installed when this was written: `sudo sh ~/pin.sh`; backup `nx769j-greeter.bak-2026-12-21-pin96`.
+
+### 2026-12-21 (20:00): hyperV's price in the island, and its price alerts (from the laptop)
+
+- `Island.qml`: closed and without a song, the pair pinned in hyperV nativa (its indicators sheet, "Precio en la isla"): coin, price, 24 h change. A long press opens the app on it; tap and pull as before. `Crypto.qml` reads it from `~/.config/hyperv-nativa/state.json` (`settings.island`). With a pair pinned `--feed` also runs outside the home screen, only for that pair, not while the bar is hidden nor with the screen off.
+- Alerts: `Crypto.qml` runs `hyperv-nativa --alerts` while `alerts.json` has one waiting; it notifies with the hint `x-nx769j-hyperv` = symbol, and `Notifs.qml` opens the app on it when tapped. They do not wake a sleeping phone: what was crossed meanwhile is told when the screen comes on.
+- Checked on the phone with simulated touches: price, alert, tap on its banner, network cut with the screen off. Not checked: a real finger, the long press, the neo theme, landscape, a night's drain. Backups `*.bak-2026-12-21-isla`.
+
+### 2026-12-21 (19:35): lock screen: the PIN on a dark layer of its own (from the laptop)
+
+- `nx769j-greeter`, lock mode: the keypad is an overlay of its own (`.sheet`), not the bottom of the column. Swipe up: blurred wallpaper darkened to 62 %, time / date / logo fade out, the PIN's glass circles rise a little below the middle (`PIN_BOTTOM`). The password keyboard stays at the bottom, now above SOS (it covered `?123`). A call or alarm card moves to the top, its buttons still work. Neo keeps its light layer and square keys.
+- This replaces "keypad: the clock goes back up" of 19:15: it only does so for cards.
+- Checked off screen with a test PIN: wrong, right (unlocks), every key's hit area, password, call card, closing. Not checked: a finger, the alarm card. Installed; backup `nx769j-greeter.bak-2026-12-21-pin`.
+
+### 2026-12-21 (19:20): price widgets on the home screen (from the laptop)
+
+- A long press on an empty place of the home screen (or hyperV nativa's icon menu: "Añadir widget") opens `WidgetSheet.qml`: one coin (2 x 1 cells: price, 24 h change, line) or a list of up to 8 (2 x 1, 2 x 2, or 4 x 2 past four). Tap: hyperV nativa on that coin. Long press: "Editar" / "Quitar"; drag moves it.
+- New: `Crypto.qml` (prices), `CryptoWidget.qml`, `Sparkline.qml`, `WidgetSheet.qml`. `Home.qml`: items may be `widget: {type, symbols}` and take several cells (`span`, `fits`, `takenBut`; `placesFor` puts the big ones first).
+- Prices come from `~/.local/bin/hyperv-nativa --feed SYMBOL...` (a separate project, not in this repo; without it the widgets show "—"). It runs only while the home screen is in sight (+20 s), and closes every connection within ~2 s of the screen going off: an incoming packet would wake the phone (WoWLAN).
+- Lesson: in a `Repeater` whose model depends on `root.menu`, setting it to null destroys the button being tapped, and the ids are "not defined" in the next statement: do it all in one call to a function of `root`.
+- Checked with touchsim and screenshots: add, edit, search with the keyboard, move, remove, an app dropped on a widget (nothing changes), folders still move, landscape, both themes. Not checked: a real finger, dragging a widget in landscape, a night's drain. Backups `*.bak-2026-12-21-widgets`.
+
+### 2026-12-21 (19:15): lock screen: the wallpaper's subject in front of the clock (from the laptop)
+
+- `rust/nx769j-greeter/src/depth.rs` (new): with a mask in `~/Pictures/wallpapers/.depth/<file>.png`, the clock goes down to the lowest place where the subject hides at most 32 % of a digit and 18 % of the time; date and logo above it. The subject is drawn by the clock, over the digits only. Keypad, call or alarm: the clock goes back up, whole. No mask or no good place: as before.
+- `scripts/nx769j-depth` (new, computer only, rembg): makes the masks. A new wallpaper needs one; not automatic. The nine current ones are done; only `samur.png` has a subject at the right height.
+- Checked off screen (`--preview` in a headless cage): both themes, call card, password keyboard. Not checked: a finger, the PIN pad, the alarm card. Built in `~/.cache/nx769j-depth` on the phone; installed with `~/profundidad.sh` (backup `nx769j-greeter.bak-2026-12-21-depth`; it also brought the pending 12-15 build of `bloqueo.sh`).
+
+### 2026-12-21 (18:27): profile picture in the quick settings (from the laptop)
+
+- `QuickPanel.qml`: a round picture at the right end of the big clock's row (stage 2), from `~/.local/share/nx769j/avatar.png` (already cut round, 512 px; not in the repo; without the file nothing shows). In landscape the Hyprland button moves left to leave it room. Edited on top of the phone's live file, which also has the "Pantalla encendida" button (KeepAwake) that this clone lacks. Backup `*.bak-2026-12-21-avatar`.
+
+### 2026-12-21 (17:38): hyperV's icon fills its tile (from the laptop)
+
+- `AppIcon.qml`: the icon `hyperv` (new drawing: a white silhouette of a bob-haired girl, empty face, on black) is treated like Droidloom's: edge to edge, no light tile. Another full-square Linux icon: add its name to `bleed`. Backup `AppIcon.qml.bak-2026-12-21-hyperv`.
+
+### 2026-12-21 (17:30): home screen icons and folders as big as the dock's (from the laptop)
+
+- `Theme.qml`: `homeIcon` 60 -> 76. `Home.qml`: a folder's tile is `iconSize` too (was 72, with the small icons sticking out to 80); now they stay inside it (`miniIcon` 32, 4 px round them; `miniPlace`). Open folder: cells 104 x 126. Landscape: at most 14 columns (was 16).
+- Checked: screenshots with folders of 2, 3, 4 and 7 apps, closed and open, both ways up. Not checked: a real finger, dragging at the new size, the neo theme. Backups `*.bak-2026-12-21-big`.
+
+### 2026-12-21 (17:25): dock like the iPad's: four bigger icons (from the laptop)
+
+- `Theme.qml`: `dockIcon` 60 -> 76, `dockHeight` 86 -> 112, `dockPitch` 102, `dockPad` 5, new `dockRadius` 35 (was a full pill): the plate hugs its icons with 18 px all round. New `homeIcon` 60: the home screen and open folders (`Home.qml`) no longer take the dock's size.
+- `DockApps.qml`: `max` 5 -> 4; kitty, the fifth, left the dock (still in the app drawer). The pinned dock reserves 26 px more.
+- `Home.qml`: in landscape less room above and below the grid, so it keeps its three rows over the taller dock.
+- Checked: screenshots both ways up, reorder with touchsim. Not checked: a real finger, the pinned dock, the neo theme. Backups `*.bak-2026-12-21-dock`.
+
+### 2026-12-21 (17:15): home screen: not in the overview, usable behind floating windows, its own grid in landscape (from the laptop)
+
+- **Overview** (plugin, `scrollOverview.cpp`; patch regenerated): the layer `nx769j-home` was drawn in every workspace's miniature. Now it fades out as the active workspace shrinks (scale 1 -> 0.85) and back in; never drawn in the others (`homeLayerAlpha`). If the namespace changes in `Home.qml`, change `HOME_LAYER_NAMESPACE`.
+- **Floating windows** (`Home.qml`): `usable` replaces `workspaceEmpty`: icons take touches with no window or only floating ones. Behind a tiled one still not (a tap in a gap would open an app). Quickshell does not refresh `lastIpcObject.floating` by itself: `refreshToplevels()` on `openwindow`, `changefloatingmode`, `movewindowv2`, `workspacev2`. The dock is unchanged (empty workspace, or pinned).
+- **Landscape** (`Home.qml`): the grid is 7 x 3 (more columns if they do not all fit); each item goes to the free cell most like its upright one (`places`, computed, never written), so upright again it is where it was. One moved in landscape keeps that place in `land` and its upright place does not change; moving it upright drops its `land`. Open folder: up to 5 columns in landscape.
+- `qs ipc call home debug` also prints `usable`, the grid and the places.
+- Checked with `tools/touchsim.py` and screenshots: tap and drag beside a floating kitty, eight items upright -> landscape -> upright, overview open / close. Not checked: a real finger, dragging in landscape. Backups `Home.qml.bak-2026-12-21-wide`, plugin `*.bak-2026-12-21-home`.
+
+### 2026-12-21 (16:20): "screen always on" button in the quick settings (on the phone)
+
+- **Cup button** (`QuickPanel.qml`, `QuickOrder.qml`; new `KeepAwake.qml`, `CupIcon.qml`): while on, the phone does not dim, lock, turn the screen off or suspend by itself. It holds a systemd inhibitor for `idle` only, which hypridle respects; the power key still locks and `nx769j-autosleep` still suspends then. Off again after a reboot. A cup in the bar while on (`BarIcons.qml`). `qs ipc call awake set true|false`, `get`.
+- In landscape the lower row of buttons takes five columns instead of a new row (not checked on screen).
+- Checked: over 80 s without input, no dimming nor lock; simulated tap on and off. Backups `*.bak-2026-12-21-awake`.
+
 ### 2026-12-20: home screen with folders; Contactos, our own address book app (from the laptop)
 
 - **Home screen** (`Home.qml`, new; `DockApps.qml`, `DockDragLayer.qml`, `shell.qml`): apps dragged from the drawer onto a grid (4 columns, 7 in landscape) over the wallpaper, only on an empty workspace. Two dropped together make a folder; folders open where they sit; apps go in and out with spring animations (`SpringAnimation` 3.2 / 0.36), and a dropped icon glides to its slot (`DockApps.landing` / `landSize`). Long press: "Info de la app" / "Quitar". Kept in `~/.local/state/nx769j-home.json`; `qs ipc call home open N|close|debug|resync`. `HomeFolder.qml` (first single-folder version) is gone. Debug lines `HOME sync ...` are still in `Home.qml`.
@@ -64,6 +132,12 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - **Contact photos** (same night): tap the avatar in the form -> `PhotoPicker.qml` (Imágenes, Cámara = `~/Videos/Cámara`, Descargas, Inicio; folders and thumbnails) -> `PhotoCrop.qml` (drag, pinch, double tap) -> saved cropped to 480 px JPEG (`src/photo.rs`, crate `image`, camera rotation applied). `--selftest` now saves a photo too: OK. Screens checked off screen in a headless cage (`--test-*` options); with a real finger, not yet.
 - Quickshell's PATH has no `~/.local/bin`: a `.desktop` for a program there needs the full path in `Exec=` (Contactos did not open from its icon until then).
 - Not checked: the app with the real contacts on screen (the screen was off; seen only with the sample data), the buttons that open Calls / Chatty / mail.
+
+### 2026-12-17 (12:15): videos from yazi with mpv and finger gestures (on the phone)
+
+- `~/.config/yazi/yazi.toml`: audio and video open with mpv in its own window (yazi's default is `xdg-open`). `~/.config/mpv/`: `mpv.conf` and `scripts/tactil.lua`: tap the centre = pause, double tap a side = 10 s, drag sideways = seek, tap a side = progress.
+- mpv's own controls are off (`osc=no`): with touch they sometimes hit-test at the previous tap's position, so buttons fail.
+- Checked with a trial copy of mpv 0.42.0-3 (gestures sent over its IPC; GPU output, no dropped frames while visible). Not checked: a real finger. mpv installed on the phone on 2026-12-18; the script loads without errors.
 
 ### 2026-12-17 (12:00): screen recording from the quick settings, with zoom (on the phone)
 

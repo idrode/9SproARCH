@@ -26,18 +26,23 @@
 //! Look (lock): the shell's wallpaper (~/.local/state/nx769j-wallpaper),
 //! the status bar's icons (icons.rs), and a big clock (clock.rs) that forms out of glitching characters each time the screen turns
 //! on or the minute changes. The keypad is hidden: a swipe up (or a tap on
-//! the hint) slides it in over a blurred, darkened copy of the wallpaper; a
+//! the hint) brings it as a layer of its own over a blurred, dark copy of
+//! the wallpaper, the PIN's circles a little below the middle, and the time
+//! fades out; a
 //! swipe down or 30 s untouched hides it again. Black, white and the
 //! island's mint (#00ffb7), white PIN keys. The lock is drawn by cairo
 //! (software, see nx769j-lock), so the blur is made once, on a small copy
 //! of the wallpaper, and only faded in. Login mode keeps the keypad shown
 //! and has no wallpaper (the greeter user cannot read the user's home).
 //! Under the date, Arch's logo glitches into Hyprland's and back (logos.rs).
+//! With a mask for the wallpaper, its subject stands in front of the clock,
+//! which moves down to it, date and logo above (depth.rs).
 //!
 //! --preview: the lock screen in an ordinary window, to look at it while
 //! working on it. It locks nothing; unlocking closes it.
 
 mod clock;
+mod depth;
 mod greetd;
 mod icons;
 mod logos;
@@ -56,6 +61,14 @@ use std::time::{Duration, Instant};
 const MODEM_WAIT: Duration = Duration::from_secs(25);
 /// Right margin of the date.
 const DATE_MARGIN: i32 = 28;
+/// Space above the clock (lock mode).
+const CLOCK_MARGIN: i32 = 70;
+/// The clock moving between its place in the picture and the top.
+const DEPTH_MOVE: Duration = Duration::from_millis(320);
+/// Space under the keypad's layer (lock mode): the PIN's circles a little
+/// below the middle of the screen, the password's keyboard above SOS.
+const PIN_BOTTOM: i32 = 176;
+const KEYBOARD_BOTTOM: i32 = 84;
 /// PIN of unknown length (the first time after setting it): checked after
 /// this long without typing.
 const PIN_PAUSE: Duration = Duration::from_millis(1200);
@@ -66,11 +79,16 @@ const SEARCHING: &str = "Buscando el módem…";
 const BATTERY: &str = "/sys/class/power_supply/qcom-battmgr-bat";
 
 const CSS: &str = r#"
-window { background: #000000; color: #ffffff; }
+window { background: #000000; color: #ffffff; border-radius: 0; }
 .shade { background: rgba(0, 0, 0, 0.22); }
 .frost { opacity: 0; transition: opacity 320ms ease-out; }
 .open .frost { opacity: 1; }
-.frost-dim { background: rgba(0, 0, 0, 0.45); }
+.frost-dim { background: rgba(0, 0, 0, 0.62); }
+/* the keypad's layer (lock): the time gives way, the keys rise a little */
+.lock .gives-way { transition: opacity 220ms ease-out; }
+.lock.open .gives-way { opacity: 0; }
+.lock .sheet { transform: translateY(70px); transition: transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lock.open .sheet { transform: none; }
 .sb { font-family: "CaskaydiaCove NF"; font-size: 19px; color: #ffffff; }
 .sb-text { font-family: "CaskaydiaCove NF"; font-size: 15px; color: #ffffff; }
 .sb-small { font-family: "CaskaydiaCove NF"; font-size: 12px; font-weight: bold; color: #ffffff; }
@@ -82,18 +100,19 @@ window { background: #000000; color: #ffffff; }
 .title { font-size: 19px; font-weight: 600; }
 .subtitle { font-size: 15px; color: rgba(255, 255, 255, 0.7); }
 .subtitle.error { color: #ff6b6b; }
-.secret { font-size: 26px; letter-spacing: 8px; min-height: 40px; color: #00ffb7; }
-.pad button { font-family: "Oswald"; font-size: 34px; font-weight: 500;
-  min-width: 84px; min-height: 84px; padding: 0; border-radius: 42px;
+.secret { font-size: 26px; letter-spacing: 8px; min-height: 40px; color: #ffffff; }
+.pad button { font-family: "Oswald"; font-size: 39px; font-weight: 500;
+  min-width: 96px; min-height: 96px; padding: 0; border-radius: 48px;
   background: #ffffff; color: #000000; border: none; box-shadow: none;
   transition: background 280ms ease-out, color 280ms ease-out; }
-/* lock screen: the blurred wallpaper shows through (login has none) */
-.lock .pad button { background: rgba(255, 255, 255, 0.55); }
-.pad button:active { background: #00ffb7; color: #ffffff; transition: none; }
+/* lock screen: glass circles over the dark layer */
+.lock .pad button { background: rgba(255, 255, 255, 0.20); color: #ffffff; }
+.lock .pad button.quiet { background: transparent; }
+.pad button:active, .lock .pad button:active { background: #ffffff; color: #000000; transition: none; }
 .pad button.action { background: #00ffb7; color: #000000; border: none; }
 .pad button.action:active { background: #7affda; }
-.pad button.quiet { font-family: "CaskaydiaCove NF"; background: transparent; color: #ffffff; font-size: 28px; }
-.pad button.quiet:active { color: #00ffb7; }
+.pad button.quiet { font-family: "CaskaydiaCove NF"; background: transparent; color: #ffffff; font-size: 32px; }
+.pad button.quiet:active { color: #000000; }
 .kbd button { font-size: 26px; min-height: 66px; min-width: 0;
   padding: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.10); color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: none; }
@@ -144,6 +163,11 @@ window { background: #ffffff; color: #000000; }
   background: #00ffff; color: #000000; border: 3px solid #000000; }
 .kbd button.mod { background: #00ffb7; }
 .lock .pad button.quiet { background: #00ffb7; color: #000000; }
+/* the PIN's keys: round and see-through, also here */
+.lock .pad button { min-width: 90px; min-height: 90px; border-radius: 48px;
+  background: rgba(255, 255, 255, 0.45); box-shadow: none; }
+.lock .pad button.quiet { background: rgba(0, 255, 183, 0.45); }
+.lock .pad button:active, .lock .pad button.quiet:active { background: #00ffb7; }
 .eye { color: #000000; }
 .card { background: #ffffff; border-radius: 0; border: 3px solid #000000; box-shadow: 6px 6px 0 #000000; }
 "#;
@@ -265,7 +289,7 @@ fn num_pad(on_key: Rc<dyn Fn(&str)>, on_back: Action, on_ok: Option<Action>, shu
     match on_ok {
         Some(ok) => g.attach(&button("✓", ok, &["action"]), 2, 3, 1, 1),
         // keeps the column, so the last digit stays in the middle
-        None => g.attach(&gtk::Box::builder().width_request(84).build(), 0, 3, 1, 1),
+        None => g.attach(&gtk::Box::builder().width_request(96).build(), 0, 3, 1, 1),
     }
     // round whatever the height of the row (the glyphs' fonts differ)
     let mut key = g.first_child();
@@ -436,7 +460,8 @@ impl Raw {
 
 /// The shell's wallpaper, scaled to cover `w` x `h` pixels, and a small
 /// blurred copy of it (the backdrop of the keypad).
-fn load_wallpaper(w: i32, h: i32) -> Option<(Raw, Raw)> {
+/// And its subject, when it has a mask (depth.rs).
+fn load_wallpaper(w: i32, h: i32, scale: i32) -> Option<(Raw, Raw, Option<depth::Cut>)> {
     let home = std::env::var("HOME").ok()?;
     // each theme has its own
     let suffix = if neo_theme() { "-neo" } else { "" };
@@ -450,7 +475,12 @@ fn load_wallpaper(w: i32, h: i32) -> Option<(Raw, Raw)> {
     let (sw, sh) = (((iw as f64) * s).ceil() as i32, ((ih as f64) * s).ceil() as i32);
     let sharp = Pixbuf::from_file_at_scale(&path, sw, sh, false).ok()?;
     let small = sharp.scale_simple((sw / 14).max(8), (sh / 14).max(8), InterpType::Tiles)?;
-    Some((Raw::of(&sharp), Raw::of(&blurred(&small))))
+    // as .shade, in CSS and CSS_NEO
+    let shade = if neo_theme() { (1.0, 0.45) } else { (0.0, 0.22) };
+    // from right under the date to the middle of the screen
+    let cut = depth::cut(&format!("{home}/Pictures/wallpapers/.depth/{name}.png"), &sharp, (w, h, scale), shade,
+                         (120, h / scale / 2 - clock::HEIGHT));
+    Some((Raw::of(&sharp), Raw::of(&blurred(&small)), cut))
 }
 
 /// Three box blur passes (radius 2) each way: close to a gaussian.
@@ -493,6 +523,11 @@ struct Greeter {
     layers: gtk::Overlay,
     clock: Rc<clock::Clock>,
     minute: RefCell<String>,
+    /// Top of the clock among the wallpaper's subject (None: no depth), and
+    /// how much it is there: 1, or 0 with a card.
+    depth_top: Cell<Option<i32>>,
+    depth: Cell<f64>,
+    depth_to: Cell<f64>,
     date: gtk::Label,
     logos: Rc<logos::Logos>,
     sb_operator: gtk::Label,
@@ -552,18 +587,20 @@ impl Greeter {
         layers.add_overlay(&root);
         layers.set_measure_overlay(&root, true);
         win.set_child(Some(&layers));
+        let mut wallpaper = None;
         if lock_mode {
-            let (w, h) = gdk::Display::default()
+            let (w, h, scale) = gdk::Display::default()
                 .and_then(|d| d.monitors().item(0).and_downcast::<gdk::Monitor>())
-                .map(|m| (m.geometry().width() * m.scale_factor(), m.geometry().height() * m.scale_factor()))
-                .unwrap_or((1116, 2480));
+                .map(|m| (m.geometry().width() * m.scale_factor(), m.geometry().height() * m.scale_factor(), m.scale_factor()))
+                .unwrap_or((1116, 2480, 2));
             let (sharp, soft) = (sharp.downgrade(), soft.downgrade());
-            glib::spawn_future_local(async move {
-                let Ok(Some((a, b))) = gio::spawn_blocking(move || load_wallpaper(w, h)).await else { return };
+            wallpaper = Some(async move {
+                let (a, b, cut) = gio::spawn_blocking(move || load_wallpaper(w, h, scale)).await.ok().flatten()?;
                 if let (Some(sharp), Some(soft)) = (sharp.upgrade(), soft.upgrade()) {
                     sharp.set_paintable(Some(&a.texture()));
                     soft.set_paintable(Some(&b.texture()));
                 }
+                cut
             });
         }
 
@@ -597,7 +634,7 @@ impl Greeter {
         root.append(&bar);
 
         let clock = clock::Clock::new();
-        clock.area.set_margin_top(if lock_mode { 70 } else { 10 });
+        clock.area.set_margin_top(if lock_mode { CLOCK_MARGIN } else { 10 });
         // the time in the middle, the date against the right margin
         let date = label("date");
         date.set_halign(gtk::Align::End);
@@ -656,8 +693,9 @@ impl Greeter {
         panel_box.append(&keys);
         let link = gtk::Button::builder().css_classes(["link"]).margin_top(8).build();
         panel_box.append(&link);
+        panel_box.add_css_class("sheet");
         let panel = gtk::Revealer::builder().child(&panel_box).reveal_child(!lock_mode)
-            .transition_type(gtk::RevealerTransitionType::SlideUp).transition_duration(380).build();
+            .transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(280).build();
         let hint = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2)
             .valign(gtk::Align::End).css_classes(["hint"]).margin_bottom(10).visible(lock_mode).build();
         let arrow = label("hint-arrow");
@@ -666,15 +704,26 @@ impl Greeter {
         hint_text.set_text(SWIPE_HINT);
         hint.append(&arrow);
         hint.append(&hint_text);
-        let bottom = gtk::Overlay::builder().child(&panel).build();
-        bottom.add_overlay(&hint);
         if lock_mode {
-            bottom.set_size_request(-1, 90);
+            // a layer of its own, over the rest; only as big as its keys, so
+            // a call's or an alarm's buttons still work
+            hint.set_size_request(-1, 90);
+            root.append(&hint);
+            panel.set_valign(gtk::Align::End);
+            panel.set_margin_start(6);
+            panel.set_margin_end(6);
+            panel.set_can_target(false);
+            layers.add_overlay(&panel);
+            for w in [clock.area.upcast_ref::<gtk::Widget>(), date.upcast_ref(), logos.area.upcast_ref()] {
+                w.add_css_class("gives-way");
+            }
+        } else {
+            root.append(&panel);
         }
-        root.append(&bottom);
 
         let g = Rc::new(Greeter {
             ctx, win, layers, clock, minute: RefCell::default(), date, logos,
+            depth_top: Cell::new(None), depth: Cell::new(0.0), depth_to: Cell::new(0.0),
             sb_operator, sb_wifi, sb_tech, sb_cell, sb_roaming, sb_battery, sb_bolt,
             hint, hint_text, panel, pad_open: Cell::new(!lock_mode), last_touch: Cell::new(Instant::now()),
             alarm, alarm_time, alarm_title, call, call_app, call_who, call_hint,
@@ -687,6 +736,16 @@ impl Greeter {
             status_busy: Cell::new(false),
             sim_path: RefCell::new("/".into()),
         });
+
+        if let Some(wallpaper) = wallpaper {
+            let w = Rc::downgrade(&g);
+            glib::spawn_future_local(async move {
+                let cut = wallpaper.await;
+                if let (Some(g), Some(cut)) = (w.upgrade(), cut) {
+                    g.start_depth(cut);
+                }
+            });
+        }
 
         call_buttons.append(&button("Silenciar", g.act(|_| call_command("silence")), &["silence"]));
         call_buttons.append(&button("Contestar", g.act(|g| {
@@ -828,9 +887,88 @@ impl Greeter {
                 self.call_hint.set_visible(false);
             }
         }
-        // the cards need the room of the logos
-        self.logos.area.set_visible(
-            self.ctx.lock_mode && !self.alarm.get_visible() && !self.call.get_visible());
+        self.make_room();
+    }
+
+    fn card(&self) -> bool {
+        self.alarm.get_visible() || self.call.get_visible()
+    }
+
+    /// The cards need the room of the logos and, with the keypad, also that
+    /// of the time (faded out by then).
+    fn make_room(self: &Rc<Self>) {
+        let card = self.card();
+        self.logos.area.set_visible(self.ctx.lock_mode && !card && self.logos_fit());
+        let time = !(self.ctx.lock_mode && card && self.pad_open.get());
+        self.clock.area.set_visible(time);
+        self.date.set_visible(time);
+        self.settle_depth();
+    }
+
+    /// The wallpaper has a subject: logo and date go over the clock, and the
+    /// clock down to it.
+    fn start_depth(self: &Rc<Self>, cut: depth::Cut) {
+        let top = cut.top;
+        let Some(layer) = depth::Layer::new(cut) else { return };
+        let Some(root) = self.clock.area.parent().and_downcast::<gtk::Box>() else { return };
+        let bar = root.first_child();
+        root.reorder_child_after(&self.logos.area, bar.as_ref());
+        root.reorder_child_after(&self.date, Some(&self.logos.area));
+        root.reorder_child_after(&self.clock.area, Some(&self.date));
+        self.date.set_halign(gtk::Align::Center);
+        self.date.set_margin_end(0);
+        self.logos.area.set_margin_top(0);
+        self.clock.area.set_margin_top(0);
+        self.clock.set_front(Some(layer));
+        self.depth_top.set(Some(top));
+        self.logos.area.set_visible(self.logos.area.get_visible() && self.logos_fit());
+        self.depth_to.set(self.depth_wanted());
+        self.place_depth(self.depth_wanted());
+    }
+
+    /// There is room for the logo above the clock (always, without depth).
+    fn logos_fit(&self) -> bool {
+        self.depth_top.get().is_none_or(|top| top >= 240)
+    }
+
+    /// With a card the clock goes to the top, whole.
+    fn depth_wanted(&self) -> f64 {
+        if self.card() { 0.0 } else { 1.0 }
+    }
+
+    /// The clock at `p` between the top (0) and its place in the picture (1).
+    fn place_depth(&self, p: f64) {
+        let Some(top) = self.depth_top.get() else { return };
+        self.depth.set(p);
+        self.clock.set_front_alpha(p);
+        let height = |w: &gtk::Widget| if w.get_visible() { w.measure(gtk::Orientation::Vertical, -1).1 - w.margin_top() } else { -10 };
+        let bar = self.clock.area.parent().and_then(|r| r.first_child());
+        // what is above the clock, with the box's spacing (10)
+        let above = bar.map_or(60, |b| height(&b)) + 10
+            + height(self.logos.area.upcast_ref()) + 10 + height(self.date.upcast_ref()) + 10;
+        let there = (top - above).max(0) as f64;
+        let start = 10.0;
+        let margin = (start + (there - start) * p).round() as i32;
+        // the first one visible carries the margin
+        let logos = self.logos.area.get_visible();
+        self.logos.area.set_margin_top(if logos { margin } else { 0 });
+        self.date.set_margin_top(if logos { 0 } else { margin });
+    }
+
+    /// Moves the clock to where it should be now, if it is not.
+    fn settle_depth(self: &Rc<Self>) {
+        let to = self.depth_wanted();
+        if self.depth_top.get().is_none() || self.depth_to.replace(to) == to {
+            return;
+        }
+        let (from, start) = (self.depth.get(), Instant::now());
+        let w = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(16), move || {
+            let Some(g) = w.upgrade().filter(|g| g.depth_to.get() == to) else { return glib::ControlFlow::Break };
+            let t = (start.elapsed().as_secs_f64() / DEPTH_MOVE.as_secs_f64()).min(1.0);
+            g.place_depth(from + (to - from) * (1.0 - (1.0 - t).powi(3)));
+            if t < 1.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
     }
 
     /// Refreshes the status line off the UI thread (D-Bus may block).
@@ -889,7 +1027,9 @@ impl Greeter {
             self.hint.set_opacity(1.0);
         }
         self.hint.set_can_target(!open);
+        self.panel.set_can_target(open);
         self.panel.set_reveal_child(open);
+        self.make_room();
     }
 
     /// Emergency call: to be set up (needs the call audio). Until then it
@@ -953,6 +1093,9 @@ impl Greeter {
         }
         keys.set_hexpand(true);
         self.keys.append(keys);
+        if self.ctx.lock_mode {
+            self.panel.set_margin_bottom(if keys.has_css_class("pad") { PIN_BOTTOM } else { KEYBOARD_BOTTOM });
+        }
         self.link.set_visible(link.is_some());
         if let Some((label, action)) = link {
             self.link.set_label(label);
@@ -1237,7 +1380,9 @@ fn activate(app: &gtk::Application, lock_mode: bool, preview: bool) {
     } else {
         css.load_from_string(CSS);
     }
-    gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    // Over the user's ~/.config/gtk-4.0/gtk.css: its "button" rules (radius,
+    // height) made the round keys rectangles.
+    gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_USER + 1);
 
     // The phone has one user: the first regular account (uid 1000), whatever its name.
     let user = if lock_mode {

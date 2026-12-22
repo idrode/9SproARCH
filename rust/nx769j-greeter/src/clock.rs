@@ -3,8 +3,9 @@
 //! signal). Drawn character by character in cells of one width, so nothing
 //! moves while the characters change (Oswald is not monospaced).
 
+use crate::depth;
 use gtk::prelude::*;
-use gtk::{cairo, glib};
+use gtk::{cairo, glib, graphene};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -13,8 +14,8 @@ const FONT: &str = "Oswald";
 const SIZE: f64 = 140.0;
 const DIGIT: f64 = 74.0; // cell of a digit
 const COLON: f64 = 38.0;
-const WIDTH: i32 = 380; // the time and room for the copies
-const HEIGHT: i32 = 150;
+pub const WIDTH: i32 = 380; // the time and room for the copies
+pub const HEIGHT: i32 = 150;
 
 const GLITCH_CHARS: &[u8] = b"0123456789#%&$@!?<>/=+*";
 
@@ -43,6 +44,15 @@ pub struct Clock {
     frames: Cell<u32>,
     full: Cell<bool>,
     running: Cell<bool>,
+    /// The wallpaper's subject, drawn over the digits, and its opacity.
+    front: RefCell<Option<depth::Layer>>,
+    front_alpha: Cell<f64>,
+}
+
+/// Left and right edge of the four digits of "HH:MM", from the area's left.
+pub fn digit_cells() -> [(f64, f64); 4] {
+    let left = (WIDTH as f64 - 4.0 * DIGIT - COLON) / 2.0;
+    [0.0, DIGIT, 2.0 * DIGIT + COLON, 3.0 * DIGIT + COLON].map(|x| (left + x, left + x + DIGIT))
 }
 
 fn draw_text(cr: &cairo::Context, text: &str, dx: f64, dy: f64) {
@@ -68,6 +78,7 @@ impl Clock {
         let c = Rc::new(Clock {
             area, target: RefCell::default(), shown: RefCell::default(), ghosts: RefCell::default(),
             frame: Cell::new(0), frames: Cell::new(0), full: Cell::new(false), running: Cell::new(false),
+            front: RefCell::default(), front_alpha: Cell::new(0.0),
         });
         let w = Rc::downgrade(&c);
         c.area.set_draw_func(move |_, cr, _, _| if let Some(c) = w.upgrade() { c.draw(cr) });
@@ -89,6 +100,23 @@ impl Clock {
         }
         cr.set_source_rgb(crate::ink(), crate::ink(), crate::ink());
         draw_text(cr, &self.shown.borrow(), 0.0, 0.0);
+        if let Some(front) = self.front.borrow().as_ref().filter(|_| self.front_alpha.get() > 0.0) {
+            // where the area is now: the subject stays put while the clock moves
+            let at = self.area.root().and_then(|r| self.area.compute_point(&r, &graphene::Point::zero()));
+            if let Some(p) = at {
+                front.draw(cr, p.x() as f64, p.y() as f64, self.front_alpha.get());
+            }
+        }
+    }
+
+    pub fn set_front(&self, front: Option<depth::Layer>) {
+        *self.front.borrow_mut() = front;
+        self.area.queue_draw();
+    }
+
+    pub fn set_front_alpha(&self, alpha: f64) {
+        self.front_alpha.set(alpha);
+        self.area.queue_draw();
     }
 
     /// New text; shown at once unless an animation is running.

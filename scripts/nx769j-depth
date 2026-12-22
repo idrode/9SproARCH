@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Masks for the lock screen's depth effect (rust/nx769j-greeter/src/depth.rs):
+the wallpaper's subject, white on black, one PNG per wallpaper.
+
+  nx769j-depth OUTDIR WALLPAPER...
+
+Run on a computer, then copy OUTDIR's files to the phone's
+~/Pictures/wallpapers/.depth/. Needs `pip install "rembg[cpu]"` (in a venv);
+the first run downloads the model (isnet-general-use, ~170 MB; for flat drawings
+try NX769J_DEPTH_MODEL=isnet-anime).
+"""
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+from rembg import new_session, remove
+from scipy import ndimage
+
+if len(sys.argv) < 3:
+    sys.exit(__doc__)
+out = sys.argv[1]
+os.makedirs(out, exist_ok=True)
+session = new_session(os.environ.get("NX769J_DEPTH_MODEL", "isnet-general-use"))
+for path in sys.argv[2:]:
+    im = Image.open(path).convert("RGB")
+    im.thumbnail((3100, 2480))  # the panel is 2480 px tall
+    m = np.asarray(remove(im, session=session, only_mask=True)).astype(float)
+    # Without the faint haze, and only what is joined to something solid and
+    # not tiny: clouds and stray specks are not a subject.
+    m = np.clip((m - 40) * 255 / 190, 0, 255)
+    parts, n = ndimage.label(m > 0)
+    if n:
+        solid = ndimage.sum(m > 230, parts, range(n + 1))
+        keep = solid > m.size * 0.002
+        keep[0] = False
+        m[~keep[parts]] = 0
+    name = os.path.join(out, os.path.basename(path) + ".png")
+    Image.fromarray(m.astype("uint8")).save(name, optimize=True)
+    print(f"{name}: {100 * (m > 127).mean():.1f} % subject", flush=True)

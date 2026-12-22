@@ -1,0 +1,6 @@
+# Vídeo y audio con mpv (de fábrica yazi usa xdg-open).
+# Se abre en su propia ventana y yazi sigue libre.
+[opener]
+play = [
+	{ run = "mpv --force-window %s", desc = "Reproducir", for = "unix", orphan = true },
+]

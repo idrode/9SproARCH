@@ -1563,7 +1563,7 @@ index 98da026..c6c89eb 100644
  
      g_unloading = true;
 diff --git a/scrollOverview.cpp b/scrollOverview.cpp
-index f0d6b22..dd72156 100644
+index f0d6b22..aa92c7a 100644
 --- a/scrollOverview.cpp
 +++ b/scrollOverview.cpp
 @@ -29,6 +29,9 @@
@@ -1685,7 +1685,61 @@ index f0d6b22..dd72156 100644
  
      windowOpenHook      = Event::bus()->m_events.window.open.listen(onWindowOpen);
      windowCloseHook     = Event::bus()->m_events.window.close.listen(onWindowClose);
-@@ -5602,6 +5700,8 @@ void CScrollOverview::releaseInputListeners() {
+@@ -1736,18 +1834,33 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
+     syncSelectionToViewport();
+ }
+ 
+-static void renderOverviewLayerLevel(PHLMONITOR monitor, uint32_t layer, const CBox& workspaceBox, float renderScale, const Time::steady_tp& now, float alpha = 1.F) {
++// The phone shell's home screen (Home.qml: apps and folders) belongs to the
++// desktop, not to the miniatures: every workspace would repeat it. It fades
++// out as the active workspace starts to shrink, and back in as it fills the
++// screen again; the other workspaces never show it.
++static constexpr const char* HOME_LAYER_NAMESPACE = "nx769j-home";
++
++static float homeLayerAlpha(bool activeWorkspace, float renderScale) {
++    return activeWorkspace ? std::clamp((renderScale - 0.85F) / 0.15F, 0.F, 1.F) : 0.F;
++}
++
++static void renderOverviewLayerLevel(PHLMONITOR monitor, uint32_t layer, const CBox& workspaceBox, float renderScale, const Time::steady_tp& now, float levelAlpha = 1.F,
++                                     float homeAlpha = 1.F) {
+     if (!monitor)
+         return;
+ 
+     bool pushedRenderHints = false;
+-    const bool MODULATEALPHA = alpha < 0.999F;
+ 
+     for (auto const& ls : monitor->m_layerSurfaceLayers[layer]) {
+         const auto LAYER = ls.lock();
+         if (!Desktop::View::validMapped(LAYER))
+             continue;
+ 
++        const float alpha         = LAYER->m_namespace == HOME_LAYER_NAMESPACE ? levelAlpha * homeAlpha : levelAlpha;
++        const bool  MODULATEALPHA = alpha < 0.999F;
++        if (alpha <= 0.001F)
++            continue;
++
+         if (!pushedRenderHints) {
+             Render::SRenderModifData modif;
+             modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_SCALE, renderScale);
+@@ -4344,7 +4457,7 @@ void CScrollOverview::renderWorkspaceBackground(PHLMONITOR monitor, size_t works
+         renderWallpaperLayers(monitor, WORKSPACEBOX, renderScale, now, WORKSPACEALPHA);
+ 
+     if (WORKSPACEALPHA >= 0.999F)
+-        renderOverviewLayerLevel(monitor, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, WORKSPACEBOX, renderScale, now);
++        renderOverviewLayerLevel(monitor, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, WORKSPACEBOX, renderScale, now, 1.F, homeLayerAlpha(workspaceIdx == activeIdx, renderScale));
+ }
+ 
+ void CScrollOverview::renderWorkspaceLive(PHLMONITOR monitor, size_t workspaceIdx, size_t activeIdx, float workspacePitch, float renderScale, int wallpaperMode, const Time::steady_tp& now) {
+@@ -5529,7 +5642,7 @@ void CScrollOverview::render() {
+             if (WALLPAPERMODE != 0)
+                 renderWallpaperLayers(MONITOR, GHOSTBOX, SCALE, NOW, GHOSTALPHA);
+ 
+-            renderOverviewLayerLevel(MONITOR, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, GHOSTBOX, SCALE, NOW);
++            renderOverviewLayerLevel(MONITOR, ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, GHOSTBOX, SCALE, NOW, 1.F, 0.F);
+         }
+     }
+ 
+@@ -5602,6 +5715,8 @@ void CScrollOverview::releaseInputListeners() {
      mouseAxisHook.reset();
      mouseButtonHook.reset();
      touchDownHook.reset();
@@ -1694,7 +1748,7 @@ index f0d6b22..dd72156 100644
      keyboardKeyHook.reset();
      dragKeyboardKeyHook.reset();
  }
-@@ -5702,3 +5802,43 @@ void CScrollOverview::onSwipeEnd() {
+@@ -5702,3 +5817,43 @@ void CScrollOverview::onSwipeEnd() {
      (*scale)    = ScrollOverview::Config::getScale(pMonitor.lock());
      m_isSwiping = false;
  }

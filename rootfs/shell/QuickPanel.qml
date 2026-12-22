@@ -8,6 +8,7 @@
 //     its clock flies into a big clock with the date below; then the
 //     brightness and volume sliders (side to side), the eight buttons,
 //               Alarma · Grabar · Micro · QR
+//               Pantalla siempre encendida
 //               Bloquear · Reiniciar · Apagar  (always last, alone)
 //     and between the clock and the slider, a row for Hyprland (its options;
 //     in landscape, beside the clock).
@@ -411,6 +412,23 @@ PanelWindow {
                 available: false
             }
         }
+        property Component awake: Component {
+            QuickTile {
+                stretch: panel.tileStretch
+                id: awakeTile
+                glyph: Component {
+                    CupIcon {
+                        powered: KeepAwake.on
+                        color: awakeTile.ink
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                    }
+                }
+                label: "Pantalla encendida"
+                // no dimming, lock or suspend while on (KeepAwake.qml)
+                active: KeepAwake.on
+                onTapped: KeepAwake.set(!KeepAwake.on)
+            }
+        }
     }
 
     property string dragId: ""          // the lifted button
@@ -545,6 +563,21 @@ PanelWindow {
                                 color: Theme.qsInk      // readable on the blur
                             }
                         }
+                        Item { Layout.fillWidth: true }
+                        // the profile picture (already cut round); no file, no picture
+                        Image {
+                            id: avatar
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.topMargin: 10
+                            visible: status === Image.Ready
+                            source: "file://" + Quickshell.env("HOME") + "/.local/share/nx769j/avatar.png"
+                            sourceSize: Qt.size(160, 160)
+                            Layout.preferredWidth: 80
+                            Layout.preferredHeight: 80
+                            smooth: true
+                            asynchronous: true
+                            scale: 0.7 + 0.3 * Math.min(1, panel.e)
+                        }
                     }
                     // the row under the clock: its buttons as wide as the others'
                     SectionCard {
@@ -560,7 +593,7 @@ PanelWindow {
                             id: topRow
                             spacing: 10
                             transform: Translate {
-                                x: topCard.beside ? topCard.width - topRow.width : 0
+                                x: topCard.beside ? topCard.width - topRow.width - (avatar.visible ? 106 : 0) : 0
                                 y: topCard.beside ? -topRow.height : 0
                             }
                             Repeater {
@@ -619,7 +652,8 @@ PanelWindow {
                       order: 1
                       GridLayout {
                         Layout.fillWidth: true
-                        columns: 4
+                        // on its side there is no height for another row
+                        columns: panel.height < 700 ? Math.max(4, moreSlots.model) : 4
                         columnSpacing: 10
                         rowSpacing: 10
                         uniformCellWidths: true

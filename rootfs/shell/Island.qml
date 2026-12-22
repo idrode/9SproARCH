@@ -171,6 +171,29 @@ PanelWindow {
         if (!expanded) Events.editing = false
     }
 
+    // Price alerts of hyperV are read once: those the notices page showed
+    // go away when the card closes (they are not kept in the list forever)
+    property var seenAlerts: []
+    readonly property bool seeing: progress > 0.6        // open enough to read
+    onSeeingChanged: noteAlerts()
+    function noteAlerts() {
+        if (!seeing || !pages[page] || pages[page].k !== "notif") return
+        const seen = seenAlerts.slice()
+        Notifs.list.values.forEach(n => { if (n.hints && n.hints["x-nx769j-hyperv"] && seen.indexOf(n) < 0) seen.push(n) })
+        seenAlerts = seen
+    }
+    onPageChanged: noteAlerts()
+    onCardOpenChanged: {
+        if (cardOpen) { seenAlerts = []; return }
+        const live = Notifs.list.values
+        seenAlerts.filter(n => live.indexOf(n) >= 0).forEach(n => n.dismiss())
+        seenAlerts = []
+    }
+    Connections {       // one arrives while the page is open
+        target: Notifs
+        function onBannerSerialChanged() { Qt.callLater(root.noteAlerts) }
+    }
+
     // Dims the screen behind the open card; a tap here closes it, a drag
     // up here closes it too.
     Rectangle {
@@ -248,7 +271,8 @@ PanelWindow {
         }
         clip: true
 
-        TapHandler { enabled: !root.expanded; onTapped: Media.shown ? root.openMini() : root.open() }
+        TapHandler { enabled: !root.expanded; onTapped: Media.shown ? root.openMini() : root.open()
+                     onLongPressed: if (!Media.shown && Crypto.inIsland) Crypto.open(Crypto.inIsland) }
         DragHandler {
             grabPermissions: root.dragGrab
             target: null
@@ -274,6 +298,27 @@ PanelWindow {
                 text: Media.title
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
+            }
+        }
+
+        // Closed, without a song: the price of the pair pinned in hyperV
+        // (Crypto.qml). A long press opens the app on it.
+        Row {
+            id: coin
+            readonly property var d: Crypto.about(Crypto.inIsland)
+            anchors.centerIn: parent
+            spacing: 9
+            opacity: Crypto.inIsland && !Media.shown ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) * (Crypto.stale ? 0.45 : 1) : 0
+            visible: opacity > 0
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28; height: 28; radius: 14; color: Crypto.coinColor(coin.d.base)
+                Label { anchors.centerIn: parent; text: coin.d.base.charAt(0).toUpperCase(); font.pixelSize: 14; font.weight: Font.Bold; color: "#ffffff" }
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                Label { text: coin.d.last; font.family: Theme.barFont; font.pixelSize: 16; font.weight: Font.Bold }
+                Label { text: coin.d.base + "  " + coin.d.pct; font.pixelSize: 11; color: Crypto.upColor(coin.d.up) }
             }
         }
 

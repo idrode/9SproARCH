@@ -93,6 +93,7 @@ ShellRoot {
                 function open(i: int) { homeScreen.openFolder(i) }
                 function close()      { homeScreen.closeFolder() }
                 function debug(): string { return homeScreen.debugMinis() }
+                function widget()     { homeScreen.newWidget(null) }      // the sheet to make one
                 function resync(): string { homeScreen._resyncAll(); return homeScreen.debugMinis() }
             }
 

@@ -2,7 +2,8 @@
 // radius ~22.4 % of the side). Used by the app drawer, the dock and the dock
 // drag layer so they all look the same.
 //  * Android apps (Droidloom icons, "droidloom-*") already come as a full
-//    square: they fill the tile and are cropped to the iOS curve.
+//    square: they fill the tile and are cropped to the iOS curve. So does
+//    hyperV's, drawn with its own background.
 //  * Linux icons are mostly transparent glyphs (kitty, htop...): they get a
 //    light tile behind them and sit inset on it.
 import Quickshell
@@ -14,7 +15,7 @@ Item {
 
     property string icon: ""
     readonly property real corner: Theme.r(width * 0.2237)
-    readonly property bool bleed: icon.indexOf("droidloom-") === 0
+    readonly property bool bleed: icon.indexOf("droidloom-") === 0 || icon === "hyperv"
     readonly property url src: icon !== "" ? Quickshell.iconPath(icon, "application-x-executable") : ""
 
     implicitWidth: 60

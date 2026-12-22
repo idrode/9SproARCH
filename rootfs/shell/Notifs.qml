@@ -49,6 +49,8 @@ Singleton {
     // tap: the default action if any (Android: opens the app)
     function open(n) {
         if (n && n.hints && n.hints["x-nx769j-updates"]) { n.dismiss(); Updates.asked(); return }
+        // a price alert of hyperV: the app on that coin
+        if (n && n.hints && n.hints["x-nx769j-hyperv"]) { const s = n.hints["x-nx769j-hyperv"]; n.dismiss(); Crypto.open(s); return }
         const a = action(n, "default")
         if (a) a.invoke()
     }
@@ -69,7 +71,7 @@ Singleton {
         bodySupported: true
         actionsSupported: true
         imageSupported: true
-        extraHints: ["category", "x-nx769j-android", "x-nx769j-updates"]
+        extraHints: ["category", "x-nx769j-android", "x-nx769j-updates", "x-nx769j-hyperv"]
         onNotification: n => {
             n.tracked = true
             root.times[n.id] = Date.now()

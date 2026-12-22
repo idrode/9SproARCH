@@ -16,7 +16,7 @@ import QtQuick
 Singleton {
     id: root
 
-    readonly property int max: 5
+    readonly property int max: 4
 
     // ── The list ────────────────────────────────────────────────────────
     // The name goes along: Droidloom gives an Android app another id when
@@ -85,7 +85,7 @@ Singleton {
     property var folderSource: null    // {index, app}: an app of an open folder
     property var homeCell: null        // {col, row} under the finger, or null
     property bool landing: false       // let go on the home screen: lands there
-    property real landSize: 60         // and its size there (a folder's small icon: smaller)
+    property real landSize: Theme.dockIcon         // and its size there (a folder's small icon: smaller)
     property var _drop: null           // what finish() does on the home screen
     property int target: 0
     readonly property int from: active ? ids.indexOf(appId) : -1
@@ -121,7 +121,7 @@ Singleton {
         settling = true
         _drop = null
         if (folderSource && home && home.insideCard(x, y)) {                  // another place in the folder
-            const s = home.folderSlotAt(x, y), c = home.folderSlotCentre(s); x = c.x; y = c.y
+            const s = home.folderSlotAt(x, y), c = home.folderSlotCentre(s); x = c.x; y = c.y; landSize = Theme.homeIcon
             landing = true
             _drop = { reorder: s }
         } else if (over) {
@@ -135,7 +135,7 @@ Singleton {
             _drop = { cell: homeCell, source: homeSource }
         } else if (homeSource >= 0 && home) {
             if (home.inRemoveZone(x, y)) _drop = { remove: homeSource }      // "Quitar"
-            else { const c = home.itemCentre(homeSource); x = c.x; y = c.y; landing = true }   // back
+            else { const c = home.itemCentre(homeSource); x = c.x; y = c.y; landSize = Theme.homeIcon; landing = true }   // back
         } else if (folderSource && home) {
             if (home.inRemoveZone(x, y)) _drop = { folderRemove: true }
             else { const l = home.backInto(folderSource.index, appId); x = l.x; y = l.y; landSize = l.s; landing = true }   // back in
@@ -157,7 +157,7 @@ Singleton {
             else if (_drop.folderRemove) home.folderRemove(f, appId)
             else home.removeAt(_drop.remove)
         }
-        _drop = null; homeSource = -1; folderSource = null; homeCell = null; landing = false; landSize = 60
+        _drop = null; homeSource = -1; folderSource = null; homeCell = null; landing = false; landSize = Theme.dockIcon
         if (home) home.dragDone()
         linger.restart()
         active = false; settling = false; moved = false

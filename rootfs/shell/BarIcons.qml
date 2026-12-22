@@ -27,6 +27,11 @@ RowLayout {
     }
 
     BarGlyph {
+        visible: KeepAwake.on                               // quick settings: the screen never turns off alone
+        text: "\u{F0176}"                                   // coffee
+    }
+
+    BarGlyph {
         visible: Silence.on                                 // side switch: calls and notifications without sound
         text: "\u{F009B}"                                   // bell_off
     }

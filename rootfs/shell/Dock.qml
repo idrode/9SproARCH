@@ -194,7 +194,7 @@ PanelWindow {
         height: Theme.dockHeight
         width: root.plateWidth(root.count)
         Behavior on width { enabled: root.hosting; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-        radius: Theme.r(height / 2)
+        radius: Theme.r(Theme.dockRadius)
         color: Theme.pick("#000000", Theme.dockBack)    // the island's black, no border
         border { width: Theme.line(0); color: Theme.ink }
         HardShadow { off: 5 }
@@ -230,7 +230,7 @@ PanelWindow {
                     AppIcon {
                         id: icon
                         anchors.centerIn: parent
-                        width: Math.min(Theme.dockIcon, slot.cell - 8)
+                        width: Math.min(Theme.dockIcon, slot.cell - 12)
                         icon: slot.entry ? slot.entry.icon : ""
                         scale: touch.held ? 1.15 : touch.pressed ? 0.85 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }

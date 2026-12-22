@@ -155,12 +155,15 @@ Singleton {
     readonly property int edgeWidth:   14   // touch strip on the left/right edges (back)
 
     readonly property int appIcon:     52   // app drawer
-    // Dock on the home screen (Dock.qml).
-    readonly property int dockIcon:    60
-    readonly property int dockPitch:   103  // an icon and its gap; less when they do not fit
-    readonly property int dockPad:     8
+    readonly property int homeIcon:    76   // home screen and open folders (Home.qml): as in the dock
+    // Dock (Dock.qml), like the iPad's: a plate that hugs its icons, 18 px
+    // of it all round them, its corners concentric with theirs (17 + 18).
+    readonly property int dockIcon:    76
+    readonly property int dockPitch:   102  // an icon and its gap (26); less when they do not fit
+    readonly property int dockPad:     5    // and half a gap: 18 at the ends
+    readonly property int dockRadius:  35
     readonly property int dockMaxWidth: 534
-    readonly property int dockHeight:  86
+    readonly property int dockHeight:  112
     readonly property int dockMargin:  14   // gap above the bottom bar
     readonly property color dockBg:    "#cc121214"
 

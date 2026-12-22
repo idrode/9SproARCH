@@ -1,6 +1,7 @@
 // The home screen, like Android's: a grid of apps and folders over the
-// wallpaper, only where no window is (WlrLayer.Bottom, and it takes a touch
-// only on an empty workspace).
+// wallpaper, under the windows (WlrLayer.Bottom; it takes a touch when the
+// workspace has no window, or only floating ones). Not drawn in the
+// workspace overview (the scrolloverview plugin leaves it out).
 //
 //  * An app: tap opens it. Long press: a menu above it ("Info de la app",
 //    "Quitar"); drag without lifting and the menu goes, the app moves: to
@@ -18,8 +19,21 @@
 //    home screen, in another folder or on the dock. A folder left with one
 //    app becomes that app again.
 //
-// Kept in ~/.local/state/nx769j-home.json: { items: [ {col, row, app} or
-// {col, row, folder: {title, apps}} ] } (desktop entry ids). The first time
+//  * A widget (CryptoWidget.qml: prices from hyperV, one coin or a list)
+//    takes several cells. A long press on an empty place makes one
+//    (WidgetSheet.qml). Tap: the app on that coin. Long press: "Editar" /
+//    "Quitar"; drag moves it to where it fits.
+//
+// On its side the screen has another grid. col and row are always the place
+// with the phone upright; on its side each item goes to the free cell most
+// like it (`places`), and upright again it is where it was. One moved with
+// the phone on its side keeps that place for the next time (`land`), and its
+// upright place does not change.
+//
+// Kept in ~/.local/state/nx769j-home.json: { items: [ {uid, col, row, app}
+// or {uid, col, row, folder: {title, apps}} or {uid, col, row, widget: {type:
+// "coin"|"list", symbols}} (col, row: its top left cell) ] }, each maybe with land: {col,
+// row} (desktop entry ids). The first time
 // it starts from the folder of nx769j-home-folder.json (the folder before
 // the grid).
 import Quickshell
@@ -40,15 +54,25 @@ Scope {
 
     // ── The grid ────────────────────────────────────────────────────────
     readonly property int marginX: 12
-    readonly property int cols: sw > sh ? 7 : 4
+    readonly property bool wide: sw > sh                         // on its side
+    readonly property int cols: wide ? wideCols : uprightCols
     readonly property real cellW: (sw - 2 * marginX) / cols
-    readonly property int cellH: 118
-    readonly property int top: Theme.barHeight + 50              // room for "Quitar" above
-    readonly property int bottomRoom: Theme.navHeight + Theme.dockMargin + Theme.dockHeight + 8
+    readonly property int cellH: wide ? 106 : 118                // on its side: three rows
+    readonly property int top: Theme.barHeight + (wide ? 36 : 50)              // room for "Quitar" above
+    readonly property int bottomRoom: Theme.navHeight + Theme.dockMargin + Theme.dockHeight + (wide ? 0 : 8)
     readonly property int rows: Math.max(1, Math.floor((sh - top - bottomRoom) / cellH))
-    readonly property int iconSize: Theme.dockIcon               // 60
-    readonly property int tileSize: 72                           // a folder
-    readonly property int miniIcon: 38                           // 2 x 38 + 4 > 72: they stick out
+    // the upright grid, also while on its side; there, more columns if
+    // they do not all fit (never one left out)
+    readonly property int uprightCols: 4
+    readonly property int uprightRows: Math.max(1, Math.floor((Math.max(sw, sh) - top - bottomRoom) / 118))
+    readonly property int wideCols: {
+        let c = 7
+        while (wide && c < 14 && Object.keys(placesFor(items, true, c, rows)).length < items.length) c++
+        return c
+    }
+    readonly property int iconSize: Theme.homeIcon               // 76
+    readonly property int tileSize: iconSize                     // a folder: as big as an app
+    readonly property int miniIcon: 32                           // 2 x 32 + 4: 4 px of tile round them
 
     // the centre of an icon in a cell, screen coordinates
     function centreOf(col, row) {
@@ -57,7 +81,7 @@ Scope {
     function cellCentre(c) { return centreOf(c.col, c.row) }
     function itemCentre(i) {
         const it = items[i]
-        return it ? centreOf(it.col, it.row) : Qt.point(sw / 2, sh / 2)
+        return it ? cellCentre(placeOf(it)) : Qt.point(sw / 2, sh / 2)
     }
     function cellAt(gx, gy) {
         const col = Math.floor((gx - marginX) / cellW)
@@ -65,17 +89,140 @@ Scope {
         if (col < 0 || col >= cols || row < 0 || row >= rows) return null
         return { col: col, row: row }
     }
-    function indexIn(list, col, row) { return list.findIndex(it => it.col === col && it.row === row) }
+    // ── Where each item is now: uid -> {col, row} ───────────────────────
+    readonly property var places: placesFor(items, wide, cols, rows)
+    function placeOf(it) { return places[it.uid] || { col: 0, row: 0 } }
+    // how many cells it takes
+    readonly property var single: ({ w: 1, h: 1 })
+    function spanOf(widget) {
+        const n = widget.type === "list" ? widget.symbols.length : 1
+        return { w: n > 4 ? 4 : 2, h: n > 2 ? 2 : 1 }
+    }
+    function span(it) { return it && it.widget ? spanOf(it.widget) : single }
+    function take(taken, c, s) { for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) taken[(c.col + x) + "," + (c.row + y)] = true }
+    function fits(taken, col, row, s, cols, rows) {
+        if (col < 0 || row < 0 || col + s.w > cols || row + s.h > rows) return false
+        for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (taken[(col + x) + "," + (row + y)]) return false
+        return true
+    }
+    // Those with a place of their own in this grid take it; the others, the
+    // big ones first and in reading order, the free cells nearest the same
+    // spot of the screen.
+    function placesFor(list, wide, cols, rows) {
+        const out = {}, taken = {}, rest = []
+        for (const it of list) {
+            const c = wide ? it.land : it
+            if (c && fits(taken, c.col, c.row, span(it), cols, rows)) {
+                take(taken, c, span(it))
+                out[it.uid] = { col: c.col, row: c.row }
+            } else rest.push(it)
+        }
+        const size = it => span(it).w * span(it).h
+        rest.sort((a, b) => size(b) - size(a) || a.row - b.row || a.col - b.col)
+        for (const it of rest) {
+            const c = wide ? alike(it, uprightCols, uprightRows, cols, rows, taken, span(it)) : nearest(it.col, it.row, cols, rows, taken, span(it))
+            if (!c) continue
+            take(taken, c, span(it))
+            out[it.uid] = c
+        }
+        return out
+    }
+    // the free cell of a grid most like cell c of another one
+    function alike(c, fromCols, fromRows, toCols, toRows, taken, s) {
+        s = s || single
+        return nearest((c.col + s.w / 2) / fromCols * toCols - s.w / 2, (c.row + s.h / 2) / fromRows * toRows - s.h / 2, toCols, toRows, taken, s)
+    }
+    function nearest(x, y, cols, rows, taken, s) {
+        let best = null, bd = Infinity
+        for (let row = 0; row < rows; row++)
+            for (let col = 0; col < cols; col++) {
+                const d = Math.hypot(col - x, row - y)
+                if (d < bd - 0.001 && fits(taken, col, row, s || single, cols, rows)) { bd = d; best = { col: col, row: row } }
+            }
+        return best
+    }
+    // the cells taken on screen now, but for item i
+    function takenBut(i) {
+        const t = {}
+        items.forEach((it, k) => { if (k !== i && places[it.uid]) take(t, places[it.uid], span(it)) })
+        return t
+    }
+    // item i of the list goes to a cell of the grid on screen
+    function moveTo(list, i, cell) {
+        if (!wide) {
+            const it = Object.assign({}, list[i], { col: cell.col, row: cell.row })
+            delete it.land               // on its side: again the place most like this one
+            list[i] = it
+            return list
+        }
+        // on its side: the others stay where they are seen, too
+        return list.map((it, k) => Object.assign({}, it, { land: k === i ? { col: cell.col, row: cell.row } : placeOf(it) }))
+    }
+    // a new item in a cell of the grid on screen: with an upright place too
+    function newItem(list, cell, what) {
+        const it = Object.assign({ uid: newUid(), col: cell.col, row: cell.row }, what)
+        if (!wide) return it
+        const taken = {}
+        for (const o of list) take(taken, o, span(o))
+        const up = alike(cell, cols, rows, uprightCols, uprightRows, taken, span(it)) || { col: 0, row: 0 }
+        return Object.assign(it, { col: up.col, row: up.row, land: { col: cell.col, row: cell.row } })
+    }
+    function indexIn(list, col, row) { return list.findIndex(it => {
+        const p = placeOf(it), s = span(it)
+        return col >= p.col && col < p.col + s.w && row >= p.row && row < p.row + s.h
+    }) }
     function indexAt(col, row) { return indexIn(items, col, row) }
 
-    // ── For DockApps.qml ────────────────────────────────────────────────
-    readonly property bool workspaceEmpty: {
-        const ws = Hyprland.focusedWorkspace
-        return !ws || !ws.toplevels || ws.toplevels.values.length === 0
+    // ── Widgets ─────────────────────────────────────────────────────────
+    // a widget made (i: -1) or changed; false: there is no room for it
+    function putWidget(i, widget, cell) {
+        const s = spanOf(widget), old = i >= 0 ? items[i] : null
+        const at = old ? placeOf(old) : cell || { col: 0, row: 0 }
+        const c = nearest(at.col, at.row, cols, rows, takenBut(i), s)
+        if (!c) return false
+        let list = items.slice()
+        if (old) {
+            list[i] = Object.assign({}, old, { widget: widget })
+            if (c.col !== at.col || c.row !== at.row) list = moveTo(list, i, c)
+        } else list.push(newItem(list, c, { widget: widget }))
+        commit(list)
+        return true
     }
+    function newWidget(cell) { closeFolder(); menu = null; widgetSheet.show(-1, cell) }
+    // (in one call: closing the menu destroys the button that asked for it)
+    function editWidget(i) { menu = null; widgetSheet.show(i, null) }
+    // where a widget carried would land: its top left cell, if it fits there
+    function widgetCell(i, left, top) {
+        const s = span(items[i])
+        const col = Math.max(0, Math.min(cols - s.w, Math.round((left - marginX) / cellW)))
+        const row = Math.max(0, Math.min(rows - s.h, Math.round((top - root.top) / cellH)))
+        return fits(takenBut(i), col, row, s, cols, rows) ? { col: col, row: row } : null
+    }
+    Binding { target: Crypto; property: "seen"; value: root.usable }
+    Binding { target: Crypto; property: "wanted"; value: [].concat(...root.items.filter(it => it.widget).map(it => it.widget.symbols)) }
+    WidgetSheet { id: widgetSheet; screen: root.screen; home: root }
+
+    // ── For DockApps.qml ────────────────────────────────────────────────
+    // Touches: with no window, or only floating ones (the icons show around
+    // them; Hyprland gives the window its own touches). Not behind tiled
+    // ones: a tap in the gap between two would open an app.
+    readonly property bool usable: {
+        const ws = Hyprland.focusedWorkspace
+        return !ws || !ws.toplevels || ws.toplevels.values.every(t => t.lastIpcObject && t.lastIpcObject.floating === true)
+    }
+    // Quickshell does not ask again by itself when a window starts or stops floating
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (["openwindow", "changefloatingmode", "movewindowv2", "workspacev2"].includes(event.name)) askWindows.restart()
+        }
+    }
+    Timer { id: askWindows; interval: 40; running: true; onTriggered: Hyprland.refreshToplevels() }
     function cellFor(gx, gy, source) {
-        if (!workspaceEmpty || inRemoveZone(gx, gy)) return null
-        return cellAt(gx, gy)
+        if (!usable || inRemoveZone(gx, gy)) return null
+        const c = cellAt(gx, gy)
+        const on = c ? indexAt(c.col, c.row) : -1
+        return on >= 0 && items[on].widget ? null : c      // not onto a widget
     }
     // Where an app let go lands, and its size there: a free cell (or the
     // same app): the cell, full size; a folder: its small place in the tile
@@ -102,7 +249,7 @@ Scope {
     function backInto(i, appId) {
         const it = items[i]
         if (!it || !it.folder) return { x: sw / 2, y: sh / 2, s: iconSize }
-        return miniAt(it.col, it.row, Math.max(0, it.folder.apps.indexOf(appId)), it.folder.apps.length)
+        return miniAt(placeOf(it).col, placeOf(it).row, Math.max(0, it.folder.apps.indexOf(appId)), it.folder.apps.length)
     }
     // small icons that have just landed: they are there at once (no pop)
     property var landed: []
@@ -122,8 +269,8 @@ Scope {
         const t = indexIn(list, cell.col, cell.row)
         if (source >= 0 && t === source) return
         if (t < 0) {
-            if (source >= 0) list[source] = Object.assign({}, list[source], { col: cell.col, row: cell.row })
-            else list.push({ uid: newUid(), col: cell.col, row: cell.row, app: appId })
+            if (source >= 0) list = moveTo(list, source, cell)
+            else list.push(newItem(list, cell, { app: appId }))
         } else {
             const tgt = list[t]
             if (tgt.folder) {
@@ -132,7 +279,8 @@ Scope {
             } else if (tgt.app === appId) {
                 if (source < 0 && fromFolder < 0) return     // the same app: nothing to do
             } else {
-                list[t] = { uid: tgt.uid, col: tgt.col, row: tgt.row, folder: { title: "Carpeta", apps: [tgt.app, appId] } }
+                list[t] = Object.assign({}, tgt, { folder: { title: "Carpeta", apps: [tgt.app, appId] } })
+                delete list[t].app
             }
             if (source >= 0) list.splice(source, 1)
         }
@@ -145,7 +293,7 @@ Scope {
         const apps = it.folder.apps.filter(a => a !== appId)
         list = list.slice()
         if (apps.length >= 2) list[i] = Object.assign({}, it, { folder: { title: it.folder.title, apps: apps } })
-        else if (apps.length === 1) list[i] = { uid: it.uid, col: it.col, row: it.row, app: apps[0] }
+        else if (apps.length === 1) { list[i] = Object.assign({}, it, { app: apps[0] }); delete list[i].folder }
         else list.splice(i, 1)
         return list
     }
@@ -188,6 +336,7 @@ Scope {
     function debugMinis() {
         const out = []
         for (let i = 0; i < homeRep.count; i++) { const c = homeRep.itemAt(i); if (c && c.isFolder) out.push(c.debugMinis()) }
+        out.push("usable=" + usable + " grid=" + cols + "x" + rows + " places=" + JSON.stringify(places))
         return out.join("\n")
     }
     function newUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7) }
@@ -229,12 +378,12 @@ Scope {
     // tile's centre) and its size. 1: big; 2: side by side; 3: two and one;
     // 4: two by two; more: three by three, smaller (up to 9)
     function miniPlace(k, n) {
-        if (n <= 1) return { x: 0, y: 0, s: 46 }
-        if (n === 2) return { x: k === 0 ? -21 : 21, y: 0, s: 38 }
-        if (n === 3) return k < 2 ? { x: k === 0 ? -21 : 21, y: -21, s: 38 } : { x: 0, y: 21, s: 38 }
-        if (n === 4) return { x: k % 2 ? 21 : -21, y: k < 2 ? -21 : 21, s: 38 }
+        if (n <= 1) return { x: 0, y: 0, s: 50 }
+        if (n === 2) return { x: k === 0 ? -18 : 18, y: 0, s: 32 }
+        if (n === 3) return k < 2 ? { x: k === 0 ? -18 : 18, y: -18, s: 32 } : { x: 0, y: 18, s: 32 }
+        if (n === 4) return { x: k % 2 ? 18 : -18, y: k < 2 ? -18 : 18, s: 32 }
         if (k >= 9) return { x: 0, y: 0, s: 0 }
-        return { x: (k % 3 - 1) * 25, y: (Math.floor(k / 3) - 1) * 25, s: 23 }
+        return { x: (k % 3 - 1) * 23, y: (Math.floor(k / 3) - 1) * 23, s: 20 }
     }
 
     // ── Kept on disk ────────────────────────────────────────────────────
@@ -259,7 +408,7 @@ Scope {
         try {
             const o = JSON.parse(store.text())
             if (Array.isArray(o.items)) {
-                items = o.items.filter(it => it && (typeof it.app === "string" || it.folder))
+                items = o.items.filter(it => it && (typeof it.app === "string" || it.folder || (it.widget && Array.isArray(it.widget.symbols))))
                                .map(it => it.uid ? it : Object.assign({ uid: newUid() }, it))
                 return
             }
@@ -311,18 +460,19 @@ Scope {
                                          && !insideCard(DockApps.x, DockApps.y) ? DockApps.folderSource.app : ""
     readonly property int carriedOutFolder: carriedOut !== "" ? DockApps.folderSource.index : -1
     readonly property int fnv: fn - (carriedOut !== "" && carriedOutFolder === shownFolder ? 1 : 0)
-    readonly property int fcols: Math.min(3, Math.max(1, fnv))
-    readonly property int fcell: 96
-    readonly property int frowH: 112
+    readonly property int fcolsMax: wide ? 5 : 3
+    readonly property int fcols: Math.min(fcolsMax, Math.max(1, fnv))
+    readonly property int fcell: 104
+    readonly property int frowH: 126
     readonly property real cardW: fcols * fcell + 36
     readonly property real cardH: Math.max(1, Math.ceil(fnv / fcols)) * frowH + 32
     // the card with all its apps (where a carried one can go back in)
-    readonly property int fcolsAll: Math.min(3, Math.max(1, fn))
+    readonly property int fcolsAll: Math.min(fcolsMax, Math.max(1, fn))
     readonly property real cardWAll: fcolsAll * fcell + 36
     readonly property real cardHAll: Math.max(1, Math.ceil(fn / fcolsAll)) * frowH + 32
     // The open folder unfolds where its tile is: centred on it, kept on the
     // screen (room for the title above, the dock below)
-    readonly property point folderFrom: folderItem ? centreOf(folderItem.col, folderItem.row) : Qt.point(sw / 2, sh / 2)
+    readonly property point folderFrom: folderItem ? cellCentre(placeOf(folderItem)) : Qt.point(sw / 2, sh / 2)
     function cardLeft(w) { return Math.max(12, Math.min(sw - w - 12, folderFrom.x - w / 2)) }
     function cardTop(h)  { return Math.max(Theme.barHeight + 56, Math.min(sh - Theme.navHeight - 16 - h, folderFrom.y - h / 2)) }
     readonly property real cardXAll: cardLeft(cardWAll)
@@ -331,7 +481,7 @@ Scope {
     readonly property real cardY: cardTop(cardH)
     function slotCentre(k) {
         return Qt.point(cardX + 18 + (k % fcols) * fcell + fcell / 2,
-                        cardY + 16 + Math.floor(k / fcols) * frowH + 14 + Theme.dockIcon / 2)
+                        cardY + 16 + Math.floor(k / fcols) * frowH + 14 + Theme.homeIcon / 2)
     }
     // for DockApps.qml: an app of the open folder carried
     function insideCard(gx, gy) {
@@ -351,6 +501,7 @@ Scope {
     // index: the home item, or the folder the app is in when inFolder)
     property var menu: null
     property var info: null                      // a desktop entry
+    onWideChanged: menu = null                   // turned: its icon is somewhere else
     readonly property bool dragMoved: DockApps.active && DockApps.moved
     onDragMovedChanged: if (dragMoved) menu = null
     function menuRemove() {
@@ -369,6 +520,8 @@ Scope {
         property real x: 0
         property real y: 0
         property var cell: null
+        property real gx: 0                      // a widget: the finger in it
+        property real gy: 0
     }
 
     // ── The home layer ──────────────────────────────────────────────────
@@ -382,7 +535,7 @@ Scope {
         WlrLayershell.namespace: "nx769j-home"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         TouchLog { name: "nx769j-home" }
-        mask: Region { item: root.workspaceEmpty ? whole : nothing }
+        mask: Region { item: root.usable ? whole : nothing }
         onWidthChanged: if (width > 0) root.sw = width
         onHeightChanged: if (height > 0) root.sh = height
 
@@ -412,14 +565,23 @@ Scope {
         // the cell an icon would land in
         Rectangle {
             readonly property var c: folderDrag.on ? folderDrag.cell : DockApps.homeCell
-            readonly property bool free: c !== null && root.indexAt(c.col, c.row) < 0
+            readonly property bool free: c !== null && (big || root.indexAt(c.col, c.row) < 0)
             visible: c !== null && free
-            width: root.tileSize + 12; height: width
-            x: c ? root.centreOf(c.col, c.row).x - width / 2 : 0
-            y: c ? root.centreOf(c.col, c.row).y - height / 2 : 0
-            radius: Theme.r(22)
+            readonly property var s: folderDrag.on ? root.span(root.items[folderDrag.index]) : root.single
+            readonly property bool big: s.w * s.h > 1
+            width: big ? s.w * root.cellW - 16 : root.tileSize + 12; height: big ? s.h * root.cellH - 14 : width
+            x: c ? (big ? root.marginX + c.col * root.cellW + 8 : root.centreOf(c.col, c.row).x - width / 2) : 0
+            y: c ? (big ? root.top + c.row * root.cellH + 7 : root.centreOf(c.col, c.row).y - height / 2) : 0
+            radius: Theme.r(big ? 26 : 22)
             color: Theme.pick("#33ffffff", "#5500ffff")
             border.width: Theme.line(0); border.color: Theme.ink
+        }
+
+        // a long press on an empty place: a widget there
+        MouseArea {
+            anchors.fill: parent
+            pressAndHoldInterval: 500
+            onPressAndHold: m => { const c = root.cellAt(m.x, m.y); if (c) root.newWidget(c) }
         }
 
         Repeater {
@@ -439,12 +601,14 @@ Scope {
                 required property int index
                 readonly property var modelData: {
                     const it = root.items[index]
-                    return it && it.uid === key ? it : (root.items.find(x => x.uid === key) || { col: 0, row: 0, app: "" })
+                    return it && it.uid === key ? it : (root.items.find(x => x.uid === key) || { uid: "", col: 0, row: 0, app: "" })
                 }
                 readonly property bool isFolder: !!modelData.folder
+                readonly property bool isWidget: !!modelData.widget
+                readonly property var s: root.span(modelData)
                 readonly property var entry: {
                     DesktopEntries.applications.values.length
-                    return isFolder ? null : DesktopEntries.byId(modelData.app)
+                    return isFolder || isWidget ? null : DesktopEntries.byId(modelData.app)
                 }
                 // an app carried over this folder: shown in it already, faint;
                 // the others make room for it
@@ -463,26 +627,42 @@ Scope {
                 onMiniIdsChanged: Qt.callLater(resync)
                 Component.onCompleted: resync()
                 ListModel { id: minis }
-                readonly property point c: root.centreOf(modelData.col, modelData.row)
+                readonly property var place: root.placeOf(modelData)
+                readonly property point c: root.cellCentre(place)
                 // something carried is over this one: it grows to take it
                 readonly property bool target: {
                     const h = folderDrag.on ? null : DockApps.homeCell
-                    return h !== null && h.col === modelData.col && h.row === modelData.row
+                    return h !== null && h.col === place.col && h.row === place.row
                            && DockApps.homeSource !== index
                 }
                 readonly property bool carried: (DockApps.active && DockApps.moved && DockApps.homeSource === index)
                                               || (folderDrag.on && folderDrag.index === index)
                 // the open folder grows out of this tile: hidden meanwhile
                 readonly property bool outOfTile: isFolder && root.shownFolder === index && root.progress > 0.01
-                visible: isFolder || entry !== null
-                width: root.cellW; height: root.cellH
-                x: c.x - width / 2
-                y: c.y - root.tileSize / 2 - 10
-                opacity: carried ? 0.25 : 1
+                visible: isFolder || isWidget || entry !== null
+                width: s.w * root.cellW; height: s.h * root.cellH
+                // a widget goes itself under the finger
+                readonly property bool flying: isWidget && carried
+                x: flying ? folderDrag.x - folderDrag.gx : c.x - root.cellW / 2
+                y: flying ? folderDrag.y - folderDrag.gy : c.y - root.tileSize / 2 - 10
+                z: flying ? 1 : 0
+                Behavior on x { enabled: cell.isWidget && !cell.flying; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                Behavior on y { enabled: cell.isWidget && !cell.flying; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                opacity: carried && !isWidget ? 0.25 : 1
+
+                Loader {
+                    id: widgetLoader
+                    active: cell.isWidget
+                    x: 8; y: 7
+                    width: parent.width - 16; height: parent.height - 14
+                    sourceComponent: CryptoWidget { spec: cell.modelData.widget || ({ type: "coin", symbols: [] }) }
+                    scale: cell.flying ? 1.04 : tap.pressed ? 0.97 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                }
 
                 // an app
                 AppIcon {
-                    visible: !cell.isFolder
+                    visible: !cell.isFolder && !cell.isWidget
                     x: (parent.width - width) / 2
                     y: 10 + (root.tileSize - width) / 2
                     implicitWidth: root.iconSize
@@ -542,6 +722,7 @@ Scope {
                     }
                 }
                 Label {
+                    visible: !cell.isWidget
                     anchors { top: parent.top; topMargin: 10 + root.tileSize + 7; horizontalCenter: parent.horizontalCenter }
                     width: parent.width - 8
                     horizontalAlignment: Text.AlignHCenter
@@ -556,15 +737,21 @@ Scope {
 
                 MouseArea {
                     id: tap
-                    x: (parent.width - root.tileSize) / 2 - 10
-                    width: root.tileSize + 20; height: parent.height
+                    x: cell.isWidget ? 0 : (parent.width - root.tileSize) / 2 - 10
+                    width: cell.isWidget ? parent.width : root.tileSize + 20; height: parent.height
                     property bool held: false
+                    property point p0
                     pressAndHoldInterval: 380
                     preventStealing: held
                     onPressAndHold: m => {
                         const p = mapToItem(null, m.x, m.y)
                         held = true
-                        if (cell.isFolder) {
+                        if (cell.isWidget) {
+                            p0 = p
+                            folderDrag.gx = p.x - cell.x; folderDrag.gy = p.y - cell.y
+                            root.menu = { index: cell.index, app: "", widget: true, inFolder: false,
+                                          x: cell.x + cell.width / 2, y: cell.y + 7, h: cell.height - 14 }
+                        } else if (cell.isFolder) {
                             folderDrag.index = cell.index; folderDrag.x = p.x; folderDrag.y = p.y
                             folderDrag.cell = null; folderDrag.on = true
                         } else {
@@ -577,7 +764,13 @@ Scope {
                     onPositionChanged: m => {
                         if (!held) return
                         const p = mapToItem(null, m.x, m.y)
-                        if (cell.isFolder) {
+                        if (cell.isWidget) {
+                            if (!folderDrag.on && Math.hypot(p.x - p0.x, p.y - p0.y) < 10) return
+                            root.menu = null
+                            folderDrag.x = p.x; folderDrag.y = p.y
+                            folderDrag.index = cell.index; folderDrag.on = true
+                            folderDrag.cell = root.inRemoveZone(p.x, p.y) ? null : root.widgetCell(cell.index, p.x - folderDrag.gx, p.y - folderDrag.gy)
+                        } else if (cell.isFolder) {
                             folderDrag.x = p.x; folderDrag.y = p.y
                             const c = root.cellFor(p.x, p.y, cell.index)
                             // a folder goes only to a free cell (or stays)
@@ -587,27 +780,25 @@ Scope {
                     onReleased: {
                         if (!held) return
                         held = false
-                        if (cell.isFolder) {
+                        if (cell.isWidget && !folderDrag.on) return       // the menu stays
+                        if (cell.isFolder || cell.isWidget) {
                             const i = folderDrag.index, c = folderDrag.cell
                             const out = root.inRemoveZone(folderDrag.x, folderDrag.y)
                             folderDrag.on = false; folderDrag.cell = null
                             if (out) root.removeAt(i)
-                            else if (c) {
-                                const list = root.items.slice()
-                                list[i] = Object.assign({}, list[i], { col: c.col, row: c.row })
-                                root.commit(list)
-                            }
+                            else if (c) root.commit(root.moveTo(root.items.slice(), i, c))
                         } else DockApps.end()
                     }
                     onCanceled: {
                         if (!held) return
                         held = false
-                        if (cell.isFolder) { folderDrag.on = false; folderDrag.cell = null }
+                        if (cell.isFolder || cell.isWidget) { folderDrag.on = false; folderDrag.cell = null }
                         else DockApps.cancel()
                     }
-                    onClicked: {
+                    onClicked: m => {
                         if (held) return
-                        if (cell.isFolder) root.openFolder(cell.index)
+                        if (cell.isWidget) Crypto.open(widgetLoader.item ? widgetLoader.item.symbolAt(m.x - 8, m.y - 7) : "")
+                        else if (cell.isFolder) root.openFolder(cell.index)
                         else root.launch(cell.entry)
                     }
                 }
@@ -616,7 +807,7 @@ Scope {
 
         // the folder under the finger while it moves
         Rectangle {
-            visible: folderDrag.on
+            visible: folderDrag.on && !(root.items[folderDrag.index] || {}).widget
             width: root.tileSize; height: width
             x: folderDrag.x - width / 2; y: folderDrag.y - height / 2
             scale: 1.12
@@ -751,23 +942,23 @@ Scope {
                 readonly property var place: root.miniPlace(vslot, root.fnv)
                 readonly property real sx: big.from.x + place.x
                 readonly property real sy: big.from.y + place.y
-                readonly property real s0: place.s / Theme.dockIcon
+                readonly property real s0: place.s / Theme.homeIcon
                 // a little later each, so they pop one after another
                 readonly property real q: Math.max(0, Math.min(1.15, (big.p - index * 0.04) / (1 - Math.min(index, 8) * 0.04)))
                 x: sx + (ex - sx) * q - root.fcell / 2
-                y: sy + (ey - sy) * q - 14 - Theme.dockIcon / 2
+                y: sy + (ey - sy) * q - 14 - Theme.homeIcon / 2
                 width: root.fcell; height: root.frowH
                 visible: entry !== null
 
                 AppIcon {
                     x: (parent.width - width) / 2; y: 14
-                    implicitWidth: Theme.dockIcon
+                    implicitWidth: Theme.homeIcon
                     icon: fi.entry ? fi.entry.icon : ""
                     scale: (fi.s0 + (1 - fi.s0) * fi.q) * (press.pressed && !press.held ? 0.88 : 1)
                     opacity: !big.folderSeen ? 0 : fi.carried ? 0 : 1
                 }
                 Label {
-                    x: 3; y: 14 + Theme.dockIcon + 8
+                    x: 3; y: 14 + Theme.homeIcon + 8
                     width: parent.width - 6
                     horizontalAlignment: Text.AlignHCenter
                     text: fi.entry ? fi.entry.name : ""
@@ -787,7 +978,7 @@ Scope {
                         const p = mapToItem(null, m.x, m.y)
                         held = true
                         root.menu = { index: root.shownFolder, app: fi.appId, inFolder: true,
-                                      x: fi.ex, y: fi.ey - Theme.dockIcon / 2 }
+                                      x: fi.ex, y: fi.ey - Theme.homeIcon / 2 }
                         DockApps.folderSource = { index: root.shownFolder, app: fi.appId }
                         DockApps.begin(fi.appId, null, p.x, p.y)
                     }
@@ -817,7 +1008,7 @@ Scope {
             height: menuCol.height + 12
             readonly property bool above: m ? m.y - height - 12 > Theme.barHeight : true
             x: m ? Math.max(10, Math.min(parent.width - width - 10, m.x - width / 2)) : 0
-            y: m ? (above ? m.y - height - 12 : m.y + Theme.dockIcon + 30) : 0
+            y: m ? (above ? m.y - height - 12 : m.y + (m.h ? m.h + 12 : Theme.homeIcon + 30)) : 0
             radius: Theme.r(18)
             color: Theme.pick("#1c1c1e", Theme.white)
             border.width: Theme.line(1); border.color: Theme.edge("#33ffffff")
@@ -831,10 +1022,13 @@ Scope {
                 x: 6; y: 6
                 width: parent.width - 12
                 Repeater {
-                    model: [
+                    model: menuBox.m && menuBox.m.widget ? [
+                        { icon: "edit", text: "Editar", act: "edit" },
+                        { icon: "close", text: "Quitar", act: "remove" },
+                    ] : (menuBox.m && menuBox.m.app === "hyperv-nativa" ? [{ icon: "widgets", text: "Añadir widget", act: "widget" }] : []).concat([
                         { icon: "info", text: "Info de la app", act: "info" },
                         { icon: "close", text: menuBox.m && menuBox.m.inFolder ? "Quitar de la carpeta" : "Quitar", act: "remove" },
-                    ]
+                    ])
                     Rectangle {
                         id: row
                         required property var modelData
@@ -851,7 +1045,10 @@ Scope {
                             id: rowTap
                             anchors.fill: parent
                             onClicked: {
-                                if (row.modelData.act === "info") {
+                                const m = root.menu
+                                if (row.modelData.act === "edit") root.editWidget(m.index)
+                                else if (row.modelData.act === "widget") root.newWidget(m.inFolder ? null : root.placeOf(root.items[m.index]))
+                                else if (row.modelData.act === "info") {
                                     root.info = DesktopEntries.byId(root.menu.app)
                                     root.menu = null
                                 } else root.menuRemove()
@@ -867,7 +1064,7 @@ Scope {
             id: infoBox
             readonly property var e: root.info
             visible: e !== null
-            width: parent.width - 48
+            width: Math.min(parent.width - 48, 520)
             height: infoCol.height + 40
             anchors.centerIn: parent
             radius: Theme.r(28)

@@ -763,6 +763,15 @@ PanelWindow {
         y: (Theme.barHeight + Theme.barTop - height) / 2
     }
 
+    // the bar's cup, by the clock; gone with stage 2 like the icons
+    BarGlyph {
+        visible: KeepAwake.on && panel.shown > 0 && opacity > 0
+        opacity: 1 - Math.min(1, panel.e / 0.4)
+        text: "\u{F0176}"                                   // coffee
+        x: panel.fromX + smallClock.implicitWidth + 6
+        y: (Theme.barHeight + Theme.barTop - height) / 2
+    }
+
     // ── The button under the finger ─────────────────────────────────────
     Loader {
         id: ghost

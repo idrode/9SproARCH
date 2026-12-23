@@ -39,10 +39,18 @@ PanelWindow {
     }
 
     BarText {
+        id: clock
         opacity: bar.contentOpacity
         anchors { left: parent.left; leftMargin: Theme.barPad
                   verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.barTop / 2 }
         text: Qt.formatDateTime(Status.now, "HH:mm")
+    }
+
+    BarGlyph {
+        opacity: bar.contentOpacity
+        visible: KeepAwake.on                               // quick settings: the screen never turns off alone
+        anchors { left: clock.right; leftMargin: 6; verticalCenter: clock.verticalCenter }
+        text: "\u{F0176}"                                   // coffee
     }
 
     BarIcons {

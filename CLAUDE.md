@@ -55,6 +55,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-23 (19:15): the keep-awake cup sits by the clock (from the laptop)
+
+- The cup shown while "screen always on" is active moved from `BarIcons.qml` to the left, right after the time (`StatusBar.qml`, and `QuickPanel.qml` while the panel covers the bar).
+- Checked on the home screen with a screenshot; not checked: pulling the quick settings down. Backups on the phone: `.bak-2026-12-23-cup`.
+
 ### 2026-12-23 (18:55): a black spot over the front camera while it is in use (from the laptop)
 
 - The front camera is under the panel: lit pixels over it left a grid and a veil of colour in every picture. Found with white strips and the raw frames: a circle of ~15 px at the top centre, 30 px from the edge (portrait 279,30). `CameraCover.qml` (new, in `shell.qml`) draws a 44 px black disc there while `/run/braun/front` is 1; it follows `nx769j-rotation`.

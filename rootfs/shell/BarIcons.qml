@@ -1,4 +1,4 @@
-// Right side of the status bar: Tailscale (only while up), silence, Bluetooth, mobile
+// Right side of the status bar (the keep-awake cup is by the clock): Tailscale (only while up), silence, Bluetooth, mobile
 // network, wifi, battery.
 // Used by the bar (StatusBar.qml) and, in the same place, by the quick
 // settings while they cover it (QuickPanel.qml).
@@ -24,11 +24,6 @@ RowLayout {
         implicitWidth: 12; implicitHeight: 12; radius: 6
         color: Theme.accent
         Layout.alignment: Qt.AlignVCenter
-    }
-
-    BarGlyph {
-        visible: KeepAwake.on                               // quick settings: the screen never turns off alone
-        text: "\u{F0176}"                                   // coffee
     }
 
     BarGlyph {

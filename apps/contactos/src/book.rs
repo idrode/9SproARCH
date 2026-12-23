@@ -156,6 +156,11 @@ fn spawn(cmd: &str, args: &[&str]) -> bool {
         .is_ok()
 }
 
+fn phone() -> String {
+    let name = "nx769j-telefono";
+    std::env::current_exe().map(|p| p.with_file_name(name).to_string_lossy().into_owned()).unwrap_or(name.into())
+}
+
 /// A number as the dialer takes it: digits and a leading +.
 fn dialable(n: &str) -> String {
     let n = n.trim();
@@ -258,19 +263,19 @@ impl qobject::Book {
         }
     }
 
-    // Calls and messages: GNOME Calls and Chatty for now; our own Llamadas
-    // and Mensajes apps replace them later.
+    // Calls and messages: our own Teléfono and Mensajes (apps/telefono),
+    // installed next to this program.
     pub fn call(self: Pin<&mut Self>, number: &QString) {
         let n = dialable(&number.to_string());
-        if !n.is_empty() && !spawn("gnome-calls", &["--dial", &format!("tel:{n}")]) {
-            self.fail("No se pudo llamar", "gnome-calls no arranca");
+        if !n.is_empty() && !spawn(&phone(), &[&format!("tel:{n}")]) {
+            self.fail("No se pudo llamar", "nx769j-telefono no arranca");
         }
     }
 
     pub fn message(self: Pin<&mut Self>, number: &QString) {
         let n = dialable(&number.to_string());
-        if !n.is_empty() && !spawn("chatty", &[&format!("sms:{n}")]) {
-            self.fail("No se pudo abrir Mensajes", "chatty no arranca");
+        if !n.is_empty() && !spawn(&phone(), &["--mensajes", &format!("sms:{n}")]) {
+            self.fail("No se pudo abrir Mensajes", "nx769j-telefono no arranca");
         }
     }
 

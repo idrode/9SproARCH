@@ -7,8 +7,9 @@ pragma Singleton
 //   few seconds (latest / bannerSerial).
 // - An incoming call (hint category = "call.incoming"): CallRinger.qml
 //   full screen, the ringtone in a loop, screen on, no sleep; the lock
-//   screen reads $XDG_RUNTIME_DIR/nx769j-call-ringing ("app<TAB>who")
-//   and answers through nx769j-call-cmd (answer | silence).
+//   screen reads $XDG_RUNTIME_DIR/nx769j-call-ringing ("app<TAB>who", and
+//   "<TAB>reject" if it can be rejected: apps/telefono) and answers through
+//   nx769j-call-cmd (answer | silence | reject).
 // Test: qs ipc call notifs test "Título" "Texto" | testCall "Quién"
 import Quickshell
 import Quickshell.Io
@@ -90,7 +91,7 @@ Singleton {
     function ring(n) {
         call = n
         silenced = false
-        callFile.setText((n.appName || "") + "\t" + (n.summary || "") + "\n")
+        callFile.setText((n.appName || "") + "\t" + (n.summary || "") + (action(n, "reject") ? "\treject" : "") + "\n")
         Quickshell.execDetached(["nx769j-screen", "on"])
         autoEnd.restart()
     }
@@ -104,6 +105,12 @@ Singleton {
         if (!call) return
         const n = call
         const a = action(n, "answer") || action(n, "default")
+        endCall()
+        if (a) a.invoke()
+    }
+    function reject() {
+        if (!call) return
+        const a = action(call, "reject")
         endCall()
         if (a) a.invoke()
     }
@@ -126,6 +133,7 @@ Singleton {
             if (c === "") return
             if (c.startsWith("answer")) root.answer()
             else if (c.startsWith("silence")) root.silence()
+            else if (c.startsWith("reject")) root.reject()
             setText("\n")
         }
     }

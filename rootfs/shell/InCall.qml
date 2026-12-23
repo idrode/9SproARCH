@@ -7,7 +7,9 @@ pragma Singleton
 // - the proximity sensor (iio-sensor-proxy, monitor-sensor) turns the
 //   screen and the touchscreen off at the ear (nx769j-screen off) and back
 //   on away from it, so the ear cannot press the island.
-// Recording a voice note also counts (also held to the ear).
+// Recording a voice note also counts (also held to the ear). The modem's
+// calls do not capture anything here (the DSP carries them): their service
+// (apps/telefono) says so in $XDG_RUNTIME_DIR/nx769j-call-active.
 import Quickshell
 import Quickshell.Io
 import QtQuick
@@ -15,7 +17,10 @@ import QtQuick
 Singleton {
     id: root
 
-    property bool active: false     // a call (an app has the mic)
+    property bool mic: false        // an app has the mic
+    property bool modem: false      // a call of the modem
+    property bool forced: false     // tests
+    readonly property bool active: mic || modem || forced
     property bool near: false       // something at the proximity sensor
     property bool screenOff: false  // we turned the screen off (and must turn it on)
 
@@ -52,9 +57,18 @@ Singleton {
                             && name !== "nx769j_record") on = true      // the screen recorder (Recorder.qml)
                     }
                 } catch (e) {}
-                root.active = on
+                root.mic = on
             }
         }
+    }
+
+    FileView {
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/nx769j-call-active"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.modem = text().trim() !== ""
+        onLoadFailed: root.modem = false
     }
 
     Process {      // the proximity sensor, only during a call
@@ -81,7 +95,7 @@ Singleton {
         function state(): string { return "active " + root.active + " near " + root.near + " screenOff " + root.screenOff }
         function near() { root.near = true }
         function far() { root.near = false }
-        function test(on: bool) { root.active = on }
+        function test(on: bool) { root.forced = on }
     }
 
     Component.onCompleted: probe.running = true

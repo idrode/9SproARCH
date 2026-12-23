@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Teléfono
+Comment=Llamadas
+Exec=@HOME@/.local/bin/nx769j-telefono %u
+Icon=nx769j-telefono
+Terminal=false
+Categories=Network;Telephony;
+MimeType=x-scheme-handler/tel;
+StartupWMClass=nx769j-telefono

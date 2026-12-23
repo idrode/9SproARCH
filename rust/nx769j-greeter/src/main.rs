@@ -144,6 +144,7 @@ window { background: #000000; color: #ffffff; border-radius: 0; }
   background: rgba(255, 255, 255, 0.12); color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: none; }
 .card button.stop, .card button.answer { background: #00ffb7; color: #000000; border: none; }
+.card button.hangup { background: #ff453a; color: #ffffff; border: none; }
 .alarm label.alarm-time { font-family: "CaskaydiaCove NF"; font-size: 34px; font-weight: 300; color: #00ffb7; }
 .alarm label.alarm-title { font-size: 17px; }
 .call label.call-app { font-size: 15px; color: rgba(255, 255, 255, 0.7); }
@@ -253,6 +254,19 @@ fn alarm_command(cmd: &str) {
 /// it), "silence" stops the ringtone.
 fn call_command(cmd: &str) {
     let _ = fs::write(alarm_path("nx769j-call-cmd"), format!("{cmd}\n"));
+}
+
+/// An order to the phone's own service (apps/telefono) about the call in
+/// progress: it needs no app on screen.
+fn phone_command(what: &str) {
+    let r = std::process::Command::new("gdbus")
+        .args(["call", "--session", "--dest", "org.nx769j.Telefono", "--object-path", "/org/nx769j/Telefono",
+            "--method", "org.nx769j.Telefono1.Do", what, "", ""])
+        .stdout(std::process::Stdio::null())
+        .spawn();
+    if let Ok(mut c) = r {
+        std::thread::spawn(move || c.wait());
+    }
 }
 
 /// A key. It acts when the finger lands, as phone keyboards do: a
@@ -558,6 +572,11 @@ struct Greeter {
     call_app: gtk::Label,
     call_who: gtk::Label,
     call_hint: gtk::Label,
+    call_reject: gtk::Button,
+    /// the modem call in progress: who, how long, Altavoz / Colgar
+    talk: gtk::Box,
+    talk_time: gtk::Label,
+    talk_who: gtk::Label,
     title: gtk::Label,
     subtitle: gtk::Label,
     dots: gtk::Label,
@@ -691,6 +710,20 @@ impl Greeter {
         call.append(&call_buttons);
         call.append(&call_hint);
         root.append(&call);
+
+        let talk = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4)
+            .css_classes(["card", "call"]).margin_top(18).margin_start(18).margin_end(18).visible(false).build();
+        let (talk_time, talk_who) = (label("call-app"), wrapped("call-who"));
+        talk.append(&talk_time);
+        talk.append(&talk_who);
+        let talk_buttons = gtk::Box::builder().spacing(10).homogeneous(true).margin_top(10).build();
+        talk_buttons.append(&button("Altavoz", Rc::new(|| phone_command("speaker")), &["silence"]));
+        talk_buttons.append(&button("Colgar", Rc::new(|| phone_command("hangup")), &["hangup"]));
+        talk.append(&talk_buttons);
+        root.append(&talk);
+        let call_reject = button("Rechazar", Rc::new(|| call_command("reject")), &["hangup"]);
+        call_reject.set_visible(false);
+        call_buttons.append(&call_reject);
         root.append(&gtk::Box::builder().vexpand(true).build());
 
         let (title, subtitle) = (wrapped("title"), wrapped("subtitle"));
@@ -744,6 +777,7 @@ impl Greeter {
             sb_operator, sb_wifi, sb_tech, sb_cell, sb_roaming, sb_battery, sb_bolt,
             hint, hint_text, panel, pad_open: Cell::new(!lock_mode), last_touch: Cell::new(Instant::now()),
             alarm, alarm_time, alarm_title, call, call_app, call_who, call_hint,
+            call_reject, talk, talk_time, talk_who,
             title, subtitle, dots, eye, keys, link,
             link_action: RefCell::new(None),
             secret: RefCell::default(),
@@ -772,6 +806,10 @@ impl Greeter {
         call_buttons.append(&button("Silenciar", g.act(|_| call_command("silence")), &["silence"]));
         call_buttons.append(&button("Contestar", g.act(|g| {
             call_command("answer");
+            // the phone's own calls are answered here, others in their app
+            if g.call_reject.get_visible() {
+                return;
+            }
             g.call_hint.set_text("Desbloquea para contestar en la app");
             g.call_hint.set_visible(true);
             g.show_pad(true);
@@ -899,11 +937,17 @@ impl Greeter {
             }
             None => self.alarm.set_visible(false),
         }
-        // "app<TAB>who" while a call rings, empty or missing otherwise
+        // "app<TAB>who[<TAB>reject]" while a call rings, empty or missing otherwise
         let call = fs::read_to_string(alarm_path("nx769j-call-ringing")).unwrap_or_default();
         match call.trim_end().split_once('\t') {
             Some((app, who)) => {
-                self.call_app.set_text(&format!("Llamada de {}", if app.is_empty() { "una app" } else { app }));
+                let (who, reject) = who.strip_suffix("\treject").map_or((who, false), |w| (w, true));
+                self.call_reject.set_visible(reject);
+                self.call_app.set_text(&match app {
+                    "Teléfono" => "Llamada entrante".to_string(),
+                    "" => "Llamada de una app".to_string(),
+                    _ => format!("Llamada de {app}"),
+                });
                 self.call_who.set_text(who);
                 self.call.set_visible(true);
             }
@@ -912,11 +956,28 @@ impl Greeter {
                 self.call_hint.set_visible(false);
             }
         }
+        // "who<TAB>since" during a modem call (0: not answered yet)
+        let active = fs::read_to_string(alarm_path("nx769j-call-active")).unwrap_or_default();
+        match active.trim_end().split_once('\t') {
+            Some((who, since)) => {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                self.talk_time.set_text(&match since.parse::<u64>() {
+                    Ok(t) if t > 0 => {
+                        let s = now.saturating_sub(t);
+                        format!("En llamada  {}:{:02}", s / 60, s % 60)
+                    }
+                    _ => "Llamando…".to_string(),
+                });
+                self.talk_who.set_text(who);
+                self.talk.set_visible(true);
+            }
+            None => self.talk.set_visible(false),
+        }
         self.make_room();
     }
 
     fn card(&self) -> bool {
-        self.alarm.get_visible() || self.call.get_visible()
+        self.alarm.get_visible() || self.call.get_visible() || self.talk.get_visible()
     }
 
     /// The cards need the room of the logos and, with the keypad, also that

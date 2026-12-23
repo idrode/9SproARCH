@@ -25,7 +25,8 @@ PanelWindow {
     property string who: ""
     property string app: ""
     property string iconSrc: ""
-    onCallChanged: if (call) { who = call.summary || ""; app = call.appName || ""; iconSrc = Notifs.iconOf(call) }
+    property bool canReject: false      // the phone's own calls (apps/telefono)
+    onCallChanged: if (call) { canReject = Notifs.action(call, "reject") !== null; who = call.summary || ""; app = call.appName || ""; iconSrc = Notifs.iconOf(call) }
 
     Rectangle {
         id: fade
@@ -57,7 +58,7 @@ PanelWindow {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Llamada de " + (root.app || "una app")
+            text: root.canReject ? "Llamada entrante" : "Llamada de " + (root.app || "una app")
             color: Theme.fgDim
             font { family: Theme.barFont; pixelSize: 18 }
         }
@@ -74,11 +75,12 @@ PanelWindow {
 
     Row {
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 130 }
-        spacing: 90
+        spacing: root.canReject ? 56 : 90
         opacity: fade.opacity / 0.96
         Repeater {
-            model: [{ t: "Silenciar", k: "silence", icon: "notifications_off", c: Theme.qsRow, ink: Theme.qsRowInk },
-                    { t: "Contestar", k: "answer", icon: "call", c: Theme.pick("#30d158", Theme.mint), ink: Theme.qsRowInk }]
+            model: (root.canReject ? [{ t: "Rechazar", k: "reject", icon: "call_end", c: "#ff453a", ink: "#ffffff" }] : [])
+                .concat([{ t: "Silenciar", k: "silence", icon: "notifications_off", c: Theme.qsRow, ink: Theme.qsRowInk },
+                    { t: "Contestar", k: "answer", icon: "call", c: Theme.pick("#30d158", Theme.mint), ink: Theme.qsRowInk }])
             Column {
                 required property var modelData
                 spacing: 10
@@ -98,7 +100,8 @@ PanelWindow {
                     }
                     TapHandler {
                         id: tap
-                        onTapped: parent.parent.modelData.k === "answer" ? Notifs.answer() : Notifs.silence()
+                        onTapped: parent.parent.modelData.k === "answer" ? Notifs.answer()
+                                : parent.parent.modelData.k === "reject" ? Notifs.reject() : Notifs.silence()
                     }
                 }
                 Text {

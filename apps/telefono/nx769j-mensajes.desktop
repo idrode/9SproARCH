@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mensajes
+Comment=SMS
+Exec=@HOME@/.local/bin/nx769j-telefono --mensajes %u
+Icon=nx769j-mensajes
+Terminal=false
+Categories=Network;Telephony;
+MimeType=x-scheme-handler/sms;
+StartupWMClass=nx769j-mensajes

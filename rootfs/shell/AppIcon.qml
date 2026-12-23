@@ -15,7 +15,7 @@ Item {
 
     property string icon: ""
     readonly property real corner: Theme.r(width * 0.2237)
-    readonly property bool bleed: icon.indexOf("droidloom-") === 0 || ["hyperv", "carmera", "nx769j-fondos"].indexOf(icon) >= 0
+    readonly property bool bleed: icon.indexOf("droidloom-") === 0 || ["hyperv", "carmera", "nx769j-fondos", "nx769j-telefono", "nx769j-mensajes"].indexOf(icon) >= 0
     readonly property url src: icon !== "" ? Quickshell.iconPath(icon, "application-x-executable") : ""
 
     implicitWidth: 60

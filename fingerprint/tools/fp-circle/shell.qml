@@ -22,7 +22,7 @@ ShellRoot {
         mask: Region {}
 
         FileView {
-            path: "/run/gf-status"
+            path: Quickshell.env("GF_STATUS_FILE") || "/run/gf-status"
             watchChanges: true
             printErrors: false
             onFileChanged: reload()
@@ -30,7 +30,7 @@ ShellRoot {
         }
         FileView {
             id: pos
-            path: "/run/gf-disc"
+            path: Quickshell.env("GF_DISC_FILE") || "/run/gf-disc"
             watchChanges: true
             printErrors: false
             onFileChanged: reload()

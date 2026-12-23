@@ -2,6 +2,10 @@
 
 Newest first. / Lo más reciente primero.
 
+## 2026-12-23
+- **EN:** Fingerprint unlock with the sensor under the display, without Android: the Goodix trusted app runs in QTEE from Linux, a Rust service (`rust/nx769j-fingerd`) drives it and the lock screen draws the light for the sensor. What was missing was the place of that light: it only covered half of the sensor. The PIN always works; after 5 wrong fingers only the PIN or the password do.
+- **ES:** Desbloqueo por huella con el sensor bajo la pantalla, sin Android: la app de confianza de Goodix funciona en QTEE desde Linux, la maneja un servicio en Rust (`rust/nx769j-fingerd`) y la pantalla de bloqueo dibuja la luz del sensor. Lo que fallaba era el sitio de esa luz: solo cubría medio sensor. El PIN siempre sirve; tras 5 dedos equivocados, solo el PIN o la contraseña.
+
 ## 2026-12-20
 - **EN:** Home screen with Android-style folders: apps dragged from the drawer onto a grid over the wallpaper, two dropped together make a folder that opens where it sits; apps go in and out with spring animations, long press for app info or to remove it.
 - **ES:** Pantalla de inicio con carpetas al estilo Android: apps arrastradas desde el cajón a una cuadrícula sobre el fondo; dos juntas forman una carpeta que se abre donde está; las apps entran y salen con animaciones de muelle; pulsación larga para ver la info de la app o quitarla.

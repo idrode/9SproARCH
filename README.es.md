@@ -42,6 +42,7 @@ Otros modelos, regiones y versiones de firmware están **sin probar**.
 | Interfaz gráfica | 🟡 | Hyprland + capa de teléfono con Quickshell: barra de estado, ajustes rápidos, cajón de apps, dock, gestos táctiles, selección de texto estilo Termux (tiradores, menú copiar / pegar); teclado en pantalla; inicio de sesión y bloqueo táctiles (PIN de la SIM, PIN de bloqueo, contraseña); notificaciones y pantalla de llamada entrante |
 | Apps Android | ✅ | Droidloom (sin servicios de Google): Firefox y Telegram para Android como ventanas; `nx769j-apk-update` las actualiza desde Linux |
 | Sensores y rotación | ✅ | por el ADSP (hexagonrpcd + iio-sensor-proxy) |
+| Huella (bajo la pantalla) | ✅ | desbloquea en unos 0,3 s; app de confianza de Goodix en QTEE sin Android, servicio propio en Rust; la app y la calibración salen de tu propio teléfono; ver [fingerprint](fingerprint/README.md) |
 | Suspensión y apagado | ✅ | suspensión por inactividad, el tráfico wifi lo despierta (WoWLAN), vuelve a dormir si se despierta con la pantalla apagada; apagar apaga de verdad (`nx769j-pshold`) |
 
 El hardware se probó primero en el sistema de pruebas y ahora funciona en el Arch instalado.

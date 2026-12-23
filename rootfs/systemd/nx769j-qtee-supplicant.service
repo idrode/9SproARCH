@@ -1,0 +1,12 @@
+[Unit]
+Description=Files for the trusted apps in QTEE (fingerprint)
+ConditionPathExists=/dev/tee0
+
+[Service]
+Environment=LD_LIBRARY_PATH=/usr/local/lib/nx769j-fp
+ExecStart=/usr/local/lib/nx769j-fp/qtee_supplicant
+# It does not say when it is ready.
+ExecStartPost=/usr/bin/sleep 2
+StandardOutput=null
+Restart=on-failure
+RestartSec=5

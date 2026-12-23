@@ -1,0 +1,21 @@
+[Unit]
+Description=Under-display fingerprint sensor
+Requires=nx769j-qtee-supplicant.service
+After=nx769j-qtee-supplicant.service
+ConditionPathExists=/dev/tee_fp
+ConditionPathExists=/var/lib/nx769j-fp/goodixfp.mbn
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+[Service]
+ExecStart=/usr/local/bin/nx769j-fingerd
+RuntimeDirectory=nx769j-fp
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

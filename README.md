@@ -42,6 +42,7 @@ Other models, regions and firmware versions are **untested**.
 | Graphical shell | 🟡 | Hyprland + Quickshell phone shell: status bar, quick settings, app drawer, dock, touch gestures, Termux-style text selection (handles, copy / paste menu); on-screen keyboard; touch login and lock screen (SIM PIN, lock PIN, password); notifications and incoming call screen |
 | Android apps | ✅ | Droidloom (no Google services): Firefox and Telegram for Android as windows; `nx769j-apk-update` updates them from Linux |
 | Sensors and rotation | ✅ | through the ADSP (hexagonrpcd + iio-sensor-proxy) |
+| Fingerprint (under the display) | ✅ | unlocks the lock screen in about 0.3 s; Goodix trusted app in QTEE without Android, own service in Rust; the app and the calibration come from your own phone; see [fingerprint](fingerprint/README.md) |
 | Suspend and power off | ✅ | idle suspend, Wi-Fi traffic wakes it (WoWLAN), back to sleep when woken with the screen off; power off really powers off (`nx769j-pshold`) |
 
 The hardware was first tested in the test userspace and now works on the installed Arch system.

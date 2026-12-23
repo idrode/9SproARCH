@@ -55,6 +55,14 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-23 (18:05): fingerprint unlock (from the laptop)
+
+- It works: the light for the sensor belongs at (558,1858), the centre ZTE gives; until now it covered half of the sensor. How it was found: `fingerprint/README.md`.
+- New `rust/nx769j-fingerd` (service `nx769j-fingerd`, command `nx769j-fp enroll|verify|list|delete|status|reset`) with `systemd/nx769j-{fingerd,qtee-supplicant}.service`; enabled on the phone. It needs `libqcomtee.a` to build, so it is not in the workspace's default members.
+- `nx769j-greeter` (`finger.rs`): a mark over the sensor while the keypad is hidden, a finger on it draws the light and unlocks. Paused with the keypad open; not after 5 wrong fingers nor with the PIN blocked, until the PIN or the password. The login after a boot still asks for the password.
+- A finger must stay still 100 ms on the sensor (swipes do not count) and the panel must be on.
+- Backup on the phone: `nx769j-greeter.bak-2026-12-23-huella`. The logs show no suspend nor 5 failures in a row yet, and no reboot with the service enabled.
+
 ### 2026-12-21 (23:10): bigger round PIN keys (on the phone)
 
 - `rust/nx769j-greeter/src/main.rs`: PIN keys 96 px (were 84), digits 39 px, `PIN_BOTTOM` 176. negro: still white at 20 %. neo: now round and see-through too (white at 45 %, black line, no hard shadow); the rest of neo stays square.

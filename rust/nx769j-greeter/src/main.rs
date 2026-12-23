@@ -38,11 +38,17 @@
 //! With a mask for the wallpaper, its subject stands in front of the clock,
 //! which moves down to it, date and logo above (depth.rs).
 //!
+//! With an enrolled finger (nx769j-fingerd), a mark over the sensor while the
+//! keypad is hidden: a finger on it lights the sensor and unlocks (finger.rs).
+//! Not after 5 wrong fingers, nor with the PIN blocked, until the PIN or the
+//! password are used.
+//!
 //! --preview: the lock screen in an ordinary window, to look at it while
 //! working on it. It locks nothing; unlocking closes it.
 
 mod clock;
 mod depth;
+mod finger;
 mod greetd;
 mod icons;
 mod logos;
@@ -52,7 +58,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use gtk4_session_lock::Instance as SessionLock;
-use nx769j_auth::{PAM_SERVICE, PinStore, pam};
+use nx769j_auth::{PAM_SERVICE, PIN_MAX_FAILS, PinStore, pam};
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::rc::Rc;
@@ -74,6 +80,8 @@ const KEYBOARD_BOTTOM: i32 = 84;
 const PIN_PAUSE: Duration = Duration::from_millis(1200);
 /// The lock screen fading out over the session.
 const FADE: Duration = Duration::from_millis(350);
+/// Without the fingerprint service, or busy, or with no finger enrolled.
+const FINGER_RETRY: Duration = Duration::from_secs(5);
 const SWIPE_HINT: &str = "Desliza hacia arriba para desbloquear";
 const SEARCHING: &str = "Buscando el módem…";
 const BATTERY: &str = "/sys/class/power_supply/qcom-battmgr-bat";
@@ -120,6 +128,7 @@ window { background: #000000; color: #ffffff; border-radius: 0; }
 .kbd button.mod { background: rgba(255, 255, 255, 0.20); font-size: 19px; }
 .kbd button.mod.on { background: #ffffff; color: #000000; }
 .kbd button.action { background: #00ffb7; color: #000000; border: none; }
+.finger { font-family: "Material Symbols Rounded"; font-size: 58px; color: rgba(255, 255, 255, 0.75); }
 .eye { background: transparent; border: none; box-shadow: none;
   font-family: "Material Symbols Rounded"; font-size: 26px; color: rgba(255, 255, 255, 0.7);
   min-width: 48px; min-height: 44px; }
@@ -168,7 +177,7 @@ window { background: #ffffff; color: #000000; }
   background: rgba(255, 255, 255, 0.45); box-shadow: none; }
 .lock .pad button.quiet { background: rgba(0, 255, 183, 0.45); }
 .lock .pad button:active, .lock .pad button.quiet:active { background: #00ffb7; }
-.eye { color: #000000; }
+.eye, .finger { color: #000000; }
 .card { background: #ffffff; border-radius: 0; border: 3px solid #000000; box-shadow: 6px 6px 0 #000000; }
 "#;
 
@@ -563,6 +572,14 @@ struct Greeter {
     reveal: Cell<bool>,
     status_busy: Cell<bool>,
     sim_path: RefCell<String>,
+    mark: finger::Mark,
+    finger: RefCell<Option<Rc<finger::Link>>>,
+    /// Too many wrong fingers: not until the PIN or the password.
+    finger_locked: Cell<bool>,
+    /// When the last link ended by itself: not again at once.
+    finger_gone: Cell<Option<Instant>>,
+    /// Counts the texts put in the hint, so an old timer does not clear a new one.
+    hints: Cell<u32>,
 }
 
 impl Greeter {
@@ -735,6 +752,11 @@ impl Greeter {
             reveal: Cell::new(false),
             status_busy: Cell::new(false),
             sim_path: RefCell::new("/".into()),
+            mark: finger::Mark::new(),
+            finger: RefCell::new(None),
+            finger_locked: Cell::new(false),
+            finger_gone: Cell::new(None),
+            hints: Cell::new(0),
         });
 
         if let Some(wallpaper) = wallpaper {
@@ -762,6 +784,8 @@ impl Greeter {
             let w = Rc::downgrade(&g);
             sos.connect_clicked(move |_| if let Some(g) = w.upgrade() { g.emergency() });
             g.layers.add_overlay(&sos);
+            g.layers.add_overlay(&g.mark.icon);
+            g.layers.add_overlay(&g.mark.light); // over everything
         }
 
         // Swipe up anywhere: the keypad; swipe down: hide it. The hint
@@ -864,6 +888,7 @@ impl Greeter {
             && self.last_touch.get().elapsed() > Duration::from_secs(30) {
             self.show_pad(false);
         }
+        self.finger_on(); // if it is not
         // "HH:MM<TAB>title" while an alarm rings, empty or missing otherwise
         let ringing = fs::read_to_string(alarm_path("nx769j-alarm-ringing")).unwrap_or_default();
         match ringing.trim_end().split_once('\t') {
@@ -1013,6 +1038,11 @@ impl Greeter {
             return;
         }
         self.pad_open.set(open);
+        if open {
+            self.finger_off(); // the keys are over the sensor
+        } else {
+            self.finger_on();
+        }
         if self.ctx.pin_usable() {
             self.start_unlock(None);
         } else {
@@ -1041,13 +1071,77 @@ impl Greeter {
             self.say(TEXT, true);
             return;
         }
-        self.hint_text.set_text(TEXT);
+        self.say_hint(TEXT);
+    }
+
+    /// A text in place of the hint for a while.
+    fn say_hint(self: &Rc<Self>, text: &str) {
+        self.hint_text.set_text(text);
+        let n = self.hints.get().wrapping_add(1);
+        self.hints.set(n);
         let w = Rc::downgrade(self);
         glib::timeout_add_local_once(Duration::from_secs(4), move || {
-            if let Some(g) = w.upgrade() {
+            if let Some(g) = w.upgrade().filter(|g| g.hints.get() == n) {
                 g.hint_text.set_text(SWIPE_HINT);
             }
         });
+    }
+
+    // fingerprint ------------------------------------------------------------------
+    /// Starts waiting for a finger, if it may be used now.
+    fn finger_on(self: &Rc<Self>) {
+        if !self.ctx.lock_mode || self.pad_open.get() || self.busy.get() || self.finger_locked.get()
+            || self.finger_gone.get().is_some_and(|t| t.elapsed() < FINGER_RETRY)
+            || self.finger.borrow().is_some() || self.ctx.pins.fails() >= PIN_MAX_FAILS {
+            return;
+        }
+        let w = Rc::downgrade(self);
+        // No service or no enrolled finger: just no mark.
+        *self.finger.borrow_mut() = finger::Link::new(move |e| if let Some(g) = w.upgrade() { g.finger_event(e) }).ok();
+    }
+
+    fn finger_off(&self) {
+        self.mark.hide();
+        let link = self.finger.take();
+        // Not here: this may run inside the link's own callback.
+        glib::idle_add_local_once(move || drop(link));
+    }
+
+    fn finger_event(self: &Rc<Self>, e: finger::Event) {
+        use finger::Event::*;
+        if self.finger.borrow().is_none() {
+            return; // what was left to read of one already over
+        }
+        match e {
+            Ready(x, y, r) => self.mark.place(x, y, r),
+            Down => {
+                self.last_touch.set(Instant::now());
+                let w = Rc::downgrade(self);
+                self.mark.shine(move || {
+                    if let Some(l) = w.upgrade().and_then(|g| g.finger.borrow().clone()) {
+                        l.lit();
+                    }
+                });
+            }
+            Dark => self.mark.dark(),
+            Match => {
+                self.finger_off();
+                if !self.busy.get() {
+                    self.leave();
+                }
+            }
+            NoMatch => self.say_hint("Huella no reconocida"),
+            Bad => self.say_hint("Apoya la yema entera sobre la marca"),
+            Locked => {
+                self.finger_locked.set(true);
+                self.finger_off();
+                self.say_hint("Demasiados intentos: usa el PIN");
+            }
+            Gone => {
+                self.finger_gone.set(Some(Instant::now())); // tick() tries again later
+                self.finger_off();
+            }
+        }
     }
 
     /// PIN or password accepted: the lock screen fades out over the session,
@@ -1296,7 +1390,10 @@ impl Greeter {
         let pin = self.secret.borrow().clone();
         let pins = self.ctx.pins.clone();
         self.work(move || pins.check(&pin), |g, r| match r {
-            Ok(()) => g.leave(),
+            Ok(()) => {
+                finger::reset();
+                g.leave();
+            }
             Err(e) => g.start_unlock(Some(&e)),
         });
     }
@@ -1323,6 +1420,7 @@ impl Greeter {
             Ok(()) => {
                 if g.ctx.lock_mode {
                     g.ctx.pins.set_fails(0); // the password unblocks the PIN
+                    finger::reset();
                 }
                 g.leave();
             }

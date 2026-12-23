@@ -1,10 +1,10 @@
-# Huella nativa (Goodix gf96xx bajo pantalla) — trabajo en curso
+# Huella nativa (Goodix gf96xx bajo pantalla)
 
-> **Estado (14-dic-2026): NO FUNCIONA TODAVÍA.** La TA carga, el sensor captura y el enroll avanza
-> (20 de 21 plantillas, con progreso en pantalla), pero se atasca en "Queda 1" y no llega a guardar
-> ninguna huella (`saveTemplates` → 1049). No hay autenticación, demonio ni integración con el bloqueo.
-> Detalle y pistas al final de este archivo. / **Status: NOT WORKING YET** — enroll stalls at one
-> press remaining, nothing is saved; work in progress.
+> **Estado (23-dic-2026): FUNCIONA.** Registro, reconocimiento, servicio y pantalla de bloqueo
+> (`rust/nx769j-fingerd`, `rust/nx769j-greeter`). Hecho y probado en un solo teléfono y con pocos dedos.
+> Lo que sigue es el diario del trabajo, con pistas que luego resultaron falsas: lo válido está en las
+> secciones del 23-dic, al final. / **Status: WORKING** — enroll, match, service and lock screen; tested on
+> one phone. Below is the work log; the 2026-12-23 sections at the end are what holds.
 
 Objetivo: desbloqueo por huella nativo en Linux, sin el contenedor Android. Sensor óptico
 Goodix gf96xx (chip G7, imagen 154x154) cuya lógica vive en una TA (`goodixfp`) dentro de QTEE.
@@ -230,4 +230,22 @@ Solo si la secuencia del HAL no basta. Leído de `libgf_hal.so`, en `tools/gfctl
   pantalla. `fp-circle/shell.qml` hace ahora lo mismo.
 - Resultado, con `GF_COORD=0` y la exposición sin tocar: registro 21/21 capturas; dedo registrado **4 de 5**
   (puntuaciones 46-85); otro dedo **0 de 5** (máximo 0). Son pocas pulsaciones: falta probar más.
-- Pendiente: calidad (13-45) y brillo (~1250 de 1559), servicio y pantalla de bloqueo.
+- Pendiente: calidad (13-45) y brillo (~1250 de 1559).
+
+### Servicio (2026-12-23)
+
+`rust/nx769j-fingerd`: servicio `nx769j-fingerd` (carga la TA una vez, ~1,3 s, y la deja lista con el sensor dormido;
+protocolo de líneas en `/run/nx769j-fp/sock`, descrito en `src/main.rs`) y orden `nx769j-fp`
+(`enroll`, `verify`, `list`, `delete ID`, `status`, `reset`). Quien pide una lectura dibuja la luz.
+Registrar pide la contraseña si no se es root; 5 fallos seguidos bloquean hasta `reset`. `enable_test` solo existe
+durante el registro.
+
+- Compilar: `QCOMTEE_LIB_DIR=<carpeta con libqcomtee.a> cargo build --release -p nx769j-fingerd`.
+- Instalar: los dos binarios en `/usr/local/bin`, `fp-circle/shell.qml` como `/usr/local/share/nx769j-fp/light.qml`,
+  `qtee_supplicant` y `libminkadaptor.so*` en `/usr/local/lib/nx769j-fp`, `goodixfp.mbn` en `/var/lib/nx769j-fp` (0600) y
+  `rootfs/systemd/nx769j-{qtee-supplicant,fingerd}.service`. Los enlaces `/mnt/vendor/persist` y `/data/vendor/goodix`
+  los crea `tools/fp-test.sh` (quedan en disco). Al final, `systemctl enable --now nx769j-fingerd`.
+- Pantalla de bloqueo: `rust/nx769j-greeter/src/finger.rs`. Marca sobre el sensor con el teclado escondido; dibuja la
+  luz y desbloquea. Tras 5 fallos, o con el PIN bloqueado, solo PIN o contraseña.
+- La clave de keymaster solo se da con la TA ya cargada (antes: estado -16773124).
+- `gfctl` y el servicio no pueden usarse a la vez: parar antes el servicio.

@@ -60,10 +60,17 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - The cup shown while "screen always on" is active moved from `BarIcons.qml` to the left, right after the time (`StatusBar.qml`, and `QuickPanel.qml` while the panel covers the bar).
 - Checked on the home screen with a screenshot; not checked: pulling the quick settings down. Backups on the phone: `.bak-2026-12-23-cup`.
 
+### 2026-12-23 (19:10): our own camera app, cARMera, first version (from the laptop)
+
+- `~/.local/bin/carmera` (Rust + QML, laptop `~/redboot/carmera`, not in this repo) on braun: four cameras, 1x / 2x and pinch zoom, tap to focus, timer, grid, viewer with bin. Photos in `~/Pictures/Cámara`. No video yet. Open Camera (Droidloom) removed, also from `nx769j-apk-update`'s list; back with `droidloomctl install` of its F-Droid APK.
+- New icons for cARMera and Fondos (`apps/fondos/nx769j-fondos.svg`): full squares, named in `AppIcon.qml` (`bleed`). Backups `AppIcon.qml.bak-2026-12-23-iconos`, `nx769j-fondos.svg.bak-2026-12-23`.
+- braun: the picture gets its light in ~1 s (was 3.5 s, front 5.5 s) and at once when a camera is opened again within 10 min. Backup `/usr/local/bin/braun.before-fast-light-23`.
+- Checked in a headless cage with the real cameras: all four, both landscapes, photos upright, closing right after a photo. Not checked: a finger (taps, pinch, swipes, delete), the app on the real screen.
+
 ### 2026-12-23 (18:55): a black spot over the front camera while it is in use (from the laptop)
 
 - The front camera is under the panel: lit pixels over it left a grid and a veil of colour in every picture. Found with white strips and the raw frames: a circle of ~15 px at the top centre, 30 px from the edge (portrait 279,30). `CameraCover.qml` (new, in `shell.qml`) draws a 44 px black disc there while `/run/braun/front` is 1; it follows `nx769j-rotation`.
-- That file is written by braun (Denial's camera service, not in this repo; our changes are in the laptop's `nx769j-video` branch, uncommitted), with `RuntimeDirectory=braun` in its unit.
+- That file is written by braun (Denial's camera service, not in this repo; our changes are in the laptop's `nx769j-video` branch), with `RuntimeDirectory=braun` in its unit.
 - Checked, landscape, white screen: stray light 36 -> 1.9 (black screen: 1.3). Not checked: portrait, the other landscape. Backups `shell.qml.bak-2026-12-23-camara`, `/root/braun.service.before-front-23`, `/usr/local/bin/braun.before-merge-23`.
 
 ### 2026-12-23 (18:15): a finger for sudo (from the laptop)

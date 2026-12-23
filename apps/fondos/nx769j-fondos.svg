@@ -1,8 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <!-- Fondos: a clock's hour behind the mountains. Own drawing, GPL-3.0-or-later. -->
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#10333a"/><stop offset="1" stop-color="#1fe6a8"/></linearGradient></defs>
-  <rect x="24" y="8" width="80" height="112" rx="18" fill="url(#g)"/>
-  <rect x="42" y="34" width="13" height="42" rx="6" fill="#fff"/><rect x="73" y="34" width="13" height="42" rx="6" fill="#fff"/>
-  <circle cx="64" cy="48" r="4" fill="#fff"/><circle cx="64" cy="63" r="4" fill="#fff"/>
-  <path d="M24 92 48 62l16 20 12-13 28 27v6a18 18 0 0 1-18 18H42a18 18 0 0 1-18-18z" fill="#06231f"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1446"/><stop offset=".34" stop-color="#6a2c86"/><stop offset=".58" stop-color="#f0567a"/><stop offset=".76" stop-color="#ffb066"/><stop offset="1" stop-color="#ffd98f"/></linearGradient>
+<linearGradient id="u" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d6"/><stop offset="1" stop-color="#ffc66b"/></linearGradient>
+</defs>
+<rect width="512" height="512" fill="url(#s)"/>
+<g fill="#fff"><circle cx="84" cy="70" r="4"/><circle cx="168" cy="38" r="3"/><circle cx="420" cy="58" r="4"/><circle cx="342" cy="34" r="2.5"/><circle cx="464" cy="132" r="3"/><circle cx="40" cy="150" r="2.5"/></g>
+<circle cx="256" cy="206" r="138" fill="url(#u)"/>
+<path d="M0 330L70 246L118 290L176 222L250 316L318 256L372 300L438 226L512 312V512H0Z" fill="#a83c86"/>
+<path d="M0 372L60 330L128 366L206 318L286 374L360 326L430 368L512 322V512H0Z" fill="#5c2470"/>
+<path d="M0 452C90 408 180 398 262 400C350 402 440 420 512 456V512H0Z" fill="#120a26"/>
+<!-- a girl looking at it, her hair and skirt in the wind -->
+<g fill="#120a26">
+<!-- head and long hair -->
+<path d="M252 60C231 59 219 74 220 92C221 104 223 112 220 126C216 144 208 156 210 172C214 188 226 196 238 198C254 200 272 196 284 188C304 192 318 206 346 198C334 194 330 184 320 176C338 180 354 178 366 166C344 168 326 156 312 142C298 128 288 114 287 94C286 74 273 61 252 60Z"/>
+<!-- body: narrow shoulders, waist -->
+<path d="M242 126H262L264 146C280 150 289 157 290 172C291 190 285 200 280 212C276 222 275 230 279 242H225C229 230 228 222 224 212C219 200 213 190 214 172C215 157 224 150 240 146Z"/>
+<!-- arms, a little away from the waist -->
+<path d="M215 162C206 180 201 202 194 222C189 238 187 252 183 268C181 277 190 280 194 272C200 258 206 246 210 232C215 214 221 200 225 184Z"/>
+<path d="M289 162C298 180 303 202 310 222C315 238 319 250 323 264C325 273 316 277 312 269C305 256 299 246 295 232C289 214 283 200 279 184Z"/>
+<!-- skirt -->
+<path d="M225 236H279C287 262 300 284 322 306C306 306 298 314 284 311C270 308 260 317 246 313C232 309 220 316 203 311C214 286 220 262 225 236Z"/>
+<!-- legs -->
+<path d="M224 306H249C251 326 248 338 247 352C246 372 243 388 243 412H230C230 390 226 374 225 354C225 338 222 326 224 306Z"/>
+<path d="M255 306H280C282 326 279 338 279 354C278 374 274 390 274 412H261C261 388 258 372 257 352C256 338 253 326 255 306Z"/>
+</g>
 </svg>

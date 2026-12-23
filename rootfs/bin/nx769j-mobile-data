@@ -31,7 +31,19 @@
 #     some network rejects the modem drops to 3G and marks
 #     the SIM "ps-invalid": it stays there, detached, until the radio is
 #     restarted; then the same network accepts LTE / 5G. Backs off
-#     (doubling up to an hour) while there is no LTE coverage at all.
+#     (doubling up to an hour) while there is no LTE coverage at all;
+#   - tries the other PREFER_OPERATORS after ROTATE_AFTER seconds without
+#     packet service, the one that is failing last: a roaming partner
+#     that starts rejecting (cause 17) keeps at it for minutes or hours,
+#     and the modem alone does not leave it. When none accepts, back to
+#     automatic, and the radio restart above;
+#   - keeps the phone awake while it does so. nx769j-autosleep suspends
+#     15 s after a wake, and that was in the middle of every attempt: on
+#     19 December it cost two outages of over two hours. At most
+#     HOLD_FIRST seconds after a drop and HOLD_AGAIN on later wakes, not
+#     more often than every HOLD_EVERY. Asleep without wifi nor data, an
+#     RTC timer wakes the phone to try again: after RETRY_WAKE seconds,
+#     doubling up to an hour.
 #
 # Switch (the quick settings button): write "on" or "off" to $CTL (group
 # wheel). Off disconnects the bearer only: the modem stays registered, for
@@ -41,7 +53,7 @@ CONF=/etc/nx769j-mobile-data.conf
 CTL=/run/nx769j-mobile-data.ctl
 SWITCH=/var/lib/nx769j-mobile-data/switch
 METRIC=1000
-INTERVAL=15
+INTERVAL=8
 
 APN=
 USER=
@@ -58,6 +70,11 @@ AVOID_OPERATORS='20815'
 NOSERVICE_AUTO=90
 RADIO_RESTART=yes
 RADIO_STUCK=120
+ROTATE_AFTER=25
+HOLD_FIRST=240
+HOLD_AGAIN=90
+HOLD_EVERY=600
+RETRY_WAKE=900
 QMI_DEVICE=qrtr://0
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
@@ -131,6 +148,71 @@ modes() { # modes MODEM: radio technologies allowed, once per modem object
 	modes_set=$key
 }
 
+hold_pid=
+hold_last=0
+outage=
+retry_wait=0
+retry_at=0
+
+release() { # the phone may sleep again
+	[ -n "$hold_pid" ] && kill "$hold_pid" 2>/dev/null && wait "$hold_pid" 2>/dev/null
+	hold_pid=
+}
+
+recovering() { # no data: stay awake for a while, and wake up to try again
+	local now secs
+	now=$(date +%s)
+	if [ -n "$hold_pid" ] && ! kill -0 "$hold_pid" 2>/dev/null; then
+		wait "$hold_pid" 2>/dev/null
+		hold_pid=
+	fi
+	if [ -z "$outage" ]; then
+		outage=$now
+		secs=$HOLD_FIRST
+	elif [ $((now - hold_last)) -ge "$HOLD_EVERY" ]; then
+		secs=$HOLD_AGAIN
+	fi
+	if [ -n "$secs" ] && [ -z "$hold_pid" ]; then
+		hold_last=$now
+		systemd-inhibit --what=sleep --mode=block --who=nx769j-mobile-data \
+			--why="recovering mobile data" sleep "$secs" 3>&- &
+		hold_pid=$!
+	fi
+	# wifi carries everything meanwhile: no need to wake up for this
+	if ip -4 route show default | grep -q 'dev wlan'; then
+		return 0
+	fi
+	if [ "$now" -ge "$retry_at" ]; then
+		retry_wait=$((retry_wait ? retry_wait * 2 : RETRY_WAKE))
+		[ "$retry_wait" -gt 3600 ] && retry_wait=3600
+		retry_at=$((now + retry_wait))
+		systemctl stop nx769j-data-retry.timer 2>/dev/null
+		systemd-run --quiet --collect --unit=nx769j-data-retry \
+			--on-calendar="@$retry_at" --timer-property=WakeSystem=yes \
+			--timer-property=AccuracySec=1s true ||
+			log "no wake up timer: only trying while awake"
+	fi
+}
+
+recovered() {
+	[ -n "$outage" ] || return 0
+	log "data back after $(($(date +%s) - outage)) s"
+	release
+	outage=
+	retry_wait=0
+	retry_at=0
+	systemctl stop nx769j-data-retry.timer 2>/dev/null
+}
+
+given_up() { # switched off, no modem, no PIN: nothing to wait for
+	[ -n "$outage" ] || return 0
+	release
+	outage=
+	retry_wait=0
+	retry_at=0
+	systemctl stop nx769j-data-retry.timer 2>/dev/null
+}
+
 stuck_since=
 radio_wait=300
 radio_last=0
@@ -155,6 +237,7 @@ radio_check() { # radio_check OUTPUT: restart the radio when stuck off LTE/5G
 		timeout 20 qmicli -d "$QMI_DEVICE" --dms-set-operating-mode=online >/dev/null ||
 		log "radio restart failed"
 	radio_last=$now
+	connect_wait=0          # it starts afresh: so do the attempts
 	stuck_since=
 	radio_wait=$((radio_wait * 2 > 3600 ? 3600 : radio_wait * 2))
 }
@@ -211,6 +294,52 @@ operator_check() { # operator_check MODEM OUTPUT: leave AVOID_OPERATORS
 	avoid_wait=$((avoid_wait ? avoid_wait * 2 : 120))
 	[ "$avoid_wait" -gt 3600 ] && avoid_wait=3600
 	return 0
+}
+
+last_op=
+detached_since=
+rotate_wait=0
+rotate_last=0
+
+rotate() { # rotate MODEM OUTPUT: another operator; 1 = the state changed
+	local op now pref order=
+	now=$(date +%s)
+	op=$(kv modem.3gpp.operator-code <<<"$2")
+	[ -n "$op" ] && [ "$op" != -- ] && last_op=$op
+	if [ "$(kv modem.3gpp.packet-service-state <<<"$2")" = attached ]; then
+		detached_since=
+		rotate_wait=0
+		return 0
+	fi
+	[ -n "$detached_since" ] || detached_since=$now
+	[ $((now - detached_since)) -ge "$ROTATE_AFTER" ] || return 0
+	[ $((now - rotate_last)) -ge "$rotate_wait" ] || return 0
+	for pref in $PREFER_OPERATORS; do
+		[ "${pref:0:3}" = "${last_op:0:3}" ] && [ "$pref" != "$last_op" ] &&
+			order="$order $pref"
+	done
+	[ -n "$order" ] || return 0     # another country, or not known yet
+	in_list "$last_op" "$PREFER_OPERATORS" && order="$order $last_op"
+	for pref in $order; do
+		log "no packet service on $last_op: trying $pref"
+		if timeout 40 mmcli -m "$1" --3gpp-register-in-operator="$pref" >/dev/null 2>&1; then
+			pinned=$pref
+			connect_wait=0
+			detached_since=         # its turn to attach
+			noservice_since=
+			rotate_last=$(date +%s)
+			last_op=$pref
+			return 1
+		fi
+	done
+	log "none accepted: automatic network selection"
+	timeout 40 mmcli -m "$1" --3gpp-register-home >/dev/null 2>&1
+	pinned=
+	noservice_since=done
+	rotate_last=$(date +%s)
+	rotate_wait=$((rotate_wait ? rotate_wait * 2 : 300))
+	[ "$rotate_wait" -gt 3600 ] && rotate_wait=3600
+	return 1
 }
 
 connect_wait=0
@@ -276,6 +405,7 @@ chmod 644 "$SWITCH"
 rm -f "$CTL"
 mkfifo -m 620 "$CTL" && chgrp wheel "$CTL"
 exec 3<>"$CTL"
+trap 'given_up; exit 0' TERM INT
 
 waiting=
 while :; do
@@ -284,13 +414,23 @@ while :; do
 	m=${m##*/}
 	if [ -z "$m" ]; then
 		applied=
+		given_up
 		pause "$next"
 		continue
 	fi
 	out=$(mmcli -m "$m" --output-keyvalue 2>/dev/null)
 	state=$(kv modem.generic.state <<<"$out")
 	case $state in enabled|searching|registered|connected) modes "$m" ;; esac
+	case $data-$state in
+	on-connected) recovered ;;
+	on-enabled|on-searching|on-registered|on-connecting) recovering; next=5 ;;
+	*) given_up ;;
+	esac
 	operator_check "$m" "$out" || { pause 3; continue; }
+	case $data-$state in
+	on-connected|on-enabled|on-searching|on-registered)
+		rotate "$m" "$out" || { pause 2; continue; } ;;
+	esac
 	case $state in
 	locked)
 		[ "$waiting" = pin ] || log "SIM locked: waiting for the PIN"

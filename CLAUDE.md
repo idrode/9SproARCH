@@ -60,6 +60,13 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - The cup shown while "screen always on" is active moved from `BarIcons.qml` to the left, right after the time (`StatusBar.qml`, and `QuickPanel.qml` while the panel covers the bar).
 - Checked on the home screen with a screenshot; not checked: pulling the quick settings down. Backups on the phone: `.bak-2026-12-23-cup`.
 
+### 2026-12-23 (19:25): mobile data comes back by itself, also asleep (from the laptop)
+
+- `nx769j-mobile-data`. Cause of the long outages (19 December: 2 h 15 min and 2 h 39 min): the phone went back to sleep 5 to 20 s into every attempt to reconnect, and Orange / Bouygues reject this SIM for a while (cause 17) without the modem leaving them. SFR (20810) appears in none of the ~640 rejections logged since 9 December.
+- Now: a block sleep inhibitor while it recovers (240 s at most, then 90 s on later wakes, every 10 min at most); after 25 s without packet service it tries the other `PREFER_OPERATORS`; without Wi-Fi an RTC timer (`nx769j-data-retry`) wakes the phone to try again after 15 min, doubling up to 1 h. It looks every 8 s (was 15).
+- Checked: radio off and on, back in 7 s; sent to Orange, rejected, back on SFR in 6 s; with a fake `mmcli`, the change of operator and all of them refusing. Not checked: an outage while really asleep, the RTC wake. Backup `/usr/local/bin/nx769j-mobile-data.bak-2026-12-23`.
+- Battery asleep, 16 to 23 December: ~190 mA with Wi-Fi (~82 without, 16 December); Tailscale up: 82 wakes/h, down: 5.
+
 ### 2026-12-23 (19:10): our own camera app, cARMera, first version (from the laptop)
 
 - `~/.local/bin/carmera` (Rust + QML, laptop `~/redboot/carmera`, not in this repo) on braun: four cameras, 1x / 2x and pinch zoom, tap to focus, timer, grid, viewer with bin. Photos in `~/Pictures/Cámara`. No video yet. Open Camera (Droidloom) removed, also from `nx769j-apk-update`'s list; back with `droidloomctl install` of its F-Droid APK.

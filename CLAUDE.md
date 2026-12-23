@@ -55,6 +55,20 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-23 (20:20): our own Teléfono and Mensajes (from the laptop)
+
+- New `apps/telefono/` (Rust + QML): calls and SMS in one program, `~/.local/bin/nx769j-telefono` (`--mensajes`, `--daemon`; see its README). The user service `nx769j-telefono` replaces `nx769j-call-bridge` and `nx769j-chatty` (both disabled; **never run Chatty beside it: both take the SMS out of the modem**). GNOME Calls and Chatty stay installed, hidden from the drawer; the dock has the new ones; their history was imported. Contactos calls and writes with them.
+- The service sets the call audio itself. Before, only GNOME Calls did, and it was not running: answering from the shell's call screen probably gave no sound.
+- `Notifs.qml`, `CallRinger.qml`: "Rechazar", for notifications with a `reject` action. `InCall.qml`: a modem call (`$XDG_RUNTIME_DIR/nx769j-call-active`) also counts for the proximity sensor and for staying awake. `nx769j-greeter`: Rechazar while it rings; Altavoz / Colgar and the time during a call, without unlocking.
+- Lesson: a D-Bus method of ours must not ask others over the connection it is served on: it waits for itself.
+- Checked: 29 checks against a pretend modem (`tests/service.sh`), every screen in a headless cage with simulated taps, the lock screen's cards with `--preview`, permission to create calls and SMS. Not checked: a real call (sound, speaker, mute, proximity), a real SMS, a finger. Backups `*.bak-2026-12-23-telefono`.
+- Back: `systemctl --user disable --now nx769j-telefono; systemctl --user enable --now nx769j-chatty nx769j-call-bridge`.
+
+### 2026-12-23 (19:45): ModemManager 1.24.2-2.2, security fixes (from the laptop)
+
+- `rootfs/modemmanager/`: two more upstream patches. `0008` CVE-2026-95622 (a malformed cell broadcast, e.g. a fake emergency alert, killed the daemon; backported by hand to 1.24.2), `0009` control characters in an SMS sender's name.
+- Checked: 31 of 31 tests; without 0008 its new test aborts. Installed: data back in 42 s, no SIM PIN asked. Not checked since: a call, an SMS, a suspend. Built in `~/src/modemmanager-2.2`; back: `pacman -U ~/src/modemmanager/modemmanager-1.24.2-2.1-aarch64.pkg.tar.xz`.
+
 ### 2026-12-23 (19:15): the keep-awake cup sits by the clock (from the laptop)
 
 - The cup shown while "screen always on" is active moved from `BarIcons.qml` to the left, right after the time (`StatusBar.qml`, and `QuickPanel.qml` while the panel covers the bar).

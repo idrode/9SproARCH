@@ -35,8 +35,8 @@ Otros modelos, regiones y versiones de firmware están **sin probar**.
 | LEDs | ✅ | driver nuevo para el AW22127 |
 | Cámara | ❌ | sin empezar |
 | Módem: datos móviles | ✅ | rmtfs (solo lectura) + tqftpserv + IPA + ModemManager; datos como respaldo de la wifi |
-| Módem: SMS | 🟡 | Chatty con un ModemManager parcheado; enviar y recibir funcionan con el teléfono despierto, sin probar suspendido |
-| Módem: llamadas | 🟡 | GNOME Calls por 3G (sin VoLTE), audio en los dos sentidos, pantalla de llamada entrante; sin cancelación de eco, botón de altavoz sin probar; ver [audio/voice](audio/voice/README.md) |
+| Módem: SMS | 🟡 | Mensajes propia ([apps/telefono](apps/telefono/README.md)) con un ModemManager parcheado; con Chatty, enviar y recibir funcionan con el teléfono despierto, sin probar suspendido |
+| Módem: llamadas | 🟡 | Teléfono propia ([apps/telefono](apps/telefono/README.md)), sin probar aún con una llamada real; con GNOME Calls: 3G (sin VoLTE), audio en los dos sentidos; sin cancelación de eco; ver [audio/voice](audio/voice/README.md) |
 | Sistema Arch Linux ARM | ✅ | instalado en `userdata`, arranca solo |
 | Carga con el teléfono apagado | ✅ | pantalla apagada, LED de carga, se apaga al desenchufar, pulsación larga del botón para arrancar |
 | Interfaz gráfica | 🟡 | Hyprland + capa de teléfono con Quickshell: barra de estado, ajustes rápidos, cajón de apps, dock, gestos táctiles, selección de texto estilo Termux (tiradores, menú copiar / pegar); teclado en pantalla; inicio de sesión y bloqueo táctiles (PIN de la SIM, PIN de bloqueo, contraseña); notificaciones y pantalla de llamada entrante |

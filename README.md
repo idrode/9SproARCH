@@ -35,8 +35,8 @@ Other models, regions and firmware versions are **untested**.
 | LEDs | ✅ | new AW22127 driver |
 | Camera | ❌ | not started |
 | Modem: mobile data | ✅ | rmtfs (read only) + tqftpserv + IPA + ModemManager; data as a fallback behind Wi-Fi |
-| Modem: SMS | 🟡 | Chatty with a patched ModemManager; sending and receiving work with the phone awake, not tested while suspended |
-| Modem: calls | 🟡 | GNOME Calls over 3G (no VoLTE), audio both ways, incoming call screen; no echo cancellation, speaker button untested; see [audio/voice](audio/voice/README.md) |
+| Modem: SMS | 🟡 | our own Mensajes ([apps/telefono](apps/telefono/README.md)) with a patched ModemManager; with Chatty, sending and receiving work with the phone awake, not tested while suspended |
+| Modem: calls | 🟡 | our own Teléfono ([apps/telefono](apps/telefono/README.md)), not tried with a real call yet; with GNOME Calls: 3G (no VoLTE), audio both ways; no echo cancellation; see [audio/voice](audio/voice/README.md) |
 | Arch Linux ARM root filesystem | ✅ | installed in `userdata`, boots on its own |
 | Off-mode charging | ✅ | screen off, charge LED, powers off when unplugged, long power key press boots |
 | Graphical shell | 🟡 | Hyprland + Quickshell phone shell: status bar, quick settings, app drawer, dock, touch gestures, Termux-style text selection (handles, copy / paste menu); on-screen keyboard; touch login and lock screen (SIM PIN, lock PIN, password); notifications and incoming call screen |

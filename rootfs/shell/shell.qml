@@ -43,6 +43,8 @@ ShellRoot {
             // notifications: a banner under the island; an incoming call full screen (Notifs.qml)
             NotifBanner { screen: perScreen.modelData }
             CallRinger { screen: perScreen.modelData }
+            // over the front camera, under the panel, while it is in use
+            CameraCover { screen: perScreen.modelData }
 
             // qs ipc call gestures home|back|recents|overview|dock|pin|unpin|up|down|upLow|downLow
             IpcHandler {

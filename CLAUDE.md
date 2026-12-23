@@ -55,6 +55,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-23 (18:55): a black spot over the front camera while it is in use (from the laptop)
+
+- The front camera is under the panel: lit pixels over it left a grid and a veil of colour in every picture. Found with white strips and the raw frames: a circle of ~15 px at the top centre, 30 px from the edge (portrait 279,30). `CameraCover.qml` (new, in `shell.qml`) draws a 44 px black disc there while `/run/braun/front` is 1; it follows `nx769j-rotation`.
+- That file is written by braun (Denial's camera service, not in this repo; our changes are in the laptop's `nx769j-video` branch, uncommitted), with `RuntimeDirectory=braun` in its unit.
+- Checked, landscape, white screen: stray light 36 -> 1.9 (black screen: 1.3). Not checked: portrait, the other landscape. Backups `shell.qml.bak-2026-12-23-camara`, `/root/braun.service.before-front-23`, `/usr/local/bin/braun.before-merge-23`.
+
 ### 2026-12-23 (18:15): a finger for sudo (from the laptop)
 
 - New `nx769j-fp-pam` (in `rust/nx769j-fingerd`), run by `pam_exec` from `/etc/pam.d/sudo` (`rootfs/fingerprint/pam-sudo`), and its window `rootfs/fingerprint/ask.qml`: shows the command, a finger confirms. "Usar contraseña", Enter, 30 s or 5 wrong fingers: the password, as always. Not over ssh, nor without a terminal, nor for `su`.

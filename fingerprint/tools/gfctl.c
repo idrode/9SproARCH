@@ -20,11 +20,10 @@
 /* touchscreen reports at 16x the panel resolution (17856/1116 = 39680/2480). */
 #define TOUCH_SCALE 16
 #define SETTLE_MAJOR 12   /* contact size (panel px) of a firmly pressed fingertip */
-/* Under-display sensor, panel pixels (ro.vendor.feature.fingerprint_sensorui). */
-/* Android's icon centre is (558,1858) r=94, but the disc that gives good images is
- * ~ (625,1915): measured 2026-12-14, img_quality 13-22 at 558,1858 vs 36-56 at 625,1915. */
-#define SENSOR_CX_DEF 625
-#define SENSOR_CY_DEF 1915
+/* Under-display sensor, panel pixels (ro.vendor.feature.fingerprint_sensorui_position_*).
+ * Measured 2026-12-23 with "scan": the light reaches the sensor at exactly this point. */
+#define SENSOR_CX_DEF 558
+#define SENSOR_CY_DEF 1858
 #define SENSOR_R  94
 /* A finger is bigger than the sensor and the touchscreen reports the centroid of the
  * contact, which lands ~100 px off the disc centre even with the disc covered
@@ -50,7 +49,7 @@ static const char *persist_root = "/home/ander/fp-re/persist";
 static const char *data_root = "/home/ander/fp-re/data";
 
 /* On-screen status for the person pressing (read by fp-circle/shell.qml from /run/gf-status). */
-static int g_inc = -1, g_ov = -1, g_q = -1, g_logo, g_rpc = -1;
+static int g_inc = -1, g_ov = -1, g_q = -1, g_logo, g_rpc = -1, g_raw = -1;
 static char g_msg[96] = "";
 static void write_status(int remaining)
 {
@@ -169,6 +168,8 @@ static int send_cmd(void *cmd, uint32_t len, uint32_t *ta_status)
 				if ((q = strstr(ln, "img_quality=")))
 					sscanf(q, "img_quality=%d", &g_q);
 				if (strstr(ln, "maybe a logo template")) g_logo = 1;
+				if ((q = strstr(ln, "raw_data_mean=")))
+					sscanf(q, "raw_data_mean=%d", &g_raw);
 				/* The TA's own count (gf_algo_do_enroll) runs one step ahead of the
 				 * samples_remaining in the reply, which stays at 1 when it is done. */
 				if ((q = strstr(ln, "remaining_press_count=")))
@@ -405,69 +406,85 @@ static void exposure(void)
 	printf("== exposure asked %f, now %f\n", want, cur);
 }
 
-/* HalDump::getDumpData, 1004/0, request of 0x64104: first chunk flag at +0x24, what to dump at
- * +0x28 (0 device info, 1 enroll, 2 authenticate), one random byte at +0x2c. The reply has the
- * data from +0x2c (at most 0x64000 a time), its length at +0x6402c, the total at +0x64030 and
- * at +0x64034 whether more follows. The data comes with every pair of bytes swapped and XORed
- * with the random byte (HalSecurityUtils::proguardBuffer).
- * GF_DUMP=<dir> writes one file per press there. THE FILES CAN HOLD FINGERPRINT IMAGES: use a
- * directory in RAM, delete them when done, never copy them off the phone. */
+/* DumpEngine::dumpData / fetchFile (what DelmarHalDump uses; the TA has only this version 2),
+ * 1004/0, request of 0x64104: u8 version 2 at +0x20, +0x24 = 1 to start and 0 to fetch, what to
+ * dump at +0x28 (0 device info, 1 enroll, 2 authenticate), a time stamp string at +0x64038. The
+ * reply to the start has the number of files at +0x640b8. Each is then fetched with its index at
+ * +0x640bc and 1 at +0x640c0 for its first piece: data from +0x2c, length at +0x6402c, total at
+ * +0x64030, whether more follows at +0x64034. The first 0x100 bytes of a file are its name.
+ * Ask before 1001/26, which frees the authentication data.
+ * GF_DUMP=<dir> writes the files there. THEY CAN HOLD FINGERPRINT IMAGES: use a directory in RAM,
+ * delete them when done, never copy them off the phone. */
 #define DUMP_MAX 0x64000u
 static void dump_data(int op, int n)
 {
 	static uint8_t d[0x64104];
 	const char *dir = getenv("GF_DUMP");
-	char path[256];
-	uint32_t total = 0, done = 0;
-	int fd, first = 1;
+	uint32_t files, i;
 
 	if (!dir || !*dir) return;
-	snprintf(path, sizeof(path), "%s/op%d-%03d.bin", dir, op, n);
 	memset(d, 0, sizeof(d));
-	for (;;) {
-		uint8_t key = (uint8_t)now_ms();
-		uint32_t len;
+	d[0x20] = 2;
+	*(uint32_t *)(d + 0x24) = 1;
+	*(uint32_t *)(d + 0x28) = op;
+	snprintf((char *)d + 0x64038, 0x40, "press%03d", n);
+	if (gf_cmd("dumpStart", T_DUMP, 0, d, sizeof(d), 0)) return;
+	files = *(uint32_t *)(d + 0x640b8);
+	printf("== dump: %u files\n", files);
+	for (i = 0; i < files && i < 64; i++) {
+		uint32_t done = 0, total = 0, len, more;
+		char path[512], name[0x101];
+		int fd = -1, first = 1;
 
-		memset(d + 0x2c, 0, DUMP_MAX);
-		*(uint32_t *)(d + 0x24) = first;
-		*(uint32_t *)(d + 0x28) = op;
-		d[0x2c] = key;
-		if (gf_cmd("getDumpData", T_DUMP, 0, d, sizeof(d), 0)) return;
-		len = *(uint32_t *)(d + 0x6402c);
-		if (first) total = *(uint32_t *)(d + 0x64030);
-		if (!len || len > DUMP_MAX || done + len > total) {
-			printf("== dump: odd length %u (done %u of %u)\n", len, done, total);
-			return;
-		}
-		for (uint32_t i = 0; i + 1 < len; i += 2) {
-			uint8_t a = d[0x2c + i];
-			d[0x2c + i] = d[0x2c + i + 1] ^ key;
-			d[0x2c + i + 1] = a ^ key;
-		}
-		if (len & 1) d[0x2c + len - 1] ^= key;
-		fd = open(path, O_CREAT | O_WRONLY | O_NOFOLLOW | (first ? O_TRUNC : O_APPEND), 0600);
-		if (fd < 0 || write(fd, d + 0x2c, len) != (ssize_t)len) {
-			perror(path);
-			if (fd >= 0) close(fd);
-			return;
-		}
-		close(fd);
-		done += len;
-		first = 0;
-		if (!*(uint32_t *)(d + 0x64034) || done >= total) break;
+		do {
+			memset(d + 0x2c, 0, DUMP_MAX);
+			d[0x20] = 2;
+			*(uint32_t *)(d + 0x24) = 0;
+			*(uint32_t *)(d + 0x28) = op;
+			*(uint32_t *)(d + 0x640b8) = files;
+			*(uint32_t *)(d + 0x640bc) = i;
+			*(uint32_t *)(d + 0x640c0) = first;
+			if (gf_cmd("dumpFetch", T_DUMP, 0, d, sizeof(d), 0)) break;
+			len = *(uint32_t *)(d + 0x6402c);
+			if (first) total = *(uint32_t *)(d + 0x64030);
+			more = *(uint32_t *)(d + 0x64034);
+			if (!len || len > DUMP_MAX || done + len > total || (first && len < 0x100)) {
+				printf("== dump: odd length %u (done %u of %u)\n", len, done, total);
+				break;
+			}
+			if (first) {
+				memcpy(name, d + 0x2c, 0x100);
+				name[0x100] = 0;
+				for (char *c = name; *c; c++)
+					if (!strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_", *c))
+						*c = *c == '.' && c != name ? '.' : '_';
+				snprintf(path, sizeof(path), "%s/op%d-%03d-%02u-%.200s", dir, op, n, i, name);
+				fd = open(path, O_CREAT | O_WRONLY | O_NOFOLLOW | O_TRUNC, 0600);
+				if (fd < 0) { perror(path); break; }
+			}
+			if (write(fd, d + 0x2c + (first ? 0x100 : 0), len - (first ? 0x100 : 0)) < 0)
+				perror(path);
+			done += len;
+			first = 0;
+		} while (more && done < total);
+		if (fd >= 0) close(fd);
+		printf("== dump: %s, %u bytes\n", done ? path : "(nothing)", done);
 	}
-	printf("== dump: %s, %u bytes\n", path, done);
 }
 
-/* one capture: captureImage(op) then readImage. op 1=enroll, 2=auth. */
-static int do_capture(int op)
+/* one capture: captureImage(op) then readImage. op 1=enroll, 2=auth.
+ * retry: only for auth, how many times this press has been tried already. */
+static int do_capture(int op, int retry)
 {
 	static uint8_t cap[0x60], rd[0x58];
 	int r;
 	backlight_max();
 	memset(cap, 0, sizeof(cap));
 	*(uint32_t *)(cap + 0x24) = op;   /* i_operation */
+	*(uint32_t *)(cap + 0x20) = retry;
 	*(uint64_t *)(cap + 0x30) = 1;    /* valid_sensor_ids */
+	if (op == 2 && retry)             /* long exposure on a retry, if the config allows it */
+		*(uint32_t *)(cap + 0x3c) = cfg[172] & 1;
 	if (op == 1) {                    /* as DelmarSensor::captureImage does */
 		*(uint32_t *)(cap + 0x3c) = (cfg[172] >> 1) & 1;
 		*(uint32_t *)(cap + 0x4c) = press_count + 1;  /* setValidEnrollPressCount */
@@ -477,7 +494,9 @@ static int do_capture(int op)
 	if (r) return r;
 	memset(rd, 0, sizeof(rd));
 	*(uint64_t *)(rd + 0x20) = 1;     /* valid_sensor_ids */
-	rd[0x28] = op == 1 ? cfg[176] >= 1 : 1;
+	/* The same for both operations: 1 only with one sensor and cfg[176] >= 1. Until
+	 * 2026-12-16 auth always sent 1, so it was not read the way the templates were. */
+	rd[0x28] = cfg[176] >= 1;
 	/* Touch info for the TA, as the HAL's DelmarSensor::readImage copies it (req +0x2c:
 	 * gf_delmar_coordinate_info_t, x@+0x2c y@+0x30; +0x44 major, +0x48 minor,
 	 * +0x4c orientation). With zeros the TA believes every press is at the same spot
@@ -551,7 +570,7 @@ static int enroll_press(int *remaining, uint32_t *fid, int *saved)
 		gf_cmd("startAEC", T_SENSOR, 107, b, 0x24, 4);
 	}
 
-	r = do_capture(1);
+	r = do_capture(1, 0);
 	if (r) goto out;
 	press_count++;
 
@@ -596,6 +615,101 @@ out:
 		gf_cmd("sleep", T_SENSOR, 8, b, 0x20, 0);
 	}
 	return r;
+}
+
+/* What the HAL does on each finger down while authenticating (FingerprintCore::onAuthDownEvt
+ * with the Delmar overrides, read from libgf_hal.so):
+ *   onAuthStart          wakeup 1002/9, startAEC 1002/107 if cfg[456]
+ *   onBeforeAuthCapture  1001/22 (clear ids)
+ *   capture + read       1002/3, 1002/101
+ *   authImage            1001/2, 0xf0 bytes: retry @0x20, auth type @0x28, u8 2 @0x5c,
+ *                        sensor ids u64 @0x90, first sensor @0x98, temperature @0x9c
+ *   onAfterAuthAlgo      1001/22 with the ids
+ *   needRetry            again from the capture, up to cfg[32] times, while the finger is down
+ *   onAuthStop           1000/17 (result, finger, retries), sleep 1002/8, 1001/26
+ * Left out: the study step after a match (1000/12), which changes the stored templates.
+ * Returns the TA result: 0 = match, 1008 = no match. */
+static int auth_press(int n)
+{
+	uint8_t c[0xf0], b[0x38];
+	int r, retry, aec = env_int("GF_AEC", -1);
+	int max = env_int("GF_AUTH_RETRY", *(uint32_t *)(cfg + 32));
+
+	if (max < 0 || max > 5) max = 5;
+	memset(c, 0, sizeof(c));
+	memset(b, 0, 0x24);
+	b[0x21] = 0xff;
+	gf_cmd("wakeup", T_SENSOR, 9, b, 0x24, 4);
+	if (aec < 0) aec = *(uint32_t *)(cfg + 456) > 0;
+	if (aec) {
+		backlight_max();
+		memset(b, 0, 0x24);
+		gf_cmd("startAEC", T_SENSOR, 107, b, 0x24, 4);
+	}
+	for (retry = 0; ; retry++) {
+		memset(b, 0, sizeof(b));
+		gf_cmd("clearSensorIds", T_ALGO, 22, b, 0x38, 0);
+		r = do_capture(2, retry);
+		if (r) break;
+
+		*(uint32_t *)(c + 0x20) = retry;
+		*(uint32_t *)(c + 0x28) = 1;            /* auth type, the HAL's default */
+		c[0x40] = 0;
+		c[0x59] = c[0x5a] = c[0x5b] = 0;
+		c[0x5c] = 2;
+		*(uint64_t *)(c + 0x90) = 1;            /* setAuthSensorIds */
+		c[0x98] = 1;                            /* setFirstSensor(true) */
+		*(uint32_t *)(c + 0x9c) = env_int("GF_TEMP", 30);
+		r = gf_cmd("authImage", T_ALGO, 2, c, sizeof(c), 0xd0);
+		printf("== try %d -> %d (%s) finger=%u\n", retry, r,
+		       r == 0 ? "MATCH" : r == 1008 ? "no match" : "?", *(uint32_t *)(c + 0x34));
+
+		memset(b, 0, sizeof(b));
+		*(uint64_t *)(b + 0x28) = 1;            /* study ids */
+		*(uint64_t *)(b + 0x30) = 1;            /* valid ids */
+		gf_cmd("updateSensorIds", T_ALGO, 22, b, 0x38, 0);
+		if (r != 1008 || retry >= max) break;
+		if (touchfd >= 0 && wait_touch(0, 1) == 1) break;       /* finger gone */
+	}
+	memset(b, 0, sizeof(b));
+	*(uint32_t *)(b + 0x20) = r;
+	*(uint32_t *)(b + 0x24) = *(uint32_t *)(c + 0x34);
+	*(uint32_t *)(b + 0x28) = retry;
+	gf_cmd("authEnd", T_CORE, 17, b, 0x38, 0x18);
+	memset(b, 0, 0x20);
+	gf_cmd("sleep", T_SENSOR, 8, b, 0x20, 0);
+	dump_data(2, n);
+	memset(b, 0, 0x20);
+	gf_cmd("destroyAuth", T_ALGO, 26, b, 0x20, 0);
+	return r;
+}
+
+/* scan: where is the sensor really? Without a finger, moves a small disc over the panel
+ * (fp-circle/shell.qml follows /run/gf-disc: "cx cy r", panel pixels) and prints how much
+ * light the sensor gets (raw_data_mean, which the TA logs while authenticating).
+ * GF_SCAN = "cx,cy,r cx,cy,r ..." */
+static void set_disc(int cx, int cy, int rad)
+{
+	FILE *f = fopen("/run/gf-disc.tmp", "w");
+	if (!f) return;
+	fprintf(f, "%d %d %d\n", cx, cy, rad);
+	fclose(f);
+	rename("/run/gf-disc.tmp", "/run/gf-disc");
+}
+
+static void scan(void)
+{
+	const char *p = getenv("GF_SCAN");
+	int cx, cy, rad, n;
+
+	while (p && sscanf(p, " %d,%d,%d%n", &cx, &cy, &rad, &n) == 3) {
+		p += n;
+		set_disc(cx, cy, rad);
+		usleep(250000);
+		g_raw = -1;
+		int r = auth_press(0);
+		printf("== scan %d %d %d raw=%d r=%d\n", cx, cy, rad, g_raw, r);
+	}
 }
 
 static int load_ta(const char *path)
@@ -782,9 +896,10 @@ int main(int argc, char **argv)
 	}
 	memcpy(cfg, si + 0x20, sizeof(cfg));
 	printf("  config: enroll_samples[8]=%u [70]=%u [71]=%u [156]=%u [158]=%u [172]=0x%x"
-	       " [176]=%u [214]=%u [284]=%u aec[456]=%u\n",
+	       " [176]=%u [214]=%u [284]=%u aec[456]=%u auth_retries[32]=%u\n",
 	       *(uint32_t *)(cfg + 8), cfg[70], cfg[71], cfg[156], cfg[158], cfg[172],
-	       cfg[176], cfg[214], cfg[284], *(uint32_t *)(cfg + 456));
+	       cfg[176], cfg[214], cfg[284], *(uint32_t *)(cfg + 456),
+	       *(uint32_t *)(cfg + 32));
 	memset(c, 0, 0x28);
 	gf_cmd("algoInit", T_ALGO, 0, c, 0x28, 8);
 
@@ -807,6 +922,20 @@ int main(int argc, char **argv)
 	int do_enroll = !strcmp(mode, "enroll");
 	int do_auth = !strcmp(mode, "auth");
 	int do_cap = !strcmp(mode, "capture");
+
+	if (!strcmp(mode, "scan")) {
+		memset(c, 0, 0x38);
+		gf_cmd("authenticate", T_CORE, 1, c, 0x38, 0);
+		backlight_max();
+		set_disc(558, 1858, 94);   /* the file must exist before the disc starts watching it */
+		{ int rf = open("/run/gf-ready", O_CREAT | O_WRONLY, 0644); if (rf >= 0) close(rf); }
+		sleep(4);                  /* the disc's process takes a moment to start */
+		setenv("GF_AUTH_RETRY", "0", 1);
+		scan();
+		memset(c, 0, 0x20);
+		gf_cmd("cancel", T_CORE, 8, c, 0x20, 0);
+		fp_hbm(0);
+	}
 
 	if (do_enroll || do_auth || do_cap) {
 		touchfd = open(TOUCH_DEV, O_RDONLY);
@@ -881,18 +1010,12 @@ int main(int argc, char **argv)
 					if (touchfd >= 0) wait_touch(0, 5000);
 					break;
 				}
-			} else if (do_capture(op)) {
-				if (touchfd >= 0) wait_touch(0, 5000);
-				continue;
 			} else if (do_auth) {
-				/* 1001/2 authImage (0xb8): valid_sensor_ids u64 @0x90.
-				 * result 0 = match, 1008 = no match. */
-				memset(c, 0, 0xb8);
-				*(uint64_t *)(c + 0x90) = 1;
-				r = gf_cmd("authImage", T_ALGO, 2, c, 0xb8, 0x30);
+				r = auth_press(s);
 				printf("== auth %d -> %d (%s)\n", s, r,
 				       r == 0 ? "MATCH" : r == 1008 ? "no match" : "?");
-				dump_data(2, s);
+			} else {
+				do_capture(op, 0);
 			}
 			if (touchfd >= 0) wait_touch(0, 5000); /* finger up */
 		}

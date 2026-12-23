@@ -218,3 +218,16 @@ Solo si la secuencia del HAL no basta. Leído de `libgf_hal.so`, en `tools/gfctl
   `GF_DUMP=<carpeta>` guarda un fichero por pulsación. **Puede contener imágenes de la huella**: carpeta en RAM,
   borrarla al acabar y no sacarla del teléfono. No se sabe si la TA lo entrega cifrado.
 - En el móvil: `sudo bash ~/fp-re/planb/huella2.sh e|f|g` (más exposición, menos, volcado a `/run/gf-dump`).
+
+### Actualización 2026-12-23: **reconoce el dedo**
+
+- **La causa del «no match» era la posición de la luz.** Con un papel blanco sobre el cristal y un punto de luz
+  móvil (`huella.sh papel`, modo `scan` de `gfctl`), el sensor recibe el máximo en **(558,1858)**, el centro que da
+  ZTE. Señal sobre el negro (~394): 1609 con el disco ahí, 684-793 con el disco en (625,1915), que se usaba desde el
+  14-dic. La TA dice que el sensor mide 84x82 px: aquel disco tapaba solo la mitad. **La `img_quality` mayor de
+  entonces era engañosa** (corrige lo dicho arriba sobre (625,1915)).
+- La luz de ZTE (app `FingerprintSensorUi_ZTE`): círculo #ffffff de ~92 px de radio y máscara negra en el resto de la
+  pantalla. `fp-circle/shell.qml` hace ahora lo mismo.
+- Resultado, con `GF_COORD=0` y la exposición sin tocar: registro 21/21 capturas; dedo registrado **4 de 5**
+  (puntuaciones 46-85); otro dedo **0 de 5** (máximo 0). Son pocas pulsaciones: falta probar más.
+- Pendiente: calidad (13-45) y brillo (~1250 de 1559), servicio y pantalla de bloqueo.

@@ -334,6 +334,8 @@ Singleton {
     property string wallpaper: ""
     FileView {
         id: wallpaperFile
+        watchChanges: true              // the Fondos app sets it too
+        onFileChanged: reload()
         path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
               + "/nx769j-wallpaper" + (Theme.neo ? "-neo" : "")     // one for each theme
         onLoaded: root.wallpaper = text().trim()

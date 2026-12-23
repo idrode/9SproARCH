@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Fondos
+Comment=Fondos por capas para la pantalla de bloqueo
+Exec=@HOME@/.local/bin/nx769j-fondos
+Icon=nx769j-fondos
+Terminal=false
+Categories=Graphics;Photography;
+StartupWMClass=nx769j-fondos

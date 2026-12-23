@@ -1,0 +1,18 @@
+use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
+
+fn main() {
+    CxxQtBuilder::new_qml_module(QmlModule::new("Fondos").qml_files([
+        QmlFile::from("qml/Main.qml"),
+        QmlFile::from("qml/PickPage.qml"),
+        QmlFile::from("qml/FramePage.qml"),
+        QmlFile::from("qml/EditPage.qml"),
+        QmlFile::from("qml/Fingers.qml"),
+        QmlFile::from("qml/Pill.qml"),
+        QmlFile::from("qml/Sym.qml"),
+        QmlFile::from("qml/T.qml"),
+        QmlFile::from("qml/Theme.qml").singleton(true),
+    ]))
+    .qt_module("Quick")
+    .files(["src/editor.rs"])
+    .build();
+}

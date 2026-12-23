@@ -55,6 +55,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-23 (18:15): a finger for sudo (from the laptop)
+
+- New `nx769j-fp-pam` (in `rust/nx769j-fingerd`), run by `pam_exec` from `/etc/pam.d/sudo` (`rootfs/fingerprint/pam-sudo`), and its window `rootfs/fingerprint/ask.qml`: shows the command, a finger confirms. "Usar contraseña", Enter, 30 s or 5 wrong fingers: the password, as always. Not over ssh, nor without a terminal, nor for `su`.
+- The match goes from the service to the root process; the window, run as the user, can only say `lit` and `cancel`.
+- Backup on the phone: `/etc/pam.d-sudo.bak-2026-12-23`. **Try PAM changes under another service name, and `faillock --user ander` after: three failed tries lock the password for 10 minutes.**
+
 ### 2026-12-23 (18:05): fingerprint unlock (from the laptop)
 
 - It works: the light for the sensor belongs at (558,1858), the centre ZTE gives; until now it covered half of the sensor. How it was found: `fingerprint/README.md`.

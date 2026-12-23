@@ -1,0 +1,7 @@
+#%PAM-1.0
+# /etc/pam.d/sudo: a finger (nx769j-fp-pam) or, as always, the password.
+-auth		sufficient	pam_exec.so quiet seteuid /usr/local/bin/nx769j-fp-pam
+auth		include		system-auth
+account		include		system-auth
+session		include		system-auth
+session		optional	pam_systemd.so class=none

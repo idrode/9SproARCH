@@ -34,6 +34,7 @@ Cada uno explica en su cabecera qué hace. Destinos:
 | `wireplumber/*` | `/etc/wireplumber/wireplumber.conf.d/` | microphone channels / canales del micrófono |
 | `nx769j-greeter` (Rust, `../rust/`), `greeter/nx769j-greeter-session` | `/usr/local/bin/` | touch login and lock screen / inicio de sesión y bloqueo táctiles |
 | `../rust/nx769j-fingerd` (`nx769j-fingerd`, `nx769j-fp`), `systemd/nx769j-fingerd.service`, `systemd/nx769j-qtee-supplicant.service` | `/usr/local/bin/`, `/etc/systemd/system/` (enable `nx769j-fingerd`) | fingerprint unlock; needs the trusted app and calibration of your own phone, see [fingerprint/README.md](../fingerprint/README.md) / desbloqueo por huella; necesita la TA y la calibración de tu propio teléfono |
+| `../rust/nx769j-fingerd` (`nx769j-fp-pam`), `fingerprint/ask.qml`, `fingerprint/pam-sudo` | `/usr/local/bin/`, `/usr/local/share/nx769j-fp/`, `/etc/pam.d/sudo` (keep a copy of yours) | a finger instead of the password for sudo in the phone's terminal; the password still works / huella en vez de contraseña para sudo; la contraseña sigue valiendo |
 | `greeter/config.toml` | `/etc/greetd/config.toml` | greetd |
 | `greeter/50-nx769j-greeter.rules` | `/etc/polkit-1/rules.d/` | the login screen may send the SIM PIN / el inicio de sesión puede enviar el PIN |
 | `greeter/nx769j-lock`, `greeter/nx769j-power-key`, `greeter/nx769j-screen` | `/usr/local/bin/` | lock screen (GTK software rendering: the GL renderer crashed in Mesa), power key, screen + touch on/off / bloqueo, botón de encendido, pantalla y táctil |

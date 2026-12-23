@@ -310,11 +310,7 @@ PanelWindow {
             spacing: 9
             opacity: Crypto.inIsland && !Media.shown ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) * (Crypto.stale ? 0.45 : 1) : 0
             visible: opacity > 0
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 28; height: 28; radius: 14; color: Crypto.coinColor(coin.d.base)
-                Label { anchors.centerIn: parent; text: coin.d.base.charAt(0).toUpperCase(); font.pixelSize: 14; font.weight: Font.Bold; color: "#ffffff" }
-            }
+            CoinBadge { anchors.verticalCenter: parent.verticalCenter; size: 28; base: coin.d.base }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 Label { text: coin.d.last; font.family: Theme.barFont; font.pixelSize: 16; font.weight: Font.Bold }

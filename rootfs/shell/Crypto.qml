@@ -79,6 +79,41 @@ Singleton {
     // opens the app on a coin (or brings it to the front)
     function open(symbol) { Quickshell.execDetached([app].concat(symbol ? ["--symbol=" + symbol] : [])) }
 
+    // The coins' icons (CoinBadge.qml), from hyperV's own cache; those not
+    // there yet are fetched by scripts/coin-icons.sh.
+    readonly property string iconDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/hyperv-nativa/icons/"
+    property var icons: ({})             // base -> true: its file is there
+    property var iconAsked: ({})
+    property var iconQueue: []
+    function needIcon(b) {
+        if (!b || iconAsked[b]) return
+        iconAsked[b] = true
+        iconQueue.push(b)
+        if (!iconGet.running) iconSoon.restart()
+    }
+    Timer {
+        id: iconSoon
+        interval: 60
+        onTriggered: {
+            if (iconGet.running || !root.iconQueue.length) return
+            iconGet.command = [Quickshell.shellPath("scripts/coin-icons.sh"), root.iconDir].concat(root.iconQueue)
+            root.iconQueue = []
+            iconGet.running = true
+        }
+    }
+    Timer { id: iconLater; interval: 60000; onTriggered: { root.iconQueue = root.iconQueue.concat(late); late = []; iconSoon.restart() } property var late: [] }
+    Process {
+        id: iconGet
+        stdout: SplitParser {
+            onRead: line => {
+                const [how, b] = line.split(" ")
+                if (how === "ok") root.icons = Object.assign({}, root.icons, { [b]: true })
+                else if (how === "later") { iconLater.late.push(b); iconLater.start() }
+            }
+        }
+        onExited: if (root.iconQueue.length) iconSoon.restart()
+    }
+
     readonly property var coins: ({ BTC: "#f7931a", ETH: "#627eea", SOL: "#9945ff", BNB: "#c99400", XRP: "#4b5a66", DOGE: "#a68b22", HYPE: "#259c8d", ADA: "#0033ad", AVAX: "#e84142", LINK: "#2a5ada", SUI: "#3b86cf", TRX: "#d8060a" })
     function coinColor(b) {              // as in the app (Theme.qml there)
         if (coins[b]) return coins[b]

@@ -21,13 +21,6 @@ Rectangle {
     border.width: Theme.line(0); border.color: Theme.ink
     HardShadow { off: 5 }
 
-    component Coin: Rectangle {
-        property string base: ""
-        width: 26; height: width; radius: width / 2
-        color: Crypto.coinColor(base)
-        Label { anchors.centerIn: parent; text: parent.base.charAt(0).toUpperCase(); font.pixelSize: parent.width * 0.5; font.weight: Font.Bold; color: "#ffffff" }
-    }
-
     // ── One coin ────────────────────────────────────────────────────────
     Item {
         id: one
@@ -40,7 +33,7 @@ Rectangle {
             height: parent.height - 34
             values: one.d.spark; color: Crypto.upColor(one.d.up)
         }
-        Coin { id: coin; base: one.d.base }
+        CoinBadge { id: coin; base: one.d.base }
         Label {
             anchors { left: coin.right; leftMargin: 8; verticalCenter: coin.verticalCenter }
             text: one.d.base; font.pixelSize: 17; font.weight: Font.Bold
@@ -77,7 +70,7 @@ Rectangle {
                 readonly property var d: Crypto.about(modelData)
                 width: (grid.width - (grid.columns - 1) * grid.columnSpacing) / grid.columns
                 height: grid.height / grid.rows
-                Coin { id: dot; anchors.verticalCenter: parent.verticalCenter; base: row.d.base }
+                CoinBadge { id: dot; anchors.verticalCenter: parent.verticalCenter; base: row.d.base }
                 Column {
                     anchors { left: dot.right; leftMargin: 9; right: nums.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     Label { width: parent.width; text: row.d.base; font.pixelSize: 15; font.weight: Font.Bold; elide: Text.ElideRight }

@@ -185,12 +185,7 @@ PanelWindow {
                 readonly property bool on: sheet.picked.includes(modelData[0])
                 width: ListView.view.width; height: 54; radius: Theme.r(18)
                 color: rowTap.pressed ? Theme.qsRowPress : on ? Theme.pick("#26262a", Theme.cyan) : "transparent"
-                Rectangle {
-                    id: badge
-                    x: 10; anchors.verticalCenter: parent.verticalCenter
-                    width: 32; height: 32; radius: 16; color: Crypto.coinColor(coinRow.modelData[1])
-                    Label { anchors.centerIn: parent; text: coinRow.modelData[1].charAt(0).toUpperCase(); font.pixelSize: 15; font.weight: Font.Bold; color: "#ffffff" }
-                }
+                CoinBadge { id: badge; x: 10; anchors.verticalCenter: parent.verticalCenter; size: 32; base: coinRow.modelData[1] }
                 Column {
                     anchors { left: badge.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
                     Label { text: coinRow.modelData[1] + (coinRow.modelData[2] ? " / " + coinRow.modelData[2] : ""); font.pixelSize: 15; font.weight: Font.DemiBold }

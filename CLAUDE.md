@@ -55,6 +55,25 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-25: Wi-Fi level on the lock screen (on the phone)
+
+- `nx769j-greeter` `wifi_signal`: from `iw dev wlan0 link`. The kernel has no `/proc/net/wireless` (`CONFIG_CFG80211_WEXT` off), so the icon always showed only its dot. Checked with `--preview`; goes in with `sudo sh ~/bloqueo.sh`.
+
+### 2026-12-25: new Fondos icon (on the phone)
+
+- `apps/fondos/nx769j-fondos.svg`: a landscape in silhouette (trees in bloom, snowy mountain, fence), own drawing after a picture the user chose. Installed; backup `~/.local/share/icons/hicolor/scalable/nx769j-fondos.svg.bak-2026-12-25`. A running qs may keep the old one in memory.
+
+### 2026-12-25 (09:00): the lock screen's movements stuttered (on the phone)
+
+- `scene.rs`: the timer took "asked for, not drawn yet" for a screen that was off and waited 500 ms: 2 pictures a second. Now each picture drawn asks for the next (`Part::arm`), and nothing runs while nothing is drawn.
+- `main.rs`: the wallpaper is a cairo surface (`Photo`), not a texture: GTK's cairo renderer converted all of it for every picture, on every core. The hint breathes in steps (15 a second): that renderer paints the whole window for each picture, whatever changed, and it did so 120 times a second.
+- Measured in a headless cage at 1116x2480, `--preview`: about 2 cores before (always, while lit), under half of one now with movements; "glitch" every 45 ms, its own step. Not checked: the real lock, battery. Installed with `sudo sh ~/bloqueo.sh`.
+
+### 2026-12-25 (00:10): unlocking, the session comes out of the blur (on the phone)
+
+- `nx769j-greeter` `leave()` (finger, PIN and password): class `leaving` on the layers: clock, icons and hint fade (160 ms) while the wallpaper turns into its blurred copy without the dark shade (200 ms, `BLUR`), then the window fades over the live session (420 ms, `FADE`, was 350). With the keypad open the blur is already there. What is blurred is the wallpaper, not the session. User request.
+- Checked with a build of `--preview` that leaves by itself, with screenshots. Not checked: the real lock with a finger, neo theme. Goes in the same binary as the entry below: `sudo sh ~/bloqueo.sh`.
+
 ### 2026-12-25 (later): the Hyprland panel opens from the last row, upwards (on the phone)
 
 - `HyprMenu.qml`, `QuickPanel.qml`, user request: it grows up from the Hyprland button like fastfetch's, the profile's and power's panels (same place, width, border and dimming; the power button stays in sight, the card no longer fades). `toY` is gone: `toBottom` and `topLimit`. The button's icon has no outline: thinner.
@@ -76,6 +95,16 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - `nx769j.lua`: `misc.initial_workspace_tracking = 0`. By default the first window could go to the workspace where qs was started. Dock, home screen and app drawer now all open on the workspace shown.
 - `Dock.qml`: terminal tools (Terminal=true) open in kitty, as from the home screen and the drawer.
 - Tried and undone the same day at the user's request: the corner swipe showing the home screen over the windows (`Status.homeOver`), and apps opened on an empty workspace joining the last one with windows (`Status.joinWindows()`). It felt like having only one workspace. The corner swipe goes to an empty workspace again. That version is in `*.bak-2026-12-24-deshecho`.
+
+### 2026-12-24 (17:35): Fondos edits the lock screen: clock, icons, movements, framing (on the phone)
+
+- `apps/fondos`: a wallpaper opens with three modes. **Capas**, as before. **Bloqueo** (`LockTools.qml`, replaces "Ver"): clock, date and any number of Nerd Font icons (up to 24 items); drag, stretch with the dots, pinch; font, weight, colour, border / glow, and 13 movements that can be mixed (speed, force, pause); behind or in front of the subject. **Encuadre** (`ViewTool.qml`): the whole picture and the part that the lock screen shows; the home screen is not changed. The first page shows each picture's size. User request.
+- `rust/nx769j-scene` (new crate): the layout (`~/Pictures/wallpapers/.lock/<file>.json`, one for each wallpaper) and the only code that draws it, used by the app (`src/lockitem.rs`, a QQuickPaintedItem) and by the lock screen, so both look alike. A new movement: `fx.rs` (`KINDS`, `length`, `Pose::at`, `reach`) and its name in `LockTools.qml`. **It runs inside the lock with panic = "abort": no unwraps nor indexing; numbers from the file go through `Item::sane`.**
+- `nx769j-greeter`: `scene.rs` (new), `depth::whole`, `load_wallpaper`. Without a file the lock screen is as before; with a call or an alarm, the ordinary clock. `Editor::ordinary` repeats the ordinary places: change both alike.
+- Fonts: `rootfs/fonts/bloqueo/` (16, OFL) in `~/.local/share/fonts/nx769j-bloqueo/`. `apps/fondos/glyphs.txt`: icon names (nerd-fonts 3.5.1) present in the phone's CaskaydiaCove.
+- Built on origin/main, whose greeter has the call card with Rechazar / Colgar.
+- Checked off screen: the app's modes with simulated fingers, saving, going back to the ordinary screen; the lock with `--preview` in both themes and with a call. CPU no higher than the previous lock's. Not checked: a real finger, the real lock, the PIN pad and an alarm over a layout, battery. App installed (backup `nx769j-fondos.bak-2026-12-24-bloqueo`); lock screen not installed when this was written: `sudo sh ~/bloqueo.sh`, backup `nx769j-greeter.bak-2026-12-24-editor`.
+- Tests with a copy of the home: copy `.depth`, do not link it (saving wrote through the link to the real one).
 
 ### 2026-12-23 (23:59, profile): the profile picture opens the user's own panel (on the phone)
 

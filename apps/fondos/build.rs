@@ -6,6 +6,10 @@ fn main() {
         QmlFile::from("qml/PickPage.qml"),
         QmlFile::from("qml/FramePage.qml"),
         QmlFile::from("qml/EditPage.qml"),
+        QmlFile::from("qml/LockTools.qml"),
+        QmlFile::from("qml/ViewTool.qml"),
+        QmlFile::from("qml/IconPage.qml"),
+        QmlFile::from("qml/Bar.qml"),
         QmlFile::from("qml/Fingers.qml"),
         QmlFile::from("qml/Pill.qml"),
         QmlFile::from("qml/Sym.qml"),
@@ -13,6 +17,6 @@ fn main() {
         QmlFile::from("qml/Theme.qml").singleton(true),
     ]))
     .qt_module("Quick")
-    .files(["src/editor.rs"])
+    .files(["src/editor.rs", "src/lockitem.rs"])
     .build();
 }

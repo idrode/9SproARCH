@@ -37,9 +37,9 @@ pub struct Cut {
 /// `sharp`: the wallpaper scaled to cover a screen of `w` x `h` pixels
 /// (centred). `shade`: grey level and opacity of the shade over it.
 /// The clock goes between `min_top` and `max_top`.
-pub fn cut(path: &str, sharp: &Pixbuf, (w, h, scale): (i32, i32, i32), shade: (f64, f64),
+pub fn cut(path: &std::path::Path, sharp: &Pixbuf, (w, h, scale): (i32, i32, i32), shade: (f64, f64),
            (min_top, max_top): (i32, i32)) -> Option<Cut> {
-    if !std::path::Path::new(path).exists() {
+    if !path.exists() {
         return None;
     }
     let mask = Pixbuf::from_file(path).ok()?;
@@ -47,7 +47,6 @@ pub fn cut(path: &str, sharp: &Pixbuf, (w, h, scale): (i32, i32, i32), shade: (f
         else { mask.scale_simple(sharp.width(), sharp.height(), InterpType::Bilinear)? };
     let (ox, oy) = ((sharp.width() - w) / 2, (sharp.height() - h) / 2);
     let (mpx, mstride, mn) = (mask.read_pixel_bytes(), mask.rowstride() as usize, mask.n_channels() as usize);
-    let (spx, sstride, sn) = (sharp.read_pixel_bytes(), sharp.rowstride() as usize, sharp.n_channels() as usize);
     // x, y: pixels of the screen
     let at = |x: i32, y: i32| mpx[(y + oy) as usize * mstride + (x + ox) as usize * mn];
 
@@ -85,22 +84,37 @@ pub fn cut(path: &str, sharp: &Pixbuf, (w, h, scale): (i32, i32, i32), shade: (f
     if x < 0 {
         return None;
     }
+    let bytes = pixels(&mask, sharp, (x + ox, y + oy, width, height), shade);
+    Some(Cut { bytes, width, height, x, y, scale, top })
+}
+
+/// The subject over the whole screen, for a layout of the user's own.
+/// `mask` and `sharp`: as large as the screen.
+pub fn whole(mask: &Pixbuf, sharp: &Pixbuf, scale: i32, shade: (f64, f64)) -> Cut {
+    let (width, height) = (sharp.width().min(mask.width()), sharp.height().min(mask.height()));
+    Cut { bytes: pixels(mask, sharp, (0, 0, width, height), shade), width, height, x: 0, y: 0, scale, top: 0 }
+}
+
+/// A part (x, y, width, height) of the picture where the mask lets it show.
+fn pixels(mask: &Pixbuf, sharp: &Pixbuf, (x, y, width, height): (i32, i32, i32, i32), (grey, opacity): (f64, f64)) -> Vec<u8> {
+    let (mpx, mstride, mn) = (mask.read_pixel_bytes(), mask.rowstride() as usize, mask.n_channels() as usize);
+    let (spx, sstride, sn) = (sharp.read_pixel_bytes(), sharp.rowstride() as usize, sharp.n_channels() as usize);
     let mut bytes = vec![0u8; (width * height * 4) as usize];
-    let (grey, opacity) = shade;
     for row in 0..height {
         for col in 0..width {
-            let a = at(x + col, y + row) as f64 / 255.0;
+            let (px, py) = ((x + col) as usize, (y + row) as usize);
+            let a = mpx[py * mstride + px * mn] as f64 / 255.0;
             if a < 0.02 {
                 continue;
             }
-            let s = (y + row + oy) as usize * sstride + (x + col + ox) as usize * sn;
+            let s = py * sstride + px * sn;
             let d = ((row * width + col) * 4) as usize;
             let c = |v: u8| ((v as f64 * (1.0 - opacity) + grey * 255.0 * opacity) * a).round() as u8;
             let px = [c(spx[s + 2]), c(spx[s + 1]), c(spx[s]), (a * 255.0).round() as u8];
             bytes[d..d + 4].copy_from_slice(&px);
         }
     }
-    Some(Cut { bytes, width, height, x, y, scale, top })
+    bytes
 }
 
 /// The same, ready to draw (UI thread).

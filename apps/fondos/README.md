@@ -6,7 +6,13 @@ quede detrás del sujeto en la pantalla de bloqueo, todo en el móvil.
 
 Pick a picture, frame it, and IS-Net (ONNX Runtime, CPU, ~5 s) finds the subject; each
 separate piece is a layer. Tap a layer to send it back or forward, tap elsewhere to make one
-from the area of like colour, brush and eraser for the rest. "Ver" shows the lock screen.
+from the area of like colour, brush and eraser for the rest.
+
+"Bloqueo" edits the lock screen on that wallpaper: clock, date and icons, their font, size,
+stretch, colour and movements. "Encuadre" chooses the part of the picture it shows. Both go to
+`~/Pictures/wallpapers/.lock/NAME.jpg.json`, drawn here and in the lock screen by
+`rust/nx769j-scene`. Without that file, the ordinary lock screen. / «Bloqueo» edita la pantalla
+de bloqueo sobre ese fondo (hora, fecha, iconos, animaciones) y «Encuadre» elige qué parte se ve.
 
 Saves `~/Pictures/wallpapers/NAME.jpg` and `~/Pictures/wallpapers/.depth/NAME.jpg.png`
 (white = in front), which `rust/nx769j-greeter/src/depth.rs` reads. `layers.rs` `place`

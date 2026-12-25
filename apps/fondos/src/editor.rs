@@ -12,6 +12,7 @@ use image::ImageEncoder;
 
 use crate::layers::{self, Doc, Place};
 use crate::model;
+use nx769j_scene::{Item, Painter, Style};
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -37,6 +38,11 @@ pub mod qobject {
         #[qproperty(i32, clock_top)]
         #[qproperty(bool, can_undo)]
         #[qproperty(bool, neo)]
+        /// the picture's own size, in pixels
+        #[qproperty(i32, photo_w)]
+        #[qproperty(i32, photo_h)]
+        /// the lock screen's layout saved with it (nx769j-scene, JSON), "" = none
+        #[qproperty(QString, style)]
         type Editor = super::EditorRust;
 
         /// opens a picture: the part to keep, in fractions (w 0 = all)
@@ -53,16 +59,35 @@ pub mod qobject {
         fn stroke(self: Pin<&mut Editor>, points: &QString, radius: f64, add: bool);
         #[qinvokable]
         fn undo(self: Pin<&mut Editor>);
-        /// `apply`: also makes it the wallpaper in use. The file's name, "" if it failed.
+        /// `apply`: also makes it the wallpaper in use. `style`: the lock
+        /// screen's layout, "" = the ordinary one. The file's name, "" if it failed.
         #[qinvokable]
-        fn save(self: Pin<&mut Editor>, apply: bool) -> QString;
+        fn save(self: Pin<&mut Editor>, apply: bool, style: &QString) -> QString;
+        /// the ordinary lock screen as a layout, to start from
+        #[qinvokable]
+        fn ordinary(self: &Editor) -> QString;
+        /// a new item: clock, date, or an icon (its character)
+        #[qinvokable]
+        fn new_item(self: &Editor, kind: &QString, text: &QString) -> QString;
+        /// fonts to choose from, a JSON array
+        #[qinvokable]
+        fn fonts(self: &Editor) -> QString;
+        /// the icons there are: lines of "group name code"
+        #[qinvokable]
+        fn icons(self: &Editor) -> QString;
+        /// has this wallpaper a lock screen of its own?
+        #[qinvokable]
+        fn has_style(self: &Editor, name: &QString) -> bool;
+        /// a picture's size: "1116 × 2480 · 8,4 MB"
+        #[qinvokable]
+        fn info(self: &Editor, url: &QString) -> QString;
         /// has this wallpaper a mask with something in it?
         #[qinvokable]
         fn has_layers(self: &Editor, name: &QString) -> bool;
         /// what goes in front with the lock screen's shade on it, a file:// URL
-        /// (`front`: only so that QML asks again after a change)
+        /// (`front`: only so that QML asks again after a change; `shade` < 0: the theme's)
         #[qinvokable]
-        fn shaded(self: &Editor, front: &QString) -> QString;
+        fn shaded(self: &Editor, front: &QString, shade: f64) -> QString;
         /// folder of the wallpapers, a file:// URL
         #[qinvokable]
         fn folder(self: &Editor) -> QString;
@@ -81,6 +106,9 @@ pub struct EditorRust {
     clock_top: i32,
     can_undo: bool,
     neo: bool,
+    photo_w: i32,
+    photo_h: i32,
+    style: QString,
     doc: Option<Doc>,
     /// where it came from, and its name among the wallpapers if it is one
     source: PathBuf,
@@ -89,6 +117,9 @@ pub struct EditorRust {
     turn: u32,
     count: u32,
 }
+
+/// Between Oswald Bold's digits at 140 px, for the lock screen's cells of 74.
+const CLOCK_GAP: f64 = -3.3;
 
 fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
@@ -107,6 +138,10 @@ fn tmp() -> PathBuf {
     let d = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("nx769j-fondos");
     let _ = std::fs::create_dir_all(&d);
     d
+}
+
+fn json(v: &impl serde::Serialize) -> QString {
+    QString::from(&serde_json::to_string(v).unwrap_or_default())
 }
 
 fn png(path: &Path, px: &[u8], (w, h): (u32, u32), color: image::ExtendedColorType, small: bool) -> Result<(), String> {
@@ -144,6 +179,7 @@ impl qobject::Editor {
         self.as_mut().set_picture(QString::default());
         self.as_mut().set_layers(QString::from("[]"));
         self.as_mut().set_can_undo(false);
+        self.as_mut().set_style(QString::default());
         self.as_mut().set_neo(is_neo());
         self.as_mut().set_busy(QString::from("Abriendo…"));
         let turn = {
@@ -171,13 +207,15 @@ impl qobject::Editor {
                     let at = |v: f64, max: f64| (v.clamp(0.0, 1.0) * max) as u32;
                     image::imageops::crop_imm(&img, at(x, iw), at(y, ih), at(w, iw).max(1), at(h, ih).max(1)).to_image()
                 };
+                let size = img.dimensions();
+                let style = name.as_ref().and_then(|n| Style::load(&walls(), n)).and_then(|s| serde_json::to_string(&s).ok());
                 let mut doc = Doc::new(layers::cover(&img));
                 if let Some(m) = name.as_ref().and_then(|n| image::open(walls().join(format!(".depth/{n}.png"))).ok()) {
                     doc.set_saved(&m.to_luma8());
                 }
                 let shown = tmp().join(format!("foto-{turn}.png"));
                 png(&shown, doc.img.as_raw(), doc.img.dimensions(), image::ExtendedColorType::Rgb8, false)?;
-                Ok::<_, String>((doc, name, shown))
+                Ok::<_, String>((doc, name, shown, size, style))
             })();
             let _ = ui.queue(move |mut e| {
                 if e.rust().turn != turn {
@@ -185,11 +223,14 @@ impl qobject::Editor {
                 }
                 e.as_mut().set_busy(QString::default());
                 match made {
-                    Ok((doc, name, shown)) => {
+                    Ok((doc, name, shown, size, style)) => {
                         let empty = doc.on().is_empty();
                         let mut r = e.as_mut().rust_mut();
                         r.doc = Some(doc);
                         r.name = name;
+                        e.as_mut().set_photo_w(size.0 as i32);
+                        e.as_mut().set_photo_h(size.1 as i32);
+                        e.as_mut().set_style(QString::from(&style.unwrap_or_default()));
                         e.as_mut().set_picture(url(&shown));
                         e.as_mut().show();
                         if empty {
@@ -290,7 +331,7 @@ impl qobject::Editor {
         self.edit(|d| d.undo())
     }
 
-    fn save(mut self: Pin<&mut Self>, apply: bool) -> QString {
+    fn save(mut self: Pin<&mut Self>, apply: bool, style: &QString) -> QString {
         self.as_mut().set_error(QString::default());
         let done = (|| {
             let r = self.rust();
@@ -315,6 +356,21 @@ impl qobject::Editor {
             std::fs::create_dir_all(&depth).map_err(|e| e.to_string())?;
             let mask = d.mask();
             png(&depth.join(format!("{name}.png")), mask.as_raw(), mask.dimensions(), image::ExtendedColorType::L8, true)?;
+            // the lock screen's layout: written apart and renamed, as the lock may be reading it
+            let lock = walls().join(".lock");
+            let file = lock.join(format!("{name}.json"));
+            let style = style.to_string();
+            if style.is_empty() {
+                if file.exists() {
+                    std::fs::remove_file(&file).map_err(|e| e.to_string())?;
+                }
+            } else {
+                let style = Style::parse(&style).ok_or("el diseño no es válido")?;
+                std::fs::create_dir_all(&lock).map_err(|e| e.to_string())?;
+                let part = lock.join(format!("{name}.part"));
+                std::fs::write(&part, serde_json::to_string_pretty(&style).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                std::fs::rename(&part, &file).map_err(|e| e.to_string())?;
+            }
             if r.name.is_none() {
                 std::fs::rename(walls().join(format!(".{name}.part")), walls().join(&name)).map_err(|e| e.to_string())?;
             }
@@ -340,14 +396,66 @@ impl qobject::Editor {
         // an empty mask of the screen's size weighs some 5 KB at most
         std::fs::metadata(walls().join(format!(".depth/{name}.png"))).is_ok_and(|m| m.len() > 6500)
     }
-    fn shaded(&self, _front: &QString) -> QString {
+    fn has_style(&self, name: &QString) -> bool {
+        walls().join(format!(".lock/{name}.json")).exists()
+    }
+    fn info(&self, from: &QString) -> QString {
+        let path = cxx_qt_lib::QUrl::from(from).to_local_file().map(|p| p.to_string()).unwrap_or_default();
+        let size = image::ImageReader::open(&path).and_then(|r| r.with_guessed_format()).ok().and_then(|r| r.into_dimensions().ok());
+        let mb = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) as f64 / 1e6;
+        QString::from(&size.map(|(w, h)| format!("{w} × {h} · {mb:.1} MB").replace('.', ",")).unwrap_or_default())
+    }
+    /// The same places as in the lock screen's main.rs (`Greeter::new`,
+    /// `start_depth`): change both alike.
+    fn ordinary(&self) -> QString {
+        let top = self.rust().clock_top;
+        let (mut clock, mut date, mut logos) = (Item::clock(), Item::date(), Item::icon("\u{F303}", "\u{F359}"));
+        clock.behind = top >= 0;
+        date.behind = false;
+        logos.behind = false;
+        // clock.rs gives each digit 74 px
+        clock.gap = CLOCK_GAP;
+        let mut items = vec![];
+        if top >= 0 {
+            clock.y = top as f64 + 75.0;
+            date.y = top as f64 - 22.0;
+            logos.y = top as f64 - 100.0;
+        } else {
+            clock.y = 215.0;
+            date.y = 312.0;
+            date.x = 558.0 - 34.0 - Painter::new(&date).size().0 / 2.0;
+            logos.y = 404.0;
+        }
+        items.push(clock);
+        items.push(date);
+        if top < 0 || top >= 240 {
+            items.push(logos);
+        }
+        json(&Style { items, ..Style::default() })
+    }
+    fn new_item(&self, kind: &QString, text: &QString) -> QString {
+        let item = match kind.to_string().as_str() {
+            "clock" => Item::clock(),
+            "date" => Item::date(),
+            _ => Item { y: 620.0, ..Item::icon(&text.to_string(), "") },
+        };
+        json(&Item { behind: false, ..item })
+    }
+    fn fonts(&self) -> QString {
+        json(&nx769j_scene::fonts())
+    }
+    fn icons(&self) -> QString {
+        QString::from(include_str!("../glyphs.txt"))
+    }
+    fn shaded(&self, _front: &QString, shade: f64) -> QString {
         let r = self.rust();
         let Some(d) = r.doc.as_ref() else { return QString::default() };
         // grey level and opacity: main.rs `load_wallpaper` of the lock screen
         let (grey, opacity) = if r.neo { (255.0, 0.45) } else { (0.0, 0.22) };
+        let opacity = if shade < 0.0 { opacity } else { shade as f32 };
         let mut front = d.front(&d.mask());
         front.pixels_mut().for_each(|p| (0..3).for_each(|c| p[c] = (p[c] as f32 * (1.0 - opacity) + grey * opacity) as u8));
-        let file = tmp().join(format!("ver-{}-{}.png", r.turn, r.count));
+        let file = tmp().join(format!("ver-{}-{}-{:.0}.png", r.turn, r.count, opacity * 1000.0));
         match png(&file, front.as_raw(), front.dimensions(), image::ExtendedColorType::Rgba8, false) {
             Ok(()) => url(&file),
             Err(_) => QString::default(),

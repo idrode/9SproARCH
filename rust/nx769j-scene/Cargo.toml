@@ -1,0 +1,13 @@
+[package]
+name = "nx769j-scene"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "The lock screen's own layout: clock, date and icons, drawn alike by nx769j-greeter and the Fondos app"
+
+[dependencies]
+cairo-rs = "0.22"
+pango = "0.22"
+pangocairo = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

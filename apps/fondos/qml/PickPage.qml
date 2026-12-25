@@ -115,6 +115,18 @@ Item {
                     width: 30; height: 30; radius: 15; color: Theme.accent
                     Sym { anchors.centerIn: parent; text: "layers"; font.pixelSize: 19; color: Theme.accentInk }
                 }
+                Rectangle {                    // a lock screen of its own
+                    visible: page.place === 0 && !cell.fileIsDir && (page.saved, Editor.has_style(cell.fileName))
+                    anchors { left: parent.left; top: parent.top; margins: 8 }
+                    width: 30; height: 30; radius: 15; color: Theme.accent
+                    Sym { anchors.centerIn: parent; text: "lock_clock"; font.pixelSize: 19; color: Theme.accentInk }
+                }
+                Rectangle {                    // its size
+                    visible: !cell.fileIsDir && sizeText.text !== ""
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                    height: 24; color: "#99000000"
+                    T { id: sizeText; anchors.centerIn: parent; font.pixelSize: 11; text: cell.fileIsDir ? "" : Editor.info(cell.fileUrl) }
+                }
                 Column {
                     visible: cell.fileIsDir
                     anchors.centerIn: parent

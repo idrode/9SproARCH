@@ -15,7 +15,7 @@ Window {
     function frame(url) { stack.push(framePage, { source: url }) }
     function edit(url, x, y, w, h) {
         Editor.open(url.toString(), x || 0, y || 0, w || 0, h || 0)
-        stack.push(editPage, { dirty: (w || 0) > 0 })
+        stack.push(editPage, { dirty: (w || 0) > 0, source: url })
     }
     function saved(text) { pick.saved++; pick.go(0); stack.pop(null); toast(text) }
     function toast(t) { toastText.text = t; toastBox.opacity = 1; toastTimer.restart() }
@@ -39,12 +39,15 @@ Window {
     Component { id: framePage; FramePage {} }
     Component { id: editPage; EditPage {} }
 
-    // for tests without a finger: --test-frame=URL, --test-edit=URL, --test-tool=NAME, --test-shot=FILE (after 12 s, and quits)
+    // for tests without a finger: --test-frame=URL, --test-edit=URL, --test-tool=NAME, --test-shot=FILE (after 12 s,
+    // or --test-wait=MS before it, and quits), --test-do=JS (3 s before that, with `p` the page)
     Component.onCompleted: { for (const a of Qt.application.arguments) {
         if (a.startsWith("--test-frame=")) frame(a.slice(13))
         else if (a.startsWith("--test-edit=")) edit(a.slice(12))
         else if (a.startsWith("--test-tool=")) stack.currentItem.tool = a.slice(12)
         else if (a === "--test-touch") touch.start()       // a tap, a stroke with the eraser, then saves and puts it
+        else if (a.startsWith("--test-wait=")) shot.interval = parseInt(a.slice(12))
+        else if (a.startsWith("--test-do=")) { todo.code = a.slice(10); todo.interval = Math.max(500, shot.interval - 3000); todo.start() }
         else if (a.startsWith("--test-shot=")) { shot.file = a.slice(12); shot.start() }
     } }
     Timer { id: touch; interval: 9000; onTriggered: {
@@ -53,8 +56,9 @@ Window {
         p.tool = "erase"; p.testFinger([[100, 1000], [450, 1000]])
         console.log("layers", Editor.layers, "clock", Editor.clock_top)
         p.tool = "layers"
-        Editor.save(true)
+        Editor.save(true, "")
     } }
+    Timer { id: todo; property string code; onTriggered: new Function("p", "win", "Editor", code)(stack.currentItem, win, Editor) }
     Timer { id: shot; property string file; interval: 12000; onTriggered: win.contentItem.grabToImage(r => { r.saveToFile(file); Qt.quit() }) }
 
     Rectangle {

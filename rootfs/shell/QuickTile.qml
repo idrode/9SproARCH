@@ -5,9 +5,9 @@
 //   kind "mint"  (calendar / volume): on = mint with a black icon
 //   kind "white" (wifi):              on = white with a #121212 icon
 //   kind "vpn"   (Tailscale):         on = dark green, white icon and border
-//   kind "action" (power buttons):    always white; armed (waiting for the
+//   kind "action" (Hyprland):         always white; armed (waiting for a
 //                                     second tap) = mint plus a mint ring
-//   off: dark, grey icon, hairline border; unavailable: dimmed
+//   off: dark, grey icon, hairline border, rounder (a pill); unavailable: dimmed
 // icon: a symbolic icon (SymIcon.qml); glyph: one that draws itself.
 // label is kept for the code's sake only: the buttons show no text.
 import QtQuick
@@ -21,6 +21,7 @@ Rectangle {
     property bool available: true    // false: no backend yet, dimmed
     property Component glyph: null   // an icon that draws itself, instead of icon (WifiIcon.qml)
     property bool armed: false       // power button waiting for the second tap
+    property real ratio: 0.62        // height / width
     property real stretch: 0         // extra height while the panel is pulled past its end
     property bool holdable: false    // long press, let go in place: opens its own panel (held)
     property bool movable: false     // long press and drag: another place (points in window coordinates)
@@ -47,10 +48,12 @@ Rectangle {
                                : Theme.qsMintInk
     readonly property color edge: !on ? Theme.qsHairline : kind === "vpn" ? Theme.qsWhite : bg
 
-    // a little wider than tall (width set by the grid); the island's
-    // squircle: radius 16 on a 40 px pill
-    implicitHeight: Math.max(56, Math.round(width * 0.62)) + stretch
-    radius: Theme.r(Math.round(Math.min(width, height) * 0.4))
+    // a little wider than tall (width set by the grid); on, a squircle;
+    // off, round at the ends
+    implicitHeight: Math.max(56, Math.round(width * ratio)) + stretch
+    property real roundness: on ? 0.32 : 0.5
+    Behavior on roundness { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    radius: Theme.r(Math.min(width, height) * roundness)
     color: tap.pressed && available && !Theme.neo ? Qt.lighter(bg, 1.35) : bg
     border.width: Theme.line(1)
     border.color: Theme.edge(edge)
@@ -84,7 +87,7 @@ Rectangle {
         visible: !tile.glyph
         anchors.centerIn: parent
         name: tile.icon
-        size: 30
+        size: 40
         color: tile.ink
         Behavior on color { ColorAnimation { duration: 140 } }
     }

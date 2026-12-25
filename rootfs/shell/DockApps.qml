@@ -63,6 +63,43 @@ Singleton {
         }
     }
 
+    // ── The rest of the row ─────────────────────────────────────────────
+    // Apps past the fixed ones, reached by sliding the dock sideways
+    // (~/.local/state/nx769j-dock-more.json; chosen in DockMoreSheet.qml).
+    // One that is also a fixed one stays in the list, unseen.
+    property var moreStored: [
+        { id: "infinitefusion", name: "Infinite Fusion" },
+        { id: "droidloom-70e834d7a99062fa43a9f672aa62a7d8", name: "Firefox" },
+        { id: "nx769j-fondos", name: "Fondos" },
+        { id: "hyperv-nativa", name: "hyperV" },
+    ]
+    readonly property var more: {
+        DesktopEntries.applications.values.length
+        const out = []
+        for (const it of moreStored) {
+            const id = resolve(it)
+            if (id !== "" && !out.includes(id) && !ids.includes(id)) out.push(id)
+        }
+        return out
+    }
+    function toggleMore(id) {
+        const list = more.includes(id) ? more.filter(i => i !== id) : more.concat([id])
+        const unseen = moreStored.filter(it => { const r = resolve(it); return r === "" || ids.includes(r) })
+        moreStored = list.map(i => ({ id: i, name: DesktopEntries.byId(i)?.name ?? "" })).concat(unseen)
+        moreStore.setText(JSON.stringify(moreStored, null, 1) + "\n")
+    }
+    FileView {
+        id: moreStore
+        path: Quickshell.env("HOME") + "/.local/state/nx769j-dock-more.json"
+        printErrors: false
+        onLoaded: {
+            try {
+                const l = JSON.parse(text())
+                if (Array.isArray(l)) root.moreStored = l.filter(it => it && typeof it.id === "string")
+            } catch (err) {}
+        }
+    }
+
     // ── The drag ────────────────────────────────────────────────────────
     property var homeDock: null        // Dock.qml, the one that is not floating
     property bool active: false

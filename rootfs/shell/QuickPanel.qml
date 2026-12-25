@@ -1,5 +1,6 @@
 // Quick settings, in two stages, pulled down from the right part of the
-// status bar (right of the island).
+// status bar (right of the island), or with a swipe down on an empty place
+// of the home screen (Home.qml hands it over).
 //
 //   stage 1 (progress 1): the bar stays, on the blur, two rows of
 //     buttons:  USB · Wi‑Fi · Datos · Tailscale
@@ -8,11 +9,11 @@
 //     its clock flies into a big clock with the date below; then the
 //     brightness and volume sliders (side to side), the eight buttons,
 //               Alarma · Grabar · Micro · QR
-//               Pantalla siempre encendida
-//               Bloquear · Reiniciar · Apagar  (always last, alone)
-//     and between the clock and the slider, a row for Hyprland (its options;
-//     in landscape, beside the clock).
-//     A long press and a drag move any button but the power ones
+//               Pantalla siempre encendida · Carga hasta el 80 %
+//     and at the very bottom of the screen a row of its own, with
+//     a bar that opens what fastfetch says (FetchPanel.qml) and round buttons: the profile picture, Hyprland (its options, HyprMenu.qml) and
+//     power: Bloquear, Reiniciar, Apagar (PowerMenu.qml)
+//     A long press and a drag move any button but those two
 //     (QuickOrder.qml)
 //
 // Follows the finger all the way; let go and it settles on the nearest
@@ -58,7 +59,7 @@ PanelWindow {
     function goTo(t) {
         springAnim.stop(); easeAnim.stop()
         _target = t
-        if (t === 0) { tileCancel(); confirmKey = ""; wifiPanel.dismiss(); btPanel.dismiss(); tsPanel.dismiss(); hyprPanel.dismiss() }
+        if (t === 0) { tileCancel(); powerMenu.dismiss(); fetchPanel.dismiss(); profilePanel.dismiss(); wifiPanel.dismiss(); btPanel.dismiss(); tsPanel.dismiss(); hyprPanel.dismiss() }
         // opening (into stage 1 from above, or into stage 2) bounces
         if (t === 2 || (t === 1 && progress < 1)) { springAnim.to = t; springAnim.restart() }
         else { easeAnim.to = t; easeAnim.restart() }
@@ -67,6 +68,7 @@ PanelWindow {
     function refresh() {
         Status.refreshWifi(); Status.refreshBrightness(); Status.refreshRotation()
         Status.refreshUsb(); Status.refreshTailscale(); Status.refreshData()
+        fetchPanel.refresh()
     }
     function opening() {
         if (progress !== 0) return
@@ -84,8 +86,7 @@ PanelWindow {
     function close()  { goTo(0) }
     // the Wi-Fi panel (IPC): open stage 1, then grow it out of its button
     function openWith(id) {     // the stage where that button is
-        const i = QuickOrder.ids.indexOf(id) - QuickOrder.top
-        i >= 0 && i < QuickOrder.main ? open() : openFull()
+        QuickOrder.ids.indexOf(id) < QuickOrder.main ? open() : openFull()
     }
     function openWifi() { openWith("wifi"); wifiLater.restart() }
     Timer { id: wifiLater; interval: 450; onTriggered: wifiPanel.openFrom(panel.tileOf("wifi")) }
@@ -94,17 +95,20 @@ PanelWindow {
     function openTailscale() { openWith("tailscale"); tsLater.restart() }
     Timer { id: tsLater; interval: 450; onTriggered: tsPanel.openFrom(panel.tileOf("tailscale")) }
     property int hyprPage: -1           // a page of it to open at once, by IPC
-    function openHyprland(page = -1) { hyprPage = page; openWith("hypr"); hyprLater.restart() }
-    Timer { id: hyprLater; interval: 600; onTriggered: { hyprPanel.openFrom(panel.tileOf("hypr"))
+    function openHyprland(page = -1) { hyprPage = page; openFull(); hyprLater.restart() }
+    Timer { id: hyprLater; interval: 600; onTriggered: { hyprPanel.openFrom(hyprButton)
                                                          if (panel.hyprPage >= 0) hyprPanel.showPage(panel.hyprPage) } }
-    // a button's own panel (Wi-Fi, Bluetooth, Tailscale, Hyprland) is up: the card gives way to it
-    readonly property bool subShown: wifiPanel.shown || btPanel.shown || tsPanel.shown || hyprPanel.shown
-    readonly property real subE: Math.max(wifiPanel.e, btPanel.e, tsPanel.e, hyprPanel.e)
+    // a button's own panel is up; the card gives way (subE) only to those of its own buttons
+    readonly property bool subShown: wifiPanel.shown || btPanel.shown || tsPanel.shown || hyprPanel.shown || powerMenu.shown || fetchPanel.shown || profilePanel.shown
+    readonly property real subE: Math.max(wifiPanel.e, btPanel.e, tsPanel.e)
 
     function toggle() { expanded ? close() : open() }
     // the back gesture: out of a button's panel first, then close
     function back() {
-        if (hyprPanel.isOpen) hyprPanel.back()
+        if (powerMenu.isOpen) powerMenu.close()
+        else if (fetchPanel.isOpen) fetchPanel.close()
+        else if (profilePanel.isOpen) profilePanel.back()
+        else if (hyprPanel.isOpen) hyprPanel.back()
         else if (wifiPanel.isOpen) wifiPanel.close()
         else if (btPanel.isOpen) btPanel.close()
         else if (tsPanel.isOpen) tsPanel.close()
@@ -156,11 +160,15 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay       // over the on-screen keyboard
+    // Over the on-screen keyboard, which it covers with its blur: they share
+    // the Overlay layer and nx769j.lua gives this one a higher order. While
+    // a password or PIN is typed here it goes down a layer, under the keyboard.
+    readonly property bool typing: wifiPanel.typing || btPanel.typing || profilePanel.typing
+    WlrLayershell.layer: typing ? WlrLayer.Top : WlrLayer.Overlay
     WlrLayershell.namespace: "nx769j-quick-settings"
     TouchLog { name: "nx769j-quick-settings" }   // press log (TouchLog.qml)
     // the Wi-Fi panel's password and the Bluetooth PIN need the keyboard
-    WlrLayershell.keyboardFocus: wifiPanel.typing || btPanel.typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region { item: panel.expanded ? scrim : pullZone }
 
     // Right part of the status bar: pull down here to open.
@@ -217,7 +225,8 @@ PanelWindow {
             enabled: panel.expanded && !panel.subShown
             onTapped: eventPoint => {
                 const p = scrim.mapToItem(sheet, eventPoint.position)
-                if (!sheet.contains(p)) panel.close()
+                const q = scrim.mapToItem(lastRow, eventPoint.position)
+                if (!sheet.contains(p) && !lastRow.childAt(q.x, q.y)) panel.close()
             }
         }
         QuickDrag { panel: panel; enabled: panel.expanded && !panel.subShown }   // pull on anywhere, not only on the card
@@ -230,27 +239,9 @@ PanelWindow {
     // go: until then the pressed button must live, it holds the touch.
     QtObject {
         id: tiles
-        property Component hypr: Component {
-            QuickTile {     // Hyprland's options: a menu grown out of it
-                id: hyprTile
-                stretch: panel.tileStretch
-                kind: "action"
-                label: "Hyprland"
-                glyph: Component {
-                    BarGlyph {
-                        text: "\u{F359}"        // nf-linux-hyprland
-                        font.pixelSize: 32
-                        color: hyprTile.ink
-                        style: Text.Outline      // as bold as its neighbours
-                        styleColor: color
-                    }
-                }
-                onTapped: hyprPanel.openFrom(hyprTile)
-            }
-        }
         property Component usb: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 icon: "usb-bold"
                 label: "USB"
                 active: Status.usbLinked
@@ -260,10 +251,11 @@ PanelWindow {
         property Component wifi: Component {
             QuickTile {
                 id: wifiTile
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 kind: "white"
                 glyph: Component {
                     WifiIcon {
+                        implicitWidth: 40; implicitHeight: 40
                         powered: Status.wifiPowered
                         bars: Status.wifiBars()
                         color: wifiTile.ink
@@ -281,10 +273,11 @@ PanelWindow {
         property Component cell: Component {
             QuickTile {
                 id: cellTile
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 kind: "white"
                 glyph: Component {
                     CellIcon {
+                        implicitWidth: 40; implicitHeight: 40
                         powered: Status.cellOn
                         bars: Status.cellBars()
                         color: cellTile.ink
@@ -300,11 +293,12 @@ PanelWindow {
         }
         property Component tailscale: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 kind: "vpn"
                 id: tsTile
                 glyph: Component {
                     TailscaleIcon {
+                        dot: 9; gap: 5
                         connecting: Status.tailscaleConnecting
                         color: tsTile.ink
                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -320,7 +314,7 @@ PanelWindow {
         }
         property Component torch: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 icon: "flashlight-bold"
                 label: "Linterna"
                 available: false        // no torch LED exposed by the kernel yet
@@ -329,10 +323,11 @@ PanelWindow {
         property Component bt: Component {
             QuickTile {
                 id: btTile
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 kind: "white"
                 glyph: Component {
                     BtIcon {
+                        implicitWidth: 40; implicitHeight: 40
                         powered: Status.btOn
                         color: btTile.ink
                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -347,7 +342,7 @@ PanelWindow {
         }
         property Component translate: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 icon: "translate-bold"
                 label: "Traductor"
                 available: false        // no translator app yet
@@ -355,10 +350,11 @@ PanelWindow {
         }
         property Component rotation: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 id: rotTile
                 glyph: Component {
                     RotateIcon {
+                        implicitWidth: 40; implicitHeight: 40
                         powered: !Status.rotationLocked
                         color: rotTile.ink
                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -371,14 +367,14 @@ PanelWindow {
         }
         property Component alarm: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 icon: "alarm-bold"; label: "Alarma"
                 available: false
             }
         }
         property Component record: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 icon: "record-bold"; label: "Grabar"
                 // draw the area and it starts; again: it stops (Recorder.qml)
                 active: Recorder.active
@@ -390,10 +386,11 @@ PanelWindow {
         }
         property Component mic: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 id: micTile
                 glyph: Component {
                     MicIcon {
+                        implicitWidth: 40; implicitHeight: 40
                         powered: !Status.micMuted
                         color: micTile.ink
                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -407,17 +404,18 @@ PanelWindow {
         }
         property Component qr: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 icon: "qr-bold"; label: "QR"
                 available: false
             }
         }
         property Component awake: Component {
             QuickTile {
-                stretch: panel.tileStretch
+                stretch: panel.tileStretch; ratio: panel.tileRatio
                 id: awakeTile
                 glyph: Component {
                     CupIcon {
+                        implicitWidth: 40; implicitHeight: 40
                         powered: KeepAwake.on
                         color: awakeTile.ink
                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -427,6 +425,23 @@ PanelWindow {
                 // no dimming, lock or suspend while on (KeepAwake.qml)
                 active: KeepAwake.on
                 onTapped: KeepAwake.set(!KeepAwake.on)
+            }
+        }
+        property Component charge: Component {
+            QuickTile {
+                stretch: panel.tileStretch; ratio: panel.tileRatio
+                id: chargeTile
+                glyph: Component {
+                    BarGlyph {
+                        text: "\u{F0081}"       // nf-md-battery_80
+                        font.pixelSize: 40
+                        color: chargeTile.ink
+                    }
+                }
+                label: "Carga hasta el 80 %"
+                // stops charging at 80 % while on (ChargeLimit.qml)
+                active: ChargeLimit.on
+                onTapped: ChargeLimit.set(!ChargeLimit.on)
             }
         }
     }
@@ -439,8 +454,7 @@ PanelWindow {
     property var dragPlaces: []         // centres of the places in sight, by index
 
     function slot(i) {
-        const a = QuickOrder.top, b = a + QuickOrder.main
-        return i < a ? topSlots.itemAt(i) : i < b ? mainSlots.itemAt(i - a) : moreSlots.itemAt(i - b)
+        return i < QuickOrder.main ? mainSlots.itemAt(i) : moreSlots.itemAt(i - QuickOrder.main)
     }
     function tileOf(id) { return slot(QuickOrder.ids.indexOf(id)).tile }
     function tileBegin(id, p) {
@@ -450,7 +464,7 @@ PanelWindow {
         dragAt = p
         const all = progress > 1.5       // stage 1 shows only its own eight
         dragPlaces = QuickOrder.ids.map((_, i) => {
-            if (!all && (i < QuickOrder.top || i >= QuickOrder.top + QuickOrder.main)) return null
+            if (!all && i >= QuickOrder.main) return null
             const s = slot(i)
             return s.mapToItem(null, s.width / 2, s.height / 2)
         })
@@ -493,7 +507,9 @@ PanelWindow {
     readonly property int cardWidth: Math.min(width - 16, 560)
 
     readonly property real tileW: (card.width - 30) / 4
-    readonly property real tileH: Math.max(56, Math.round(tileW * 0.62))
+    // tall buttons; on its side the screen has no height for them
+    readonly property real tileRatio: height < 700 ? 0.62 : 0.72
+    readonly property real tileH: Math.max(56, Math.round(tileW * tileRatio))
     readonly property real tileStretch: panel.stretchPx / 4
 
     // The card: slides down from above the screen to just below the bar
@@ -529,7 +545,7 @@ PanelWindow {
                 id: sectTop
                 Layout.fillWidth: true
                 Layout.preferredHeight: topCol.implicitHeight * panel.e
-                clip: !panel.dragOn && !(Theme.neo && panel.e >= 1)      // a button may be moving to another row; the hard shadows
+                clip: panel.e < 1 && !panel.dragOn      // open: a pressed button grows past it; one may be moving to another row
                 opacity: panel.e
                 ColumnLayout {
                     id: topCol
@@ -557,6 +573,7 @@ PanelWindow {
                                 implicitHeight: panel.bigInk
                             }
                             Text {
+                                id: dateText
                                 text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
                                 font.family: Theme.barFont
                                 font.pixelSize: 15
@@ -564,44 +581,6 @@ PanelWindow {
                             }
                         }
                         Item { Layout.fillWidth: true }
-                        // the profile picture (already cut round); no file, no picture
-                        Image {
-                            id: avatar
-                            Layout.alignment: Qt.AlignVCenter
-                            Layout.topMargin: 10
-                            visible: status === Image.Ready
-                            source: "file://" + Quickshell.env("HOME") + "/.local/share/nx769j/avatar.png"
-                            sourceSize: Qt.size(160, 160)
-                            Layout.preferredWidth: 80
-                            Layout.preferredHeight: 80
-                            smooth: true
-                            asynchronous: true
-                            scale: 0.7 + 0.3 * Math.min(1, panel.e)
-                        }
-                    }
-                    // the row under the clock: its buttons as wide as the others'
-                    SectionCard {
-                        id: topCard
-                        // on its side the screen is too low for another row:
-                        // it goes up to the right of the clock
-                        readonly property bool beside: panel.height < 700
-                        Layout.preferredHeight: beside ? 0 : implicitHeight
-                        Layout.topMargin: beside ? -topCol.spacing : 0
-                        shownIn: panel.e > 0.3
-                        order: 0
-                        Row {
-                            id: topRow
-                            spacing: 10
-                            transform: Translate {
-                                x: topCard.beside ? topCard.width - topRow.width - (avatar.visible ? 106 : 0) : 0
-                                y: topCard.beside ? -topRow.height : 0
-                            }
-                            Repeater {
-                                id: topSlots
-                                model: QuickOrder.top
-                                QuickSlot { qp: panel; width: (topCard.width - 30) / 4; height: implicitHeight }
-                            }
-                        }
                     }
                     SectionCard {
                         shownIn: panel.e > 0.3
@@ -630,16 +609,16 @@ PanelWindow {
                 rowSpacing: 10
                 uniformCellWidths: true
 
-                Repeater { id: mainSlots; model: QuickOrder.main; QuickSlot { qp: panel; first: QuickOrder.top } }
+                Repeater { id: mainSlots; model: QuickOrder.main; QuickSlot { qp: panel } }
               }
             }
 
-            // ── Stage 2, below the buttons: more, and the power buttons ─
+            // ── Stage 2, below the buttons: more ─────────────────────────
             Item {
                 id: sectBottom
                 Layout.fillWidth: true
                 Layout.preferredHeight: bottomCol.implicitHeight * panel.e
-                clip: !panel.dragOn && !(Theme.neo && panel.e >= 1)      // a button may be moving to another row; the hard shadows
+                clip: panel.e < 1 && !panel.dragOn      // open: a pressed button grows past it; one may be moving to another row
                 opacity: panel.e
                 ColumnLayout {
                     id: bottomCol
@@ -659,46 +638,78 @@ PanelWindow {
                         uniformCellWidths: true
                         Repeater {
                             id: moreSlots
-                            model: QuickOrder.ids.length - QuickOrder.top - QuickOrder.main
-                            QuickSlot { qp: panel; first: QuickOrder.top + QuickOrder.main }
+                            model: QuickOrder.ids.length - QuickOrder.main
+                            QuickSlot { qp: panel; first: QuickOrder.main }
                         }
                       }
                     }
 
-                    // Restart and power off ask for a second tap, so a
-                    // stray touch cannot do them. Set apart from the
-                    // toggles above (different kind of button).
-                    SectionCard {
-                      shownIn: panel.e > 0.3
-                      order: 2
-                      Layout.topMargin: 8      // the power buttons a little apart
-                      RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-                        uniformCellSizes: true
-                        Repeater {
-                            model: [
-                                { key: "lock",   icon: "lock-bold",     label: "Bloquear" },
-                                { key: "reboot", icon: "reboot-bold",   label: "Reiniciar" },
-                                { key: "off",    icon: "shutdown-bold", label: "Apagar" },
-                            ]
-                            delegate: QuickTile {
-                                required property var modelData
-                                required property int index
-                                Layout.fillWidth: true
-                                implicitHeight: 60 + panel.tileStretch
-                                kind: "action"
-                                armed: panel.confirmKey === modelData.key
-                                icon: modelData.icon
-                                label: armed ? "¿Seguro?" : modelData.label
-                                onTapped: panel.power(modelData.key)
-                            }
-                        }
-                      }
-                    }
                     Item { implicitHeight: 0 }
                 }
             }
+        }
+    }
+
+    // ── Stage 2, the last row, at the very bottom of the screen ─────────
+    Item {
+        id: lastRow
+        x: sheet.x + 14
+        width: panel.cardWidth - 28
+        height: 60
+        y: panel.height - Theme.navHeight - 14 - height + 30 * (1 - panel.e)
+        visible: panel.e > 0
+        opacity: panel.e * (1 - Math.min(1, panel.subE * 1.6))
+        QuickDrag { panel: panel; enabled: !panel.subShown }
+        QuickRound {
+            id: powerButton
+            opacity: powerMenu.shown ? 0 : 1
+            anchors.right: parent.right
+            size: 60
+            ready: panel.e >= 0.9 && !panel.subShown
+            onTapped: powerMenu.open()
+            SymIcon { anchors.centerIn: parent; name: "shutdown-bold"; size: 38; color: powerButton.ink }
+        }
+        QuickRound {     // Hyprland's options: a menu grown out of it
+            id: hyprButton
+            opacity: hyprPanel.shown ? 0 : 1 - Math.max(fetchPanel.e, profilePanel.e)       // under its panel
+            anchors { right: powerButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            size: 50
+            dark: true
+            ready: panel.e >= 0.9 && !panel.subShown
+            onTapped: hyprPanel.openFrom(hyprButton)
+            BarGlyph {
+                anchors.centerIn: parent
+                text: "\u{F359}"        // nf-linux-hyprland
+                font.pixelSize: 27
+                color: hyprButton.ink
+            }
+        }
+        QuickRound {     // the profile picture, in a ring of the button's colour: the user's own panel (ProfilePanel.qml)
+            id: photoButton
+            anchors { right: hyprButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            size: 50
+            dark: true
+            opacity: fetchPanel.shown || profilePanel.shown ? 0 : 1 - hyprPanel.e
+            ready: panel.e >= 0.9 && !panel.subShown
+            onTapped: profilePanel.open()
+            ProfilePhoto { anchors { fill: parent; margins: 7 } }
+        }
+        QuickRound {     // a bar over the rest of the row: what fastfetch says (FetchPanel.qml)
+            id: fetchBar
+            opacity: fetchPanel.shown ? 0 : 1 - Math.max(profilePanel.e, hyprPanel.e)       // its corners would show under the panel's
+            anchors.verticalCenter: parent.verticalCenter
+            size: 50
+            width: photoButton.x - 12
+            dark: true
+            ready: panel.e >= 0.9 && !panel.subShown
+            onTapped: fetchPanel.open()
+            BarGlyph { x: 18; anchors.verticalCenter: parent.verticalCenter
+                       text: "\u{F303}"; font.pixelSize: 23; color: fetchBar.ink }     // Arch
+            Label { x: 54; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - x - 44; elide: Text.ElideRight
+                    text: fetchPanel.os || "Sistema"; font.pixelSize: 15; color: fetchBar.ink }
+            Icon { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                   text: "keyboard_arrow_up"; font.pixelSize: 24; color: fetchBar.ink }
         }
     }
 
@@ -754,22 +765,41 @@ PanelWindow {
         }
     }
 
-    // ── The bar's icons, sharp on the blur; gone with stage 2 ───────────
+    // ── The bar's icons, sharp on the blur ──────────────────────────────
+    // With stage 2 they come down to the date's line, a little bigger, their
+    // right end over the slider's; a button's own panel takes their place.
     BarIcons {
+        id: barIcons
         visible: panel.shown > 0 && opacity > 0
-        opacity: 1 - Math.min(1, panel.e / 0.4)
+        opacity: 1 - panel.e * Math.min(1, panel.subE * 1.6)
         numberK: panel.p1
-        anchors { right: parent.right; rightMargin: Theme.barPad }
-        y: (Theme.barHeight + Theme.barTop - height) / 2
+        readonly property real barY: (Theme.barHeight + Theme.barTop - height) / 2
+        readonly property real dateY: sheet.y + card.y + sectTop.y + topCol.y + clockRow.y + clockCol.y
+                                      + dateText.y + (dateText.height - height) / 2
+        readonly property real endX: sheet.x + sheet.width - 14 - 6     // the slider's end
+        x: panel.width - Theme.barPad + (endX - panel.width + Theme.barPad) * panel.clockT - width
+        y: barY + (dateY - barY) * panel.clockT
+        scale: 1 + 0.2 * panel.clockT
+        transformOrigin: Item.Right
     }
 
-    // the bar's cup, by the clock; gone with stage 2 like the icons
+    // The bar's cup, by the clock; with stage 2 it goes over to the icons on
+    // the right, first of them: one fades out, the other in
     BarGlyph {
         visible: KeepAwake.on && panel.shown > 0 && opacity > 0
-        opacity: 1 - Math.min(1, panel.e / 0.4)
+        opacity: 1 - Math.min(1, panel.e / 0.3)
         text: "\u{F0176}"                                   // coffee
-        x: panel.fromX + smallClock.implicitWidth + 6
+        x: panel.fromX + (panel.toX - panel.fromX) * panel.clockT + panel.clockW + 6
         y: (Theme.barHeight + Theme.barTop - height) / 2
+    }
+    BarGlyph {
+        visible: KeepAwake.on && panel.shown > 0 && opacity > 0
+        opacity: Math.max(0, (panel.e - 0.3) / 0.7) * barIcons.opacity
+        text: "\u{F0176}"
+        x: barIcons.x + barIcons.width * (1 - barIcons.scale) - 10 - width
+        y: barIcons.y + (barIcons.height - height) / 2
+        scale: barIcons.scale
+        transformOrigin: Item.Right
     }
 
     // ── The button under the finger ─────────────────────────────────────
@@ -816,11 +846,10 @@ PanelWindow {
     // ── a tap on Hyprland: its options ──────────────────────────────────
     HyprMenu {
         id: hyprPanel
-        toX: sheet.x
-        toW: panel.cardWidth
-        toY: sheet.y
-        tileW: panel.tileW
-        tileH: panel.tileH
+        toX: lastRow.x
+        toW: powerButton.x - 12        // the power button stays in sight
+        toBottom: lastRow.y + hyprButton.y + hyprButton.height
+        topLimit: sheet.y
     }
 
     // a pull that ended without its "let go" (the touch grab lost): never
@@ -838,14 +867,21 @@ PanelWindow {
         onTriggered: Status.refreshUsb()
     }
 
-    // ── Power buttons ───────────────────────────────────────────────────
-    property string confirmKey: ""
-    Timer { id: disarm; interval: 3000; onTriggered: panel.confirmKey = "" }
-    function power(key) {
-        if (key === "lock") { close(); Status.lock(); return }
-        if (confirmKey !== key) { confirmKey = key; disarm.restart(); return }
-        close()
-        if (key === "reboot") Status.reboot()
-        else Status.poweroff()
+    // ── The bar beside them: fastfetch ──────────────────────────────────
+    FetchPanel { id: fetchPanel; button: fetchBar; boxWidth: powerButton.x - 12 }     // the power button stays in sight
+
+    // ── The profile picture: the user's own panel ────────────────────────
+    ProfilePanel { id: profilePanel; button: photoButton; boxX: lastRow.x; boxWidth: powerButton.x - 12; onLeave: panel.close() }
+
+    // ── Power button: its options ───────────────────────────────────────
+    PowerMenu {
+        id: powerMenu
+        button: powerButton
+        onChosen: key => {
+            panel.close()
+            if (key === "lock") Status.lock()
+            else if (key === "reboot") Status.reboot()
+            else Status.poweroff()
+        }
     }
 }

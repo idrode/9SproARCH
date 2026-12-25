@@ -1,0 +1,4 @@
+# /etc/udev/rules.d/95-nx769j-charge-limit.rules
+# The video group (ander) may set the charge thresholds: the quick settings'
+# button "up to 80 %" (ChargeLimit.qml).
+ACTION=="add", SUBSYSTEM=="power_supply", KERNEL=="qcom-battmgr-bat", RUN+="/bin/sh -c 'cd /sys/class/power_supply/%k && chgrp video charge_control_start_threshold charge_control_end_threshold && chmod g+w charge_control_start_threshold charge_control_end_threshold'"

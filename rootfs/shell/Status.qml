@@ -117,8 +117,52 @@ Singleton {
                 root.barHidden = false
         }
     }
-    property real appDrawer: 0      // AppDrawer.qml coming down
-    readonly property real barOpacity: 1 - Math.min(1, Math.max(quickPanel, appDrawer) / 0.4)
+    readonly property real barOpacity: 1 - Math.min(1, quickPanel / 0.4)
+
+    // ── Where an app opens ──────────────────────────────────────────────
+    // Called before opening any app (dock, home screen, drawer, widgets).
+    // On an empty workspace reached by the overview or two fingers: back to
+    // the last one used that has windows, so the app goes to the right of
+    // the one there. The corner swipe (Gestures.home) is how the user asks
+    // for a new workspace: apps open in it, and it is then the last used.
+    property var usedWorkspaces: []     // ids, the last one shown first
+    property int ownWorkspace: -1       // the one shown, if apps stay in it though empty
+    property bool newAsked: false
+    function hasWindows(ws) { return !!(ws && ws.toplevels && ws.toplevels.values.length > 0) }
+    function newWorkspace() {
+        newAsked = true
+        newAskedEnd.restart()
+        // already on the first empty one: no workspace event will come
+        const now = Hyprland.focusedWorkspace
+        if (now && !hasWindows(now)) ownWorkspace = now.id
+        Hyprland.dispatch('hl.dsp.focus({ workspace = "empty" })')
+    }
+    Timer { id: newAskedEnd; interval: 1000; onTriggered: root.newAsked = false }
+    function sawWorkspace(id) {
+        if (!(id > 0)) return
+        usedWorkspaces = [id].concat(usedWorkspaces.filter(i => i !== id)).slice(0, 20)
+        ownWorkspace = newAsked || hasWindows(Hyprland.workspaces.values.find(w => w.id === id)) ? id : -1
+        newAsked = false
+    }
+    function joinWindows() {
+        const now = Hyprland.focusedWorkspace
+        if (!now || hasWindows(now) || now.id === ownWorkspace) return
+        const all = Hyprland.workspaces.values.filter(w => w.id > 0 && w.id !== now.id && hasWindows(w))
+        if (all.length === 0) return            // nothing open anywhere: here
+        const rank = w => { const i = usedWorkspaces.indexOf(w.id); return i < 0 ? 1000 + w.id : i }
+        all.sort((a, b) => rank(a) - rank(b))
+        Hyprland.dispatch('hl.dsp.focus({ workspace = ' + all[0].id + ' })')
+    }
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name === "workspacev2") root.sawWorkspace(parseInt(event.data))
+            // a window opened here: closing it does not send the next one away
+            else if (event.name === "openwindow" && Hyprland.focusedWorkspace
+                     && event.data.split(",")[1] === Hyprland.focusedWorkspace.name)
+                root.ownWorkspace = Hyprland.focusedWorkspace.id
+        }
+    }
 
     // ── Clock ───────────────────────────────────────────────────────────
     SystemClock { id: clock; precision: SystemClock.Minutes }
@@ -319,6 +363,26 @@ Singleton {
     function setKeyboard(on) {
         Quickshell.execDetached(["pkill", on ? "-USR2" : "-USR1", "-x", "wvkbd-mobintl"])
     }
+    // Another app in front, the one in use closed, or another workspace: the
+    // keyboard goes (it stayed if the new app had a text field in use) until
+    // a text field is tapped again (user request). No window in front
+    // (address "") does not count: the search of the app drawer does that.
+    property string typingIn: ""        // address of the last window in front
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            let gone = false
+            if (event.name === "activewindowv2") {
+                if (event.data === "") return
+                const last = root.typingIn
+                root.typingIn = event.data
+                gone = last !== "" && last !== event.data
+            } else if (event.name === "closewindow") gone = event.data === root.typingIn
+            else if (event.name === "workspacev2") gone = true
+            if (gone && root.keyboardShown) root.setKeyboard(false)
+        }
+    }
+    Component.onCompleted: if (typingIn === "" && Hyprland.activeToplevel) typingIn = Hyprland.activeToplevel.address
     FileView {
         id: kbdState
         path: Quickshell.env("XDG_RUNTIME_DIR") + "/wvkbd-visible"

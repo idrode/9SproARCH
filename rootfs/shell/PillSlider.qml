@@ -12,7 +12,7 @@ Item {
     property real stretch: 0
     signal moved(real v)
 
-    implicitHeight: 44 + stretch
+    implicitHeight: 56 + stretch
 
     // the track follows the finger without delay, other changes animate
     property bool dragging: drag.pressed
@@ -26,7 +26,7 @@ Item {
     MoonIcon {
         id: ico
         anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
-        size: 26
+        size: 32
         color: Theme.fg
         level: s.frac
     }
@@ -39,7 +39,7 @@ Item {
         readonly property real gap: 5
         readonly property real usable: width - handleW
         readonly property real hx: s.frac * usable
-        readonly property real th: 16 + s.stretch / 3      // track thickness
+        readonly property real th: 32 + s.stretch / 3      // track thickness
 
         Rectangle {     // active part
             anchors.verticalCenter: parent.verticalCenter
@@ -58,17 +58,17 @@ Item {
             border { width: Theme.line(0); color: Theme.ink }
             color: Theme.qsTrack
             Rectangle {     // stop dot at its end
-                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                width: 4; height: 4; radius: Theme.r(2)
+                anchors { right: parent.right; rightMargin: 13; verticalCenter: parent.verticalCenter }
+                width: 6; height: 6; radius: Theme.r(3)
                 color: Theme.edge(s.fill)
-                visible: parent.width > 18
+                visible: parent.width > 32
             }
         }
         Rectangle {     // handle
             anchors.verticalCenter: parent.verticalCenter
             x: track.hx
             width: track.handleW
-            height: 34 + s.stretch / 2
+            height: 50 + s.stretch / 2
             radius: Theme.r(width / 2)
             color: Theme.edge(s.fill)
             Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }

@@ -58,7 +58,7 @@ PanelWindow {
         drawer.close()
         recents.close()
         if (Status.keyboardShown) Status.setKeyboard(false)
-        Hyprland.dispatch('hl.dsp.focus({ workspace = "empty" })')
+        Status.newWorkspace()
     }
     function back() {
         if (island.expanded) { island.close(); return }

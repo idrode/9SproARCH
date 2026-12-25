@@ -6,15 +6,14 @@ import QtQuick
 
 // The order of the quick settings' buttons (QuickPanel.qml), changed by
 // dragging them and kept in ~/.local/state/nx769j-quick.json. One list for
-// all the rows: the first `top` go under the clock, the next `main` are stage
-// 1, the rest come below. The power buttons are apart, always last.
+// all the rows: the first `main` are stage 1, the rest come below. The Hyprland
+// and power buttons are apart, in the last row.
 Singleton {
     id: root
-    readonly property int top: 1
     readonly property int main: 8
-    readonly property var defaults: ["hypr",
+    readonly property var defaults: [
         "usb", "wifi", "cell", "tailscale", "torch", "bt", "translate", "rotation",
-        "alarm", "record", "mic", "qr", "awake"]
+        "alarm", "record", "mic", "qr", "awake", "charge"]
     property var ids: defaults
 
     function move(from, to) {

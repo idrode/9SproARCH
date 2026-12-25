@@ -22,15 +22,16 @@ ShellRoot {
             required property var modelData
             StatusBar { screen: perScreen.modelData }
             Wallpaper { screen: perScreen.modelData }   // at the bottom, under everything
-            Home { id: homeScreen; screen: perScreen.modelData }   // apps and folders over the wallpaper
+            Home { id: homeScreen; screen: perScreen.modelData; drawer: drawer; panel: panel }   // apps and folders over the wallpaper
             Island { id: island; screen: perScreen.modelData }
             QuickPanel { id: panel; screen: perScreen.modelData }
             AppDrawer { id: drawer; screen: perScreen.modelData }
             SelectionMenu { screen: perScreen.modelData }
             SelectionHandles { screen: perScreen.modelData }
             NavBar { screen: perScreen.modelData }
-            Dock { screen: perScreen.modelData; gestures: gestures }
-            Dock { id: floatingDock; screen: perScreen.modelData; floating: true; gestures: gestures }
+            Dock { screen: perScreen.modelData; gestures: gestures; sheet: dockSheet }
+            Dock { id: floatingDock; screen: perScreen.modelData; floating: true; gestures: gestures; sheet: dockSheet }
+            DockMoreSheet { id: dockSheet; screen: perScreen.modelData }     // which apps the dock shows sideways
             DockDragLayer { screen: perScreen.modelData }   // an icon on its way to / from the dock
             Recents { id: recents; screen: perScreen.modelData }
             // Last: on top of the other overlays (only its edge strips take input).

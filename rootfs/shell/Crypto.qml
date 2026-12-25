@@ -77,7 +77,7 @@ Singleton {
     Timer { id: watchAgain; interval: 15000; onTriggered: if (root.waiting > 0) watcher.running = true }
 
     // opens the app on a coin (or brings it to the front)
-    function open(symbol) { Quickshell.execDetached([app].concat(symbol ? ["--symbol=" + symbol] : [])) }
+    function open(symbol) { Status.joinWindows(); Quickshell.execDetached([app].concat(symbol ? ["--symbol=" + symbol] : [])) }
 
     // The coins' icons (CoinBadge.qml), from hyperV's own cache; those not
     // there yet are fetched by scripts/coin-icons.sh.

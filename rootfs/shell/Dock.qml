@@ -4,9 +4,12 @@ import Quickshell.Hyprland
 import QtQuick
 
 // Android-like dock: a row of app icons at the bottom of the screen.
-// A tap opens the app on the workspace shown; a long press picks the icon
+// A tap opens the app (where: Status.joinWindows); a long press picks the icon
 // up: along the dock to move it, out of it to remove it. Apps come in from
 // the app drawer the same way (DockApps.qml: the list and the drag).
+// Sliding it sideways shows more apps (DockApps.more) and, last, a "+" that
+// opens the sheet to choose them (DockMoreSheet.qml; so does a long press on
+// one of them). Hidden, it goes back to the fixed ones.
 //
 //   floating: false .. shown only on an empty workspace (the "home"
 //                      gesture goes to one); hidden while there are windows.
@@ -34,6 +37,7 @@ PanelWindow {
     // Gestures.qml: a swipe up that starts on the dock is the bottom edge's
     // (overview, or up then sideways to walk the windows), not a tap.
     property var gestures: null
+    property var sheet: null                // DockMoreSheet.qml
     readonly property int swipeStart: 12    // px up that make it a swipe
     readonly property bool pinned: !floating && Status.dockPinned
     // The home dock only on an empty workspace: behind tiled windows it
@@ -45,6 +49,19 @@ PanelWindow {
     // dockShown, not dockPinned: shows once the window has made room,
     // hides before the room is given back (Status.qml)
     // an icon on its way here from the drawer brings the dock up too
+    // as the home screen and the drawer do: terminal tools in a kitty window
+    function launch(entry) {
+        if (!entry) return
+        slideTo(0)          // back to the fixed ones, also when the dock stays (pinned)
+        Status.joinWindows()
+        if (entry.runInTerminal)
+            Quickshell.execDetached({
+                command: ["kitty", "--directory", entry.workingDirectory || Quickshell.env("HOME")].concat(entry.command),
+                workingDirectory: entry.workingDirectory
+            })
+        else
+            entry.execute()
+    }
     property bool shown: !floating && (workspaceEmpty || Status.dockShown
                                        || (DockApps.showing && DockApps.host === root))
 
@@ -79,6 +96,35 @@ PanelWindow {
         const k = DockApps.from >= 0 && index > DockApps.from ? index - 1 : index
         return DockApps.over && k >= DockApps.target ? k + 1 : k
     }
+    // ── Sliding sideways ────────────────────────────────────────────────
+    property real slide: 0                  // px the row has moved to the left
+    readonly property real cellW: pitch(count)
+    readonly property int total: DockApps.ids.length + DockApps.more.length + 1     // and the "+"
+    readonly property real maxSlide: Math.max(0, total - Math.max(1, count)) * cellW
+    property real _slideFrom: 0
+    property real _dx0: 0
+    property var _track: []                 // the last 100 ms of the finger, for its speed
+    NumberAnimation { id: slideAnim; target: root; property: "slide"
+                      duration: 340; easing.type: Easing.OutCubic }
+    function slideTo(v) { slideAnim.stop(); slideAnim.to = v; slideAnim.start() }
+    function panBegin(dx) { slideAnim.stop(); _slideFrom = slide; _dx0 = dx; _track = [] }
+    function panMove(dx) {
+        const v = _slideFrom - (dx - _dx0)
+        slide = v < 0 ? v * 0.3 : v > maxSlide ? maxSlide + (v - maxSlide) * 0.3 : v    // stiff past the ends
+        const now = Date.now()
+        _track = _track.filter(s => now - s.t < 100).concat([{ t: now, x: dx }])
+        if (floating) hideTimer.restart()
+    }
+    function panEnd() {
+        const now = Date.now(), t = _track.filter(s => now - s.t < 100)
+        const v = t.length > 1 ? (t[0].x - t[t.length - 1].x) / Math.max(16, now - t[0].t) : 0   // px/ms
+        slideTo(Math.max(0, Math.min(maxSlide, Math.round((slide + v * 220) / cellW) * cellW)))  // on a whole icon
+    }
+    // an icon being carried: the places are those of the fixed ones
+    readonly property bool carrying: hosting && DockApps.moved
+    onCarryingChanged: if (carrying) slideTo(0)
+    onMaxSlideChanged: if (!hosting && slide > maxSlide) slideTo(maxSlide)
+
     // this window on the screen: both docks end at the bottom bar's top
     readonly property real originY: screen ? screen.height - Theme.navHeight - height : 0
     // the place under a screen point, -1 off the dock (some margin above)
@@ -144,6 +190,10 @@ PanelWindow {
         if (shown) { closeAnim.stop(); openAnim.start() }
         else       { openAnim.stop(); closeAnim.start() }
     }
+    Connections {
+        target: plate
+        function onVisibleChanged() { if (!plate.visible) { slideAnim.stop(); root.slide = 0 } }
+    }
     Component.onCompleted: {
         plate.p = shown ? 1 : 0
         if (!floating) DockApps.homeDock = root
@@ -152,18 +202,23 @@ PanelWindow {
     // A touch on the dock that may become a swipe. moved(): true once it is one.
     component Swipe: QtObject {
         property bool on: false         // it is a swipe (kept until the next press)
+        property bool pan: false        // it slides the row sideways
         property bool still: true       // has not left the place of the press
         property point from
-        function press(p) { on = false; still = true; from = p }
+        function press(p) { on = false; pan = false; still = true; from = p }
         function moved(p) {
             const dx = p.x - from.x, up = from.y - p.y
             if (Math.hypot(dx, up) > root.swipeStart) still = false
+            if (!on && !pan && root.maxSlide > 0 && Math.abs(dx) > root.swipeStart && Math.abs(dx) > Math.abs(up)) {
+                pan = true; root.panBegin(dx)
+            }
+            if (pan) { root.panMove(dx); return true }
             if (!on && root.gestures && up > root.swipeStart) { on = true; root.gestures.swipeBegin() }
             if (on) root.gestures.swipeMove(dx, up)
             return on
         }
-        function release() { if (on) root.gestures.swipeEnd() }
-        function cancel()  { if (on) root.gestures.swipeCancel() }
+        function release() { if (pan) root.panEnd(); else if (on) root.gestures.swipeEnd() }
+        function cancel()  { if (pan) root.panEnd(); else if (on) root.gestures.swipeCancel() }
     }
 
     // The plate's margins and the gap under it: only the swipe.
@@ -199,8 +254,18 @@ PanelWindow {
         border { width: Theme.line(0); color: Theme.ink }
         HardShadow { off: 5 }
 
+        // The window onto the row: inside the plate's margins, where its round
+        // corners do not reach the icons.
         Item {
-            anchors.fill: parent
+            x: Theme.dockPad
+            width: parent.width - 2 * Theme.dockPad
+            height: parent.height
+            clip: root.maxSlide > 0 && !root.hosting
+
+            Item {
+            id: row
+            x: -root.slide
+            height: parent.height
 
             Repeater {
                 // ScriptModel: a change of order moves the icons, it does not
@@ -224,7 +289,7 @@ PanelWindow {
                     }
                     width: cell
                     height: plate.height
-                    x: Theme.dockPad + root.place(index) * cell
+                    x: root.place(index) * cell
                     Behavior on x { enabled: root.hosting; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
                     AppIcon {
@@ -232,7 +297,7 @@ PanelWindow {
                         anchors.centerIn: parent
                         width: Math.min(Theme.dockIcon, slot.cell - 12)
                         icon: slot.entry ? slot.entry.icon : ""
-                        scale: touch.held ? 1.15 : touch.pressed ? 0.85 : 1
+                        scale: touch.held ? 1.15 : touch.pressed && !swipe.pan ? 0.85 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }
 
@@ -251,9 +316,72 @@ PanelWindow {
                         onPositionChanged: m => { const p = at(m); if (held) DockApps.move(p.x, p.y); else swipe.moved(p) }
                         onReleased: { if (held) DockApps.end(); else swipe.release(); held = false }
                         onCanceled: { if (held) DockApps.cancel(); else swipe.cancel(); held = false }
-                        onClicked: { if (swipe.on) return; if (slot.entry) slot.entry.execute(); root.hide() }
+                        onClicked: { if (swipe.on || swipe.pan) return; root.launch(slot.entry); root.hide() }
                     }
                 }
+            }
+
+            // the other apps, and the "+" (modelData "")
+            Repeater {
+                model: ScriptModel { values: DockApps.more.concat([""]) }
+
+                Item {
+                    id: extra
+                    required property string modelData
+                    required property int index
+                    readonly property bool plus: modelData === ""
+                    readonly property var entry: {
+                        DesktopEntries.applications.values.length;
+                        return plus ? null : DesktopEntries.byId(modelData);
+                    }
+                    x: (DockApps.ids.length + index) * root.cellW
+                    width: root.cellW
+                    height: plate.height
+                    visible: !root.hosting
+
+                    Item {
+                        anchors.centerIn: parent
+                        width: Math.min(Theme.dockIcon, extra.width - 12)
+                        height: width
+                        scale: extraTouch.pressed && !extraSwipe.pan ? 0.85 : 1
+                        Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        AppIcon {
+                            anchors.fill: parent
+                            visible: !extra.plus
+                            icon: extra.entry ? extra.entry.icon : ""
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: extra.plus
+                            radius: Theme.r(width * 0.2237)
+                            color: Theme.pick("#1c1c1e", Theme.white)
+                            border { width: Theme.line(1); color: Theme.edge("#26ffffff") }
+                            Icon { anchors.centerIn: parent; text: "add"; font.pixelSize: 34; color: Theme.fg }
+                        }
+                    }
+                    MouseArea {
+                        id: extraTouch
+                        anchors.fill: parent
+                        pressAndHoldInterval: 380
+                        preventStealing: true
+                        property bool held: false
+                        function at(m) { const p = mapToItem(null, m.x, m.y); return Qt.point(p.x, p.y + root.originY) }
+                        function choose() { if (root.sheet) root.sheet.show(); root.hide() }
+                        Swipe { id: extraSwipe }
+                        onPressed: m => { held = false; extraSwipe.press(at(m)) }
+                        onPressAndHold: if (extraSwipe.still) held = true
+                        onPositionChanged: m => { if (!held) extraSwipe.moved(at(m)) }
+                        // on lift: the sheet must not come up under the finger
+                        onReleased: { if (held) choose(); else extraSwipe.release() }
+                        onCanceled: { held = false; extraSwipe.cancel() }
+                        onClicked: {
+                            if (held || extraSwipe.on || extraSwipe.pan) return
+                            if (extra.plus) { choose(); return }
+                            root.launch(extra.entry); root.hide()
+                        }
+                    }
+                }
+            }
             }
         }
     }

@@ -55,6 +55,99 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-25 (later): the Hyprland panel opens from the last row, upwards (on the phone)
+
+- `HyprMenu.qml`, `QuickPanel.qml`, user request: it grows up from the Hyprland button like fastfetch's, the profile's and power's panels (same place, width, border and dimming; the power button stays in sight, the card no longer fades). `toY` is gone: `toBottom` and `topLimit`. The button's icon has no outline: thinner.
+- Checked with screenshots (home page, border page, half open), opened by IPC. Not checked: touch, neo, landscape. Backups `*.bak-2026-12-25-hyprabajo`.
+
+### 2026-12-25: the dock slides sideways to more apps (on the phone)
+
+- `Dock.qml`: a sideways drag slides the row (snaps to whole icons); after the 4 fixed apps come `DockApps.more` and a "+". The "+", or a long press on one of the extra apps, opens the new `DockMoreSheet.qml`: a grid of every app, a tap puts it in or out, the number is its place. Hidden, or once an app is opened from it, the dock goes back to the fixed ones; an icon being dragged does so too.
+- The list is `~/.local/state/nx769j-dock-more.json` (written on the first change; default Infinite Fusion, Firefox, Fondos, hyperV). A fixed app is not repeated in it.
+- Checked in a copy of the shell in a headless cage (slide, snap, sheet, toggling), driven from QML. Not checked: touch, the drag to / from the dock, neo, landscape. After the hot reload `qs ipc` answered "Not ready to accept queries yet" (not known whether it did before); a qs restart should clear it. Backups `*.bak-2026-12-25-dockscroll`.
+
+### 2026-12-24 (later): an app opened from an empty workspace goes to the right of the last one (on the phone)
+
+- `Status.joinWindows()` is back, called by every launcher (dock, home screen, drawer, price and music widgets), with one difference: a workspace made by the corner swipe (`Status.newWorkspace()`), or one where a window already opened while shown, keeps its apps. Only an empty workspace reached by the overview or two fingers sends the app to the last used workspace with windows, in a new column on the right. User request.
+- Tested with `hyprctl taptest`: dock then home icon, and home icon then dock after the corner swipe. Not tested: the drawer and the widgets. An app with a single window (Telegram) goes to the window it already has. Not in the repo: the music widget's line (`Media.qml` here is older). Backups `*.bak-2026-12-24-derecha`.
+
+### 2026-12-24: apps open on the workspace shown, from everywhere (on the phone)
+
+- `nx769j.lua`: `misc.initial_workspace_tracking = 0`. By default the first window could go to the workspace where qs was started. Dock, home screen and app drawer now all open on the workspace shown.
+- `Dock.qml`: terminal tools (Terminal=true) open in kitty, as from the home screen and the drawer.
+- Tried and undone the same day at the user's request: the corner swipe showing the home screen over the windows (`Status.homeOver`), and apps opened on an empty workspace joining the last one with windows (`Status.joinWindows()`). It felt like having only one workspace. The corner swipe goes to an empty workspace again. That version is in `*.bak-2026-12-24-deshecho`.
+
+### 2026-12-23 (23:59, profile): the profile picture opens the user's own panel (on the phone)
+
+- `ProfilePanel.qml` (new, on `GrowPanel.qml`): picture, name, number (hidden until tapped), a contact QR (vCard, `qr.js`), the next three calendar events and the last three notifications. The pencil: name, number and picture (newest of `~/Pictures`, `~/DCIM`, `~/Downloads`). User request.
+- `Profile.qml` (new singleton): `~/.local/share/nx769j/profile.json` (mode 600) and `avatar.png` there, cut to 512 px with `vips thumbnail --crop attention`; the first picture is kept as `avatar-original.png`. The name is only the one shown, not the login. `ProfilePhoto.qml` (new) draws it round.
+- `GrowPanel.qml`: `boxX`, `lift` (up, over the keyboard, while typing) and a height that changes smoothly.
+- Tested with simulated touches (a photo, typing, saving, the QR drawn but not scanned). In a QML type, `left` / `right` / `top` / `bottom` cannot be property names (FINAL). Backups `*.bak-2026-12-23-perfil`.
+
+### 2026-12-23 (23:59, icons): the bar's icons stay in the full quick settings (on the phone)
+
+- `QuickPanel.qml`: with stage 2 the bar's icons no longer fade: they come down to the date's line, on the right, 1.2 times as big, ending where the brightness slider ends. They give way to a button's own panel. The cup (`KeepAwake`) leaves the clock and joins them, first on their left. User request. Backup `QuickPanel.qml.bak-2026-12-23-iconosbar`.
+
+### 2026-12-23 (23:59, last): fastfetch in the quick settings (on the phone)
+
+- `FetchPanel.qml` (new): a dark bar over the rest of the last row opens a small panel with what `fastfetch` says (the user's own config, no logo; "Terminal" left out), asked each time the quick settings open. User request.
+- `GrowPanel.qml` (new): the growing panel that was in `PowerMenu.qml`, now shared by both. The profile picture is 36 px in its 50 px button (thicker ring).
+- Hot reload with a new file fails the first time ("is not a type"): `touch QuickPanel.qml` loads it, no need to restart qs. Backups `*.bak-2026-12-23-fetch`.
+
+### 2026-12-23 (23:59, later): the Hyprland button goes beside the power one (on the phone)
+
+- `QuickPanel.qml`: Hyprland's options open from a round button (50 px) left of the power button (60 px) in the last row; both are the new `QuickRound.qml`. The row under the clock is gone, and "hypr" is no longer in `QuickOrder.qml` (a saved order drops it by itself): it cannot be dragged. User request.
+- Then (user request): the Hyprland button is dark with a white icon (`dark` in `QuickRound.qml`), the power icon is 38 px (was 28), and left of them the profile picture is back, 42 px in a 50 px button of the same dark colour; a tap on it does nothing yet. Backups `*.bak-2026-12-23-foto`.
+- An inline `component` at the end of `QuickPanel.qml` did not load ("is not a type"), hence the file. Backups `*.bak-2026-12-23-hypr`.
+
+### 2026-12-23 (23:59): quick settings: thicker brightness slider, no profile picture (on the phone)
+
+- `PillSlider.qml`: track 32 px (was 16), handle 50 (was 34), moon 32 (was 26). `QuickPanel.qml`: the picture beside the clock is gone (its file, `~/.local/share/nx769j/avatar.png`, is kept). User request. Backups `*.bak-2026-12-23-brillo`.
+
+### 2026-12-23 (23:55): quick settings: rounder when off, bigger icons, over the keyboard (on the phone)
+
+- `QuickPanel.qml` / `QuickTile.qml`: buttons 0.72 as tall as wide (was 0.82). Off is no longer smaller but rounder: corner 0.5 of the height (a pill), on 0.32 (was 0.4 for both). Icons 40 px (were 30). User request.
+- The blur covers the on-screen keyboard too: `nx769j.lua` gives the quick settings' layer `order = -1` (the call, the alarm, notifications and the volume -2). In Hyprland 0.57 the lower number is drawn on top. While a Wi-Fi password or Bluetooth PIN is typed in it, the panel goes down to the Top layer, so the keyboard is over it.
+- Backups `*.bak-2026-12-23-redondos`, `nx769j.lua.bak-2026-12-23-orden`.
+
+### 2026-12-23 (23:45): quick settings: taller buttons, a power button with its own panel (on the phone)
+
+- `QuickPanel.qml`: buttons 0.82 as tall as wide (`tileRatio`; was 0.62, kept on its side for lack of height). `QuickTile.qml`: those that are off are drawn at 88 %. User request.
+- The row Bloquear / Reiniciar / Apagar is gone. At the very bottom of the screen (stage 2), a round power button at the right end opens `PowerMenu.qml` (new), which grows out of it with the three options; restart and power off still ask for a second tap (3 s).
+- The rows no longer clip once open: a pressed button grew past the edge and was cut.
+- Tested with simulated touches up to the first tap on Reiniciar; lock, restart and power off themselves not run. Not seen: neo, on its side. Backups `*.bak-2026-12-23-power`.
+
+### 2026-12-23 (23:35): quick settings with a swipe down on the home screen (on the phone)
+
+- `Home.qml`: a swipe down on an empty place of the home screen pulls the quick settings down with the finger (a longer pull, the second stage), as the bar's right part still does; `shell.qml` passes `panel`. User request.
+- `AppDrawer.qml`: the search field is 482 px wide, in line with the icons' sides (was 526), and 32 px below the sheet's top (was 16).
+- Tested with `hyprctl touchtest`. Backups `*.bak-2026-12-23-rapidos`.
+
+### 2026-12-23 (23:25): app drawer up to the windows' top, icons as on the home screen (on the phone)
+
+- `AppDrawer.qml`: the sheet stops at the top edge of the windows (`sheetTop`; if `gaps_out` changes in `nx769j.lua`, change it there), so the status bar and the island stay in sight and no longer fade (`Status.appDrawer` is gone; `StatusBar.qml`). Only what the sheet covers is blurred (`ClippingRectangle`), not the whole screen. User request.
+- The search field goes from side to side, as wide as the windows (526 px, was 420; at most 720 on its side).
+- Icons at `Theme.homeIcon` (76, were 52; `Theme.appIcon` is gone), rows of 118 as on the home screen, more columns with the phone on its side.
+- Checked with screenshots and simulated touches in the dark theme, upright. Not seen: neo, on its side. Backups `*.bak-2026-12-23-iconosgrandes`.
+
+### 2026-12-23 (23:10): the app drawer is a sheet from the bottom edge (on the phone)
+
+- `AppDrawer.qml`: a sheet, round on top, that slides up from the bottom edge with the finger over the blurred screen (it used to fade in in place). Swipe down on the apps (list at its top) or the search field: it goes down with the finger, 1:1. A flick goes where it points; let go slowly, a quarter of the way decides. User request.
+- The pull is a `PointHandler` (watches, no grab) in an item over the icons: under them, or straight in the window, it got no touches. While it pulls, the list is not `interactive` and the icons do not open. `Home.qml` passes a `gain`, so the sheet is full when the finger gets to the top.
+- Fixed on the way: a tap under the last row did not close it, and a tap on the search text did not bring the keyboard.
+- Tested with `hyprctl touchtest` / `taptest`: up, down, flicks, a scrolled list. Not with a finger, nor in the neo theme. Backups `*.bak-2026-12-23-panel`.
+
+### 2026-12-23 (23:00): the keyboard goes when the app changes (on the phone)
+
+- `Status.qml`: with the on-screen keyboard up, another window in front, the window in use closed, or another workspace hides it (Hyprland's `activewindowv2`, `closewindow`, `workspacev2`), until a text field is tapped again. Before, wvkbd kept it if the new app had a text field in use. User request.
+- Tested with a second kitty window (`hyprctl taptest`, `focuscolumn`): tap shows it, switching hides it, coming back leaves it hidden, tapping shows it, closing hides it. Same edit in `rootfs/shell/`. Backup `Status.qml.bak-2026-12-23-teclado`.
+
+### 2026-12-23 (22:50): app drawer with a swipe up on the home screen (on the phone)
+
+- The app drawer opens with a swipe up on an empty place of the home screen (`Home.qml`, the `empty` MouseArea; the drawer follows the finger), no longer by pulling down left of the island: that pull zone is gone (`AppDrawer.qml`, `Theme.islandLeft`). User request.
+- Over an open app there is no gesture for it: only `qs ipc call drawer open`.
+- `Home` takes `drawer` in `shell.qml`. The same edits were made in `rootfs/shell/`; other live changes of today in those files are not copied here. Backups `*.bak-2026-12-23-cajon`.
+
 ### 2026-12-23 (20:20): our own Teléfono and Mensajes (from the laptop)
 
 - New `apps/telefono/` (Rust + QML): calls and SMS in one program, `~/.local/bin/nx769j-telefono` (`--mensajes`, `--daemon`; see its README). The user service `nx769j-telefono` replaces `nx769j-call-bridge` and `nx769j-chatty` (both disabled; **never run Chatty beside it: both take the SMS out of the modem**). GNOME Calls and Chatty stay installed, hidden from the drawer; the dock has the new ones; their history was imported. Contactos calls and writes with them.
@@ -107,6 +200,13 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - `nx769j-greeter` (`finger.rs`): a mark over the sensor while the keypad is hidden, a finger on it draws the light and unlocks. Paused with the keypad open; not after 5 wrong fingers nor with the PIN blocked, until the PIN or the password. The login after a boot still asks for the password.
 - A finger must stay still 100 ms on the sensor (swipes do not count) and the panel must be on.
 - Backup on the phone: `nx769j-greeter.bak-2026-12-23-huella`. The logs show no suspend nor 5 failures in a row yet, and no reboot with the service enabled.
+
+### 2026-12-22 (19:05): charge up to 80 %, a quick settings button (from the laptop)
+
+- New `ChargeLimit.qml` (singleton, `qs ipc call chargelimit set|get|read`) and the button `charge` in `QuickPanel.qml` / `QuickOrder.qml` (last place). On = thresholds 75/80, off = 95/100, in `qcom-battmgr-bat/charge_control_{start,end}_threshold`. State in `~/.local/state/nx769j-charge-limit`; written again when the shell starts and when a charger is plugged in, since the kernel forgets it on reboot.
+- New `udev/95-nx769j-charge-limit.rules`: the video group may write both files.
+- Checked: with the end at 65 % and the battery at 69 % the charge stopped within 6 s (1.3 A to ~0) and came back with 75/80; the button's state on and off over IPC. Not checked: a finger on the button, a reboot, stopping at 80 % while suspended (the kernel holds the charge itself, so it may need to be awake).
+- Backups on the phone: `QuickPanel.qml` and `QuickOrder.qml` `.bak-2026-12-22-carga`.
 
 ### 2026-12-21 (23:10): bigger round PIN keys (on the phone)
 

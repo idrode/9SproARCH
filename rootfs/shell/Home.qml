@@ -46,6 +46,8 @@ Scope {
     id: root
 
     required property var screen
+    required property var drawer    // app drawer: a swipe up on an empty place
+    required property var panel     // quick settings: a swipe down there
 
     property var items: []
     // the screen as the grid sees it (the home layer's size)
@@ -320,6 +322,7 @@ Scope {
     }
     function launch(entry) {
         if (!entry) return
+        Status.joinWindows()
         if (entry.runInTerminal)
             Quickshell.execDetached({
                 command: ["kitty", "--directory", entry.workingDirectory || Quickshell.env("HOME")].concat(entry.command),
@@ -577,11 +580,32 @@ Scope {
             border.width: Theme.line(0); border.color: Theme.ink
         }
 
-        // a long press on an empty place: a widget there
+        // an empty place: a long press, a widget there; a swipe up, the app
+        // drawer; down, the quick settings; both follow the finger
+        // (AppDrawer.qml, QuickPanel.qml)
         MouseArea {
+            id: empty
             anchors.fill: parent
             pressAndHoldInterval: 500
-            onPressAndHold: m => { const c = root.cellAt(m.x, m.y); if (c) root.newWidget(c) }
+            readonly property int pullStart: 12     // px up or down before it is a swipe
+            property point from
+            property var pulling: null              // what the swipe moves: drawer or panel
+            property bool spent: false              // sideways or held: not a swipe any more
+            function finish() { const p = pulling; pulling = null; if (p) p.dragEnd() }
+            onPressed: m => { from = Qt.point(m.x, m.y); pulling = null; spent = false }
+            onPositionChanged: m => {
+                const dx = Math.abs(m.x - from.x), up = from.y - m.y
+                if (!pulling && !spent) {
+                    if (up > pullStart && up > dx) { pulling = root.drawer; pulling.dragStart(Math.max(1, Math.min(2.5, root.sh / Math.max(1, from.y - Theme.barHeight)))) }
+                    else if (-up > pullStart && -up > dx) { pulling = root.panel; pulling.dragStart() }
+                    else if (dx > 2 * pullStart) spent = true
+                }
+                if (pulling === root.drawer) pulling.dragMove(up - pullStart)
+                else if (pulling) pulling.dragMove(-up - pullStart)      // px down
+            }
+            onReleased: finish()
+            onCanceled: finish()
+            onPressAndHold: m => { if (pulling) return; spent = true; const c = root.cellAt(m.x, m.y); if (c) root.newWidget(c) }
         }
 
         Repeater {

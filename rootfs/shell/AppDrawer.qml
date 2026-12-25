@@ -1,20 +1,22 @@
-// App drawer (a rofi of its own): pull down on the left part of the status
-// bar (left of the island) and the screen blurs as it comes down with your
-// finger, showing every installed app (desktop entries) in a grid with a
+// App drawer (a rofi of its own): swipe up on an empty place of the home
+// screen (Home.qml hands the swipe over) and it comes up from
+// the bottom edge as a sheet of frosted glass, with your finger, as far as the
+// top of the windows (the status bar and the island stay in sight), showing every installed app (desktop entries) in a grid with a
 // search field on top. Tap an app to open it (a terminal tool opens in
 // a kitty window); tap the search field to type
 // (it shows the keyboard), the list filters as you type and Enter opens the
 // first match. Long press an app and drag it to the dock to add it there
-// (the drawer gives way as the icon moves; DockApps.qml). Push it back up from the search field, tap the empty
+// (the drawer gives way as the icon moves; DockApps.qml). Swipe down (on the apps: with the list at its top) and the
+// sheet goes back down with the finger; or tap the empty
 // space or swipe back to close.
 //
 // Same trick as the quick settings for the blur: a still capture of the
 // screen taken when the pull starts, blurred by the progress.
 //
-// One full-screen transparent layer: closed, its input mask is only the
-// pull zone on the bar.
+// One full-screen transparent layer: closed, its input mask is empty.
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Widgets
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -27,7 +29,11 @@ PanelWindow {
     property bool dragging: false
     property real _dragFrom: 0
     readonly property bool expanded: progress > 0
-    readonly property real travel: 260          // finger distance to open
+    // where the sheet stops: the top edge of the windows (nx769j.lua: their
+    // gaps_out below the bar's reserved room; none with the bar hidden)
+    readonly property real sheetTop: Math.round(Theme.barHeight * Status.barZoneP) + Theme.pick(6, 10)
+    readonly property real span: Math.max(1, height - sheetTop)   // what it travels
+    property real gain: 1                       // sheet px per finger px
     NumberAnimation { id: openAnim; target: drawer; property: "progress"; to: 1
                       duration: 380; easing.type: Easing.OutCubic }
     NumberAnimation { id: closeAnim; target: drawer; property: "progress"; to: 0
@@ -48,6 +54,11 @@ PanelWindow {
         query.focus = false
         if (typedHere && Status.keyboardShown) Status.setKeyboard(false)
         typedHere = false
+    }
+    // focus the search field and bring up the keyboard
+    function search() {
+        query.forceActiveFocus()
+        if (!Status.keyboardShown) { Status.setKeyboard(true); typedHere = true }
     }
     function toggle() { expanded ? close() : open() }
 
@@ -71,12 +82,26 @@ PanelWindow {
         progress = 0
         away = 0; carrying = false
     }
-    function dragStart() { openAnim.stop(); closeAnim.stop(); opening(); _dragFrom = progress; dragging = true }
-    function dragMove(dy) { progress = Math.max(0, Math.min(1, _dragFrom + dy / travel)) }
+    // The finger moves the sheet. Opening, `gain` makes it full when the
+    // finger gets to the top; closing, it goes 1:1.
+    function dragStart(g) {
+        openAnim.stop(); closeAnim.stop(); opening()
+        _dragFrom = progress; gain = g || 1
+        _track = []; dragging = true
+    }
+    function dragMove(up) {       // px up since dragStart
+        progress = Math.max(0, Math.min(1, _dragFrom + up * gain / span))
+        const now = Date.now()
+        _track = _track.filter(s => now - s.t < 100).concat([{ t: now, up: up }])
+    }
+    property var _track: []       // the last 100 ms of the finger, for its speed
     function dragEnd() {
         if (!dragging) return       // once per drag (let go and cancel both end it)
         dragging = false
-        if (_dragFrom < 0.5 ? progress > 0.33 : progress > 0.67) open(); else close()
+        const now = Date.now(), t = _track.filter(s => now - s.t < 100)
+        const v = t.length > 1 ? (t[t.length - 1].up - t[0].up) / Math.max(16, now - t[0].t) : 0   // px/ms, + up
+        // a flick goes where it points; let go slowly, a quarter of the way is enough
+        if (Math.abs(v) > 0.4 ? v > 0 : progress > (_dragFrom < 0.5 ? 0.25 : 0.75)) open(); else close()
     }
     // a pull that ended without its "let go" (the touch grab lost): never
     // stay half open, invisible, covering the screen and the gestures
@@ -89,6 +114,7 @@ PanelWindow {
 
     function launch(entry) {
         if (!entry) return
+        Status.joinWindows()
         // terminal tools (Terminal=true: nvim, yazi, htop...) in a kitty
         // window; the rest as their desktop entry says
         if (entry.runInTerminal)
@@ -106,8 +132,6 @@ PanelWindow {
     Timer { id: snapWait; interval: 200; onTriggered: drawer.snapGaveUp = true }
     readonly property bool snapReady: snapLoader.item ? snapLoader.item.hasContent : false
     readonly property real shown: snapReady || snapGaveUp ? progress : 0
-    readonly property real cover: shown * (1 - away)
-    onCoverChanged: Status.appDrawer = cover     // the bar and island fade out
     onProgressChanged: if (progress === 0 && !dragging) snapLoader.active = false
     property bool typedHere: false               // we showed the keyboard
 
@@ -120,23 +144,57 @@ PanelWindow {
     // the search field needs the keys (the on-screen keyboard types into
     // the focused surface): only while open
     WlrLayershell.keyboardFocus: drawer.progress === 1 ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-    mask: Region { item: drawer.expanded ? backdrop : pullZone }
+    mask: Region { item: drawer.expanded ? whole : nothing }
 
-    // Left part of the status bar (left of the island): pull down here.
+    Item { id: nothing; width: 0; height: 0 }
+    Item { id: whole; anchors.fill: parent }
+    // Swipe down: the sheet goes with the finger. It only watches (no
+    // grab), so the list scrolls and the icons are pressed as always;
+    // once it is a pull, the list stands still and no icon opens. In an
+    // item over them all: under the icons it would not get their touches.
     Item {
-        id: pullZone
-        anchors { top: parent.top; left: parent.left }
-        width: Theme.islandLeft(parent.width)      // up to the island
-        // bar hidden: only a thin strip at the top edge, not to cover the app
-        // (also with an app fullscreen, bar shown or not: user request)
-        height: Status.islandOpen ? 0 : Status.barHidden ? Theme.edgePull : Theme.barHeight + 6
-        DragHandler {
-            target: null
-            xAxis.enabled: false
-            dragThreshold: 4
-            onActiveChanged: active ? drawer.dragStart() : drawer.dragEnd()
-            onCanceled: if (drawer.dragging) drawer.dragEnd()
-            onActiveTranslationChanged: if (active) drawer.dragMove(activeTranslation.y)
+        anchors.fill: parent
+        z: 1
+        // All the taps but those on the icons (they take their own): the
+        // search field, and any empty space, which closes.
+        TapHandler {
+            enabled: drawer.expanded
+            onTapped: ev => {
+                if (pull.pulled) return
+                const x = ev.position.x, y = ev.position.y
+                const p = grid.mapFromItem(null, x, y)
+                if (searchBox.contains(searchBox.mapFromItem(null, x, y))) drawer.search()
+                else if (p.y < 0 || !grid.itemAt(p.x, p.y + grid.contentY)) drawer.close()
+            }
+        }
+        PointHandler {
+            id: pull
+            property bool pulling: false
+            property bool pulled: false       // this touch was a pull: not a tap
+            property bool may: false
+            property point from
+            readonly property int start: 8    // px down before it is a pull
+            onActiveChanged: {
+                if (active) {
+                    from = point.scenePressPosition
+                    pulled = false
+                    const p = grid.mapFromItem(null, from.x, from.y)
+                    may = drawer.progress > 0 && !drawer.dragging && !drawer.carrying
+                          && (p.y < 0 || grid.contentY <= grid.originY + 1)
+                } else if (pulling) { pulling = false; drawer.dragEnd() }
+            }
+            onPointChanged: {
+                if (!active || (!may && !pulling)) return
+                const dx = Math.abs(point.scenePosition.x - from.x), down = point.scenePosition.y - from.y
+                if (!pulling) {
+                    if (DockApps.active || dx > 16 || down < -start) { may = false; return }
+                    if (down < start || down < dx) return
+                    pulling = pulled = true
+                    query.focus = false
+                    drawer.dragStart(1)
+                }
+                drawer.dragMove(start - down)
+            }
         }
     }
 
@@ -151,26 +209,29 @@ PanelWindow {
             visible: false
         }
     }
-    MultiEffect {
-        anchors.fill: parent
-        source: snapLoader.item
-        visible: drawer.snapReady && drawer.shown > 0
-        autoPaddingEnabled: false
-        blurEnabled: true
-        blurMax: 64
-        blur: drawer.shown
+    // The sheet: slides up from the bottom edge. What it covers shows blurred
+    // in it: the capture stands still behind it, only the sheet moves.
+    ClippingRectangle {
+        id: sheet
+        width: parent.width
+        height: drawer.span
+        y: drawer.height - drawer.span * drawer.shown
+        visible: drawer.shown > 0
         opacity: 1 - drawer.away
-    }
-    Rectangle {
-        id: backdrop
-        anchors.fill: parent
-        color: Theme.pick("#000000", Theme.drawerBack)
-        opacity: Theme.pick(0.45, 1) * drawer.cover
-        // a tap on the empty space closes (the grid's icons take their own)
-        TapHandler {
-            enabled: drawer.expanded
-            onTapped: drawer.close()
+        color: Theme.pick("#1c1c1e", Theme.drawerBack)      // no capture: plain
+        topLeftRadius: Theme.r(30)                          // as the windows
+        topRightRadius: Theme.r(30)
+        MultiEffect {
+            y: -sheet.y
+            width: drawer.width; height: drawer.height
+            source: snapLoader.item
+            visible: drawer.snapReady && !Theme.neo
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blurMax: 64
+            blur: 1
         }
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45; visible: !Theme.neo }
     }
 
     // ── The apps ────────────────────────────────────────────────────────
@@ -194,20 +255,18 @@ PanelWindow {
     Item {
         id: content
         anchors.fill: parent
-        anchors.topMargin: Theme.barHeight + 8
+        anchors.topMargin: drawer.sheetTop + 32
         // keep the grid above the keyboard while it is up
         anchors.bottomMargin: Status.keyboardShown ? drawer.keyboardHeight : Theme.navHeight
         visible: drawer.shown > 0
-        opacity: Math.min(1, drawer.shown / 0.6) * (1 - drawer.away)
-        // comes down a little and grows into place
-        transform: Translate { y: -60 * (1 - drawer.shown) }
-        scale: 0.94 + 0.06 * drawer.shown
+        opacity: 1 - drawer.away
+        transform: Translate { y: sheet.y - drawer.sheetTop }      // on the sheet
 
-        // Search field: also the handle to push the drawer back up.
+        // Search field
         Rectangle {
             id: searchBox
             anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
-            width: Math.min(parent.width - 32, 420)
+            width: Math.min(parent.width - 76, 720)       // in line with the icons' sides
             height: 46
             radius: Theme.r(23)
             color: Theme.pick("#33ffffff", "#ffffff")
@@ -246,35 +305,21 @@ PanelWindow {
                     TapHandler { onTapped: query.text = "" }
                 }
             }
-            TapHandler {
-                // focus the field and bring up the keyboard
-                onTapped: {
-                    query.forceActiveFocus()
-                    if (!Status.keyboardShown) { Status.setKeyboard(true); drawer.typedHere = true }
-                }
-            }
-            DragHandler {
-                target: null
-                xAxis.enabled: false
-                onActiveChanged: active ? drawer.dragStart() : drawer.dragEnd()
-            onCanceled: if (drawer.dragging) drawer.dragEnd()
-                onActiveTranslationChanged: if (active) drawer.dragMove(activeTranslation.y)
-            }
         }
 
         GridView {
             id: grid
             anchors { top: searchBox.bottom; topMargin: 18; bottom: parent.bottom
                       horizontalCenter: parent.horizontalCenter }
-            readonly property int columns: 4
-            width: Math.min(parent.width - 16, 520)
+            // as the home screen: four across, more with the phone on its side
+            width: parent.width - 16
+            readonly property int columns: Math.max(4, Math.floor(width / 133))
             cellWidth: width / columns
-            cellHeight: 96
+            cellHeight: 118
             clip: true
             model: drawer.apps
-            boundsBehavior: Flickable.DragOverBounds
-            // the empty space under the last row closes, like the backdrop
-            TapHandler { onTapped: drawer.close() }
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: !pull.pulling
 
             delegate: Item {
                 id: cell
@@ -282,8 +327,6 @@ PanelWindow {
                 required property int index
                 width: grid.cellWidth
                 height: grid.cellHeight
-                // the icons come in one after another as it opens
-                opacity: Math.max(0, Math.min(1, drawer.shown * 1.6 - Math.min(index, 12) * 0.04))
 
                 Column {
                     anchors.centerIn: parent
@@ -292,7 +335,7 @@ PanelWindow {
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     AppIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        implicitWidth: Theme.appIcon
+                        implicitWidth: Theme.homeIcon
                         icon: cell.modelData.icon
                     }
                     Label {
@@ -320,8 +363,9 @@ PanelWindow {
                     property bool held: false
                     pressAndHoldInterval: 380
                     preventStealing: held       // held: the grid does not scroll
-                    onClicked: drawer.launch(cell.modelData)
+                    onClicked: if (!pull.pulled) drawer.launch(cell.modelData)
                     onPressAndHold: m => {
+                        if (pull.pulled) return
                         const p = mapToItem(null, m.x, m.y)
                         held = true
                         DockApps.begin(cell.modelData.id, null, p.x, p.y)

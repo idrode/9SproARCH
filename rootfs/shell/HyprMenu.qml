@@ -19,12 +19,12 @@ Item {
     id: hp
     anchors.fill: parent
 
-    // where it ends up (set by QuickPanel): left edge, width, top
+    // where it ends up (set by QuickPanel): left edge, width, lower side (the
+    // last row: it grows upwards, as GrowPanel.qml) and how high it may reach
     property real toX: 0
     property real toW: 300
-    property real toY: 80
-    property real tileW: 120        // (as the other panels; not used)
-    property real tileH: 74
+    property real toBottom: 600
+    property real topLimit: 80
 
     // ── the style ───────────────────────────────────────────────────────
     QtObject {
@@ -123,10 +123,11 @@ Item {
     visible: shown
 
     // a tap outside closes this panel only (back to the quick settings)
-    MouseArea { anchors.fill: parent; enabled: hp.isOpen; onClicked: hp.close() }
+    MouseArea { anchors.fill: parent; enabled: hp.shown; onClicked: hp.close() }
+    Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45 * hp.e }
 
     readonly property real e: Math.max(0, Math.min(1, t))   // no overshoot for colours / fades
-    readonly property real maxH: height - toY - 24
+    readonly property real maxH: toBottom - topLimit
     // as tall as the home page, or as the open one; they scroll past maxH
     readonly property real pad: 16
     readonly property real frameH: topBar.height + bottomBar.height + 2 * pad + 24
@@ -137,10 +138,10 @@ Item {
     Item {
         id: box
         x: hp.from.x + (hp.toX - hp.from.x) * hp.e
-        y: hp.from.y + (hp.toY - hp.from.y) * hp.e
+        y: hp.toBottom - height       // the bounce goes up only
         width: hp.from.width + (hp.toW - hp.from.width) * hp.e
-        height: Math.max(8, hp.from.height + (hp.targetH - hp.from.height) * hp.t)
-        readonly property real radius: hp.fromRadius + (Theme.r(28) - hp.fromRadius) * hp.e
+        height: Math.min(hp.toBottom - 8, Math.max(8, hp.from.height + (hp.targetH - hp.from.height) * hp.t))
+        readonly property real radius: hp.fromRadius + (Theme.r(32) - hp.fromRadius) * hp.e
 
         HardShadow { off: 6; opacity: hp.e }
         RectangularShadow {
@@ -153,7 +154,7 @@ Item {
             opacity: hp.e
         }
         Rectangle { id: bg; anchors.fill: parent; radius: box.radius; color: m3.surface
-                    border { width: Theme.line(0); color: Theme.ink } }
+                    border { width: Theme.line(1); color: Theme.edge("#333333") } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
             radius: box.radius
@@ -168,6 +169,7 @@ Item {
             anchors.fill: parent
             clip: true
             opacity: Math.max(0, Math.min(1, (hp.e - 0.35) / 0.65))
+            readonly property real topY: height - hp.targetH      // it stays put while the panel uncovers it
             readonly property real innerW: hp.toW - 2 * hp.pad
             readonly property real midY: topBar.y + topBar.height + 12
             readonly property real midH: Math.max(0, hp.targetH - hp.frameH)
@@ -175,7 +177,7 @@ Item {
             // ── title ───────────────────────────────────────────────────
             Item {
                 id: topBar
-                x: hp.pad; y: hp.pad
+                x: hp.pad; y: content.topY + hp.pad
                 width: content.innerW; height: 48
 
                 Rectangle {
@@ -245,7 +247,7 @@ Item {
             // ── bottom ──────────────────────────────────────────────────
             RowLayout {
                 id: bottomBar
-                x: hp.pad; y: hp.targetH - hp.pad - height
+                x: hp.pad; y: content.height - hp.pad - height
                 width: content.innerW; height: 52
                 spacing: 8
                 PillButton {

@@ -128,12 +128,11 @@ Singleton {
     readonly property int barHeight:   60   // tall enough for the island (48 px)
     readonly property int barTop:      8    // extra room above the bar's content
     // The closed island (Island.qml): its size and how far left of the
-    // centre it sits. The pull zones of the app drawer (left) and quick
-    // settings (right) end at its edges.
+    // centre it sits. The pull zone of the quick settings (right)
+    // ends at its edge.
     readonly property int islandWidth:  180
     readonly property int islandHeight: 48
     readonly property int islandShift:  -20
-    function islandLeft(screenW)  { return screenW / 2 + islandShift - islandWidth / 2 }
     function islandRight(screenW) { return screenW / 2 + islandShift + islandWidth / 2 }
     readonly property int barText:     13   // default size of Label (whole shell)
     readonly property int barIcon:     17   // default size of Icon (whole shell)
@@ -146,7 +145,7 @@ Singleton {
     // An app fullscreen (three fingers up) on the shown workspace: the
     // bottom bars step aside (the status bar and the island stay).
     readonly property bool appFullscreen: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.hasFullscreen : false
-    // Status bar hidden: the app drawer and quick settings pull from a strip
+    // Status bar hidden: the quick settings pull from a strip
     // this tall at the top edge (10 px was too thin to catch a finger).
     readonly property int edgePull:    22
 
@@ -154,8 +153,7 @@ Singleton {
     readonly property int navHeight:   18   // bottom bar with the pill (reserved)
     readonly property int edgeWidth:   14   // touch strip on the left/right edges (back)
 
-    readonly property int appIcon:     52   // app drawer
-    readonly property int homeIcon:    76   // home screen and open folders (Home.qml): as in the dock
+    readonly property int homeIcon:    76   // home screen, open folders (Home.qml) and app drawer: as in the dock
     // Dock (Dock.qml), like the iPad's: a plate that hugs its icons, 18 px
     // of it all round them, its corners concentric with theirs (17 + 18).
     readonly property int dockIcon:    76

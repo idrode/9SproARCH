@@ -79,6 +79,10 @@ hl.config({
         -- If the lock screen dies, the session stays locked; this lets a
         -- new nx769j-lock take over instead of a dead red screen.
         allow_session_lock_restore = true,
+        -- An app opens on the workspace shown, always. By default Hyprland sends
+        -- the first window to the workspace its launcher was started on, and
+        -- the shell (qs), which opens the apps, starts on workspace 1.
+        initial_workspace_tracking = 0,
     },
 })
 
@@ -165,6 +169,21 @@ hl.window_rule({
     match       = { float = false, workspace = "f[1]" },
     border_size = 0,
     rounding    = 0,
+})
+
+-- The shell's quick settings go over the on-screen keyboard (it is mapped
+-- each time it shows, so it would be on top); what must be seen over them
+-- (a call, an alarm, a notification, the volume) goes higher still. Lower
+-- numbers are drawn later, on top.
+hl.layer_rule({
+    name  = "nx769j-quick-settings-order",
+    match = { namespace = "^nx769j-quick-settings$" },
+    order = -1,
+})
+hl.layer_rule({
+    name  = "nx769j-alerts-order",
+    match = { namespace = "^nx769j-(call|alarm|notif-banner|volume|camera-cover|record)$" },
+    order = -2,
 })
 
 -- The quick settings' options, over everything above. One by one: a bad or

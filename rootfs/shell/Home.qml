@@ -25,13 +25,20 @@
 //    (WidgetSheet.qml). Tap: the app on that coin. Long press: "Editar" /
 //    "Quitar"; drag moves it to where it fits.
 //
+// Pages, as on Android: the grid goes on to the right. Something carried to
+// the right edge and held there a moment goes to the next page (a new one
+// past the last); to the left edge, back. A swipe sideways, on an empty
+// place or on an icon, changes page with the finger. An item's `page` (none:
+// the first) is the same upright and on its side. A page left empty goes
+// away, but for the first one.
+//
 // On its side the screen has another grid. col and row are always the place
 // with the phone upright; on its side each item goes to the free cell most
 // like it (`places`), and upright again it is where it was. One moved with
 // the phone on its side keeps that place for the next time (`land`), and its
 // upright place does not change.
 //
-// Kept in ~/.local/state/nx769j-home.json: { items: [ {uid, col, row, app}
+// Kept in ~/.local/state/nx769j-home.json: { items: [ {uid, page, col, row, app}
 // or {uid, col, row, folder: {title, apps}} or {uid, col, row, widget: {type:
 // "coin"|"list"|"music", symbols}} (col, row: its top left cell) ] }, each maybe with land: {col,
 // row} (desktop entry ids). The first time
@@ -54,6 +61,73 @@ Scope {
     // the screen as the grid sees it (the home layer's size)
     property real sw: 558
     property real sh: 1240
+
+    // ── Pages ───────────────────────────────────────────────────────────
+    property int curPage: 0
+    property real scroll: 0                                      // the page on screen, moving: 0.5, half way to the second
+    readonly property int pages: items.reduce((n, it) => Math.max(n, pageOf(it) + 1), 1)
+    function pageOf(it) { return it && it.page > 0 ? it.page : 0 }
+    function goPage(p) { curPage = Math.max(0, p); pageAnim.to = curPage; pageAnim.restart() }
+    function clampPage() { if (curPage >= pages) goPage(pages - 1) }
+    NumberAnimation { id: pageAnim; target: root; property: "scroll"; duration: 320; easing.type: Easing.OutCubic }
+    // the swipe sideways (x: screen coordinates)
+    QtObject {
+        id: pageSwipe
+        property bool on: false
+        property real x0: 0
+        property real from: 0
+        property real lastX: 0
+        property real lastT: 0
+        property real v: 0                       // px per ms
+        function begin(x) { pageAnim.stop(); on = true; x0 = lastX = x; from = root.scroll; lastT = Date.now(); v = 0 }
+        function move(x) {
+            if (!on) return
+            const t = Date.now()
+            if (t > lastT) { v = 0.6 * (x - lastX) / (t - lastT) + 0.4 * v; lastX = x; lastT = t }
+            const s = from - (x - x0) / root.sw, end = root.pages - 1
+            root.scroll = s < 0 ? s * 0.3 : s > end ? end + (s - end) * 0.3 : s      // past the ends: it resists
+        }
+        function end() {
+            if (!on) return
+            on = false
+            const flick = Date.now() - lastT > 100 ? 0 : v, d = root.scroll - root.curPage
+            const to = d > 0 && flick < 0.35 && (d > 0.25 || flick < -0.35) ? 1
+                     : d < 0 && flick > -0.35 && (d < -0.25 || flick > 0.35) ? -1 : 0
+            root.goPage(Math.max(0, Math.min(root.pages - 1, root.curPage + to)))
+        }
+    }
+    // something carried, held at a side edge: the page on that side
+    readonly property int edgeRoom: 28
+    readonly property int edgeSide: {
+        const f = folderDrag.on
+        if (!usable || opened >= 0 || !(f || (DockApps.active && DockApps.moved && !DockApps.settling && !DockApps.over))) return 0
+        const x = f ? folderDrag.x : DockApps.x
+        if (inRemoveZone(x, f ? folderDrag.y : DockApps.y)) return 0
+        const side = x > sw - edgeRoom ? 1 : x < edgeRoom ? -1 : 0
+        if (side < 0) return curPage > 0 ? -1 : 0
+        // past the last page a new one, unless the last has only what is carried
+        const own = f ? folderDrag.index : DockApps.homeSource
+        return side > 0 && (curPage < pages - 1 || items.some((it, i) => i !== own && pageOf(it) === curPage)) ? 1 : 0
+    }
+    Timer {
+        property bool again: false               // still there: a little longer for the next one
+        interval: again ? 1000 : 600; repeat: true
+        running: root.edgeSide !== 0
+        onRunningChanged: if (!running) again = false
+        onTriggered: {
+            root.goPage(root.curPage + root.edgeSide)
+            again = true
+            if (folderDrag.on) folderDrag.cell = root.carriedCell()
+            else DockApps.homeCell = root.cellFor(DockApps.x, DockApps.y, DockApps.homeSource)
+        }
+    }
+    // where the folder or widget carried would go
+    function carriedCell() {
+        const it = items[folderDrag.index], x = folderDrag.x, y = folderDrag.y
+        if (it && it.widget) return inRemoveZone(x, y) ? null : widgetCell(folderDrag.index, x - folderDrag.gx, y - folderDrag.gy)
+        const c = cellFor(x, y, folderDrag.index)
+        return c && indexAt(c.col, c.row) < 0 ? c : null         // a folder: only a free cell (or it stays)
+    }
 
     // ── The grid ────────────────────────────────────────────────────────
     readonly property int marginX: 12
@@ -81,7 +155,8 @@ Scope {
     function centreOf(col, row) {
         return Qt.point(marginX + (col + 0.5) * cellW, top + row * cellH + 10 + tileSize / 2)
     }
-    function cellCentre(c) { return centreOf(c.col, c.row) }
+    // the same for a cell of any page, as seen from the one shown
+    function cellCentre(c) { const p = centreOf(c.col, c.row); return Qt.point(p.x + ((c.page || 0) - curPage) * sw, p.y) }
     function itemCentre(i) {
         const it = items[i]
         return it ? cellCentre(placeOf(it)) : Qt.point(sw / 2, sh / 2)
@@ -90,11 +165,11 @@ Scope {
         const col = Math.floor((gx - marginX) / cellW)
         const row = Math.floor((gy - top) / cellH)
         if (col < 0 || col >= cols || row < 0 || row >= rows) return null
-        return { col: col, row: row }
+        return { col: col, row: row, page: curPage }
     }
-    // ── Where each item is now: uid -> {col, row} ───────────────────────
+    // ── Where each item is now: uid -> {col, row, page} ─────────────────
     readonly property var places: placesFor(items, wide, cols, rows)
-    function placeOf(it) { return places[it.uid] || { col: 0, row: 0 } }
+    function placeOf(it) { return places[it.uid] || { col: 0, row: 0, page: pageOf(it) } }
     // how many cells it takes
     readonly property var single: ({ w: 1, h: 1 })
     function spanOf(widget) {
@@ -113,6 +188,15 @@ Scope {
     // big ones first and in reading order, the free cells nearest the same
     // spot of the screen.
     function placesFor(list, wide, cols, rows) {
+        const out = {}, byPage = {}
+        for (const it of list) (byPage[pageOf(it)] = byPage[pageOf(it)] || []).push(it)
+        for (const p in byPage) {
+            const o = pagePlaces(byPage[p], wide, cols, rows)
+            for (const uid in o) { o[uid].page = Number(p); out[uid] = o[uid] }
+        }
+        return out
+    }
+    function pagePlaces(list, wide, cols, rows) {
         const out = {}, taken = {}, rest = []
         for (const it of list) {
             const c = wide ? it.land : it
@@ -145,37 +229,47 @@ Scope {
             }
         return best
     }
-    // the cells taken on screen now, but for item i
+    // the cells of the page shown taken now, but for item i
     function takenBut(i) {
         const t = {}
-        items.forEach((it, k) => { if (k !== i && places[it.uid]) take(t, places[it.uid], span(it)) })
+        items.forEach((it, k) => { if (k !== i && pageOf(it) === curPage && places[it.uid]) take(t, places[it.uid], span(it)) })
         return t
+    }
+    // the upright place for something put in a cell with the phone on its side
+    function uprightFor(list, cell, s) {
+        const taken = {}
+        for (const o of list) if (pageOf(o) === (cell.page || 0)) take(taken, o, span(o))
+        return alike(cell, cols, rows, uprightCols, uprightRows, taken, s) || { col: 0, row: 0 }
     }
     // item i of the list goes to a cell of the grid on screen
     function moveTo(list, i, cell) {
+        const page = cell.page || 0
         if (!wide) {
-            const it = Object.assign({}, list[i], { col: cell.col, row: cell.row })
+            const it = Object.assign({}, list[i], { col: cell.col, row: cell.row, page: page })
             delete it.land               // on its side: again the place most like this one
             list[i] = it
             return list
         }
         // on its side: the others stay where they are seen, too
-        return list.map((it, k) => Object.assign({}, it, { land: k === i ? { col: cell.col, row: cell.row } : placeOf(it) }))
+        const up = pageOf(list[i]) === page ? {} : uprightFor(list, cell, span(list[i]))
+        return list.map((it, k) => {
+            if (k === i) return Object.assign({}, it, up, { page: page, land: { col: cell.col, row: cell.row } })
+            const p = placeOf(it)
+            return Object.assign({}, it, { land: { col: p.col, row: p.row } })
+        })
     }
     // a new item in a cell of the grid on screen: with an upright place too
     function newItem(list, cell, what) {
-        const it = Object.assign({ uid: newUid(), col: cell.col, row: cell.row }, what)
+        const it = Object.assign({ uid: newUid(), col: cell.col, row: cell.row, page: cell.page || 0 }, what)
         if (!wide) return it
-        const taken = {}
-        for (const o of list) take(taken, o, span(o))
-        const up = alike(cell, cols, rows, uprightCols, uprightRows, taken, span(it)) || { col: 0, row: 0 }
+        const up = uprightFor(list, cell, span(it))
         return Object.assign(it, { col: up.col, row: up.row, land: { col: cell.col, row: cell.row } })
     }
-    function indexIn(list, col, row) { return list.findIndex(it => {
+    function indexIn(list, col, row, page) { return list.findIndex(it => {
         const p = placeOf(it), s = span(it)
-        return col >= p.col && col < p.col + s.w && row >= p.row && row < p.row + s.h
+        return pageOf(it) === page && col >= p.col && col < p.col + s.w && row >= p.row && row < p.row + s.h
     }) }
-    function indexAt(col, row) { return indexIn(items, col, row) }
+    function indexAt(col, row) { return indexIn(items, col, row, curPage) }     // on the page shown
 
     // ── Widgets ─────────────────────────────────────────────────────────
     // a widget made (i: -1) or changed; false: there is no room for it
@@ -184,6 +278,7 @@ Scope {
         const at = old ? placeOf(old) : cell || { col: 0, row: 0 }
         const c = nearest(at.col, at.row, cols, rows, takenBut(i), s)
         if (!c) return false
+        c.page = curPage
         let list = items.slice()
         if (old) {
             list[i] = Object.assign({}, old, { widget: widget })
@@ -200,7 +295,7 @@ Scope {
         const s = span(items[i])
         const col = Math.max(0, Math.min(cols - s.w, Math.round((left - marginX) / cellW)))
         const row = Math.max(0, Math.min(rows - s.h, Math.round((top - root.top) / cellH)))
-        return fits(takenBut(i), col, row, s, cols, rows) ? { col: col, row: row } : null
+        return fits(takenBut(i), col, row, s, cols, rows) ? { col: col, row: row, page: curPage } : null
     }
     Binding { target: Crypto; property: "seen"; value: root.usable }
     Binding { target: Crypto; property: "wanted"; value: [].concat(...root.items.filter(it => it.widget).map(it => it.widget.symbols)) }
@@ -253,7 +348,9 @@ Scope {
     function backInto(i, appId) {
         const it = items[i]
         if (!it || !it.folder) return { x: sw / 2, y: sh / 2, s: iconSize }
-        return miniAt(placeOf(it).col, placeOf(it).row, Math.max(0, it.folder.apps.indexOf(appId)), it.folder.apps.length)
+        const l = miniAt(placeOf(it).col, placeOf(it).row, Math.max(0, it.folder.apps.indexOf(appId)), it.folder.apps.length)
+        l.x += (pageOf(it) - curPage) * sw
+        return l
     }
     // small icons that have just landed: they are there at once (no pop)
     property var landed: []
@@ -270,7 +367,7 @@ Scope {
         landedClear.restart()
         let list = items.slice()
         if (fromFolder >= 0) list = withoutApp(list, fromFolder, appId)
-        const t = indexIn(list, cell.col, cell.row)
+        const t = indexIn(list, cell.col, cell.row, cell.page || 0)
         if (source >= 0 && t === source) return
         if (t < 0) {
             if (source >= 0) list = moveTo(list, source, cell)
@@ -341,7 +438,7 @@ Scope {
     function debugMinis() {
         const out = []
         for (let i = 0; i < homeRep.count; i++) { const c = homeRep.itemAt(i); if (c && c.isFolder) out.push(c.debugMinis()) }
-        out.push("usable=" + usable + " grid=" + cols + "x" + rows + " places=" + JSON.stringify(places))
+        out.push("usable=" + usable + " grid=" + cols + "x" + rows + " page=" + curPage + "/" + pages + " scroll=" + scroll + " places=" + JSON.stringify(places))
         return out.join("\n")
     }
     function newUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7) }
@@ -393,7 +490,17 @@ Scope {
 
     // ── Kept on disk ────────────────────────────────────────────────────
     function commit(list) {
+        // no empty pages but the first; the one shown stays on screen
+        const used = [0]
+        for (const it of list) if (!used.includes(pageOf(it))) used.push(pageOf(it))
+        used.sort((a, b) => a - b)
+        if (used.some((p, k) => p !== k)) {
+            list = list.map(it => Object.assign({}, it, { page: used.indexOf(pageOf(it)) }))
+            const k = used.indexOf(curPage)
+            if (k >= 0 && k !== curPage) { pageAnim.stop(); scroll += k - curPage; goPage(k) }
+        }
         items = list
+        clampPage()
         store.setText(JSON.stringify({ items: list }, null, 1) + "\n")
     }
     FileView {
@@ -499,7 +606,7 @@ Scope {
     }
     function folderSlotCentre(k) { return slotCentre(k) }
     function leaveFolder() { if (opened >= 0) closeFolder() }
-    function dragDone() { release() }
+    function dragDone() { release(); clampPage() }
 
     // ── The long press menu, and the app's info ─────────────────────────
     // menu: { index, app, x, y } (x, y: the top centre of the pressed icon;
@@ -582,9 +689,43 @@ Scope {
             border.width: Theme.line(0); border.color: Theme.ink
         }
 
+        // which page: dots over the dock (on its side: right of it)
+        Row {
+            id: dots
+            readonly property int n: Math.max(root.pages, root.curPage + 1)
+            spacing: 8
+            x: root.wide ? parent.width - width - 28 : (parent.width - width) / 2
+            y: parent.height - Theme.navHeight - Theme.dockMargin - Theme.dockHeight + (root.wide ? (Theme.dockHeight - height) / 2 : -20)
+            opacity: n > 1 ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+            Repeater {
+                model: dots.n
+                Rectangle {
+                    required property int index
+                    readonly property real near: Math.max(0, 1 - Math.abs(index - root.scroll))
+                    width: 7 + 11 * near; height: 7
+                    radius: Theme.r(3.5)
+                    color: Theme.pick("#ffffff", Theme.ink)
+                    opacity: 0.45 + 0.55 * near
+                }
+            }
+        }
+        // something carried at an edge: that side lights up, the page is about to change
+        Rectangle {
+            property int side: 1
+            readonly property int now: root.edgeSide
+            onNowChanged: if (now !== 0) side = now
+            x: side > 0 ? parent.width - width : 0
+            y: root.top; width: 7; height: root.rows * root.cellH
+            radius: Theme.r(3.5)
+            color: Theme.pick("#ffffff", Theme.ink)
+            opacity: now !== 0 ? 0.6 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+        }
+
         // an empty place: a long press, a widget there; a swipe up, the app
         // drawer; down, the quick settings; both follow the finger
-        // (AppDrawer.qml, QuickPanel.qml)
+        // (AppDrawer.qml, QuickPanel.qml); sideways, the other pages
         MouseArea {
             id: empty
             anchors.fill: parent
@@ -592,22 +733,23 @@ Scope {
             readonly property int pullStart: 12     // px up or down before it is a swipe
             property point from
             property var pulling: null              // what the swipe moves: drawer or panel
-            property bool spent: false              // sideways or held: not a swipe any more
-            function finish() { const p = pulling; pulling = null; if (p) p.dragEnd() }
+            property bool spent: false              // held: not a swipe any more
+            function finish() { pageSwipe.end(); const p = pulling; pulling = null; if (p) p.dragEnd() }
             onPressed: m => { from = Qt.point(m.x, m.y); pulling = null; spent = false }
             onPositionChanged: m => {
+                if (pageSwipe.on) { pageSwipe.move(m.x); return }
                 const dx = Math.abs(m.x - from.x), up = from.y - m.y
                 if (!pulling && !spent) {
                     if (up > pullStart && up > dx) { pulling = root.drawer; pulling.dragStart(Math.max(1, Math.min(2.5, root.sh / Math.max(1, from.y - Theme.barHeight)))) }
                     else if (-up > pullStart && -up > dx) { pulling = root.panel; pulling.dragStart() }
-                    else if (dx > 2 * pullStart) spent = true
+                    else if (dx > pullStart) { pageSwipe.begin(m.x); return }
                 }
                 if (pulling === root.drawer) pulling.dragMove(up - pullStart)
                 else if (pulling) pulling.dragMove(-up - pullStart)      // px down
             }
             onReleased: finish()
             onCanceled: finish()
-            onPressAndHold: m => { if (pulling) return; spent = true; const c = root.cellAt(m.x, m.y); if (c) root.newWidget(c) }
+            onPressAndHold: m => { if (pulling || pageSwipe.on) return; spent = true; const c = root.cellAt(m.x, m.y); if (c) root.newWidget(c) }
         }
 
         Repeater {
@@ -654,11 +796,12 @@ Scope {
                 Component.onCompleted: resync()
                 ListModel { id: minis }
                 readonly property var place: root.placeOf(modelData)
-                readonly property point c: root.cellCentre(place)
+                readonly property point c: root.centreOf(place.col, place.row)      // in its page
+                readonly property real off: (place.page - root.scroll) * root.sw    // its page, from the screen
                 // something carried is over this one: it grows to take it
                 readonly property bool target: {
                     const h = folderDrag.on ? null : DockApps.homeCell
-                    return h !== null && h.col === place.col && h.row === place.row
+                    return h !== null && h.page === place.page && h.col === place.col && h.row === place.row
                            && DockApps.homeSource !== index
                 }
                 readonly property bool carried: (DockApps.active && DockApps.moved && DockApps.homeSource === index)
@@ -669,10 +812,11 @@ Scope {
                 width: s.w * root.cellW; height: s.h * root.cellH
                 // a widget goes itself under the finger
                 readonly property bool flying: isWidget && carried
-                x: flying ? folderDrag.x - folderDrag.gx : c.x - root.cellW / 2
+                property real inPage: flying ? folderDrag.x - folderDrag.gx - off : c.x - root.cellW / 2
+                x: inPage + off
                 y: flying ? folderDrag.y - folderDrag.gy : c.y - root.tileSize / 2 - 10
                 z: flying ? 1 : 0
-                Behavior on x { enabled: cell.isWidget && !cell.flying; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                Behavior on inPage { enabled: cell.isWidget && !cell.flying; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                 Behavior on y { enabled: cell.isWidget && !cell.flying; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                 opacity: carried && !isWidget ? 0.25 : 1
 
@@ -684,8 +828,8 @@ Scope {
                     readonly property bool music: cell.isWidget && cell.modelData.widget.type === "music"
                     sourceComponent: music ? musicWidget : priceWidget
                     Component { id: priceWidget; CryptoWidget { spec: cell.modelData.widget || ({ type: "coin", symbols: [] }) } }
-                    Component { id: musicWidget; MusicWidget { down: tap.pressed && !tap.held ? Qt.point(tap.mouseX - 8, tap.mouseY - 7) : Qt.point(-1, -1) } }
-                    scale: cell.flying ? 1.04 : tap.pressed && !music ? 0.97 : 1
+                    Component { id: musicWidget; MusicWidget { down: tap.pressed && !tap.held && !tap.swiped ? Qt.point(tap.mouseX - 8, tap.mouseY - 7) : Qt.point(-1, -1) } }
+                    scale: cell.flying ? 1.04 : tap.pressed && !tap.swiped && !music ? 0.97 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 }
 
@@ -696,7 +840,7 @@ Scope {
                     y: 10 + (root.tileSize - width) / 2
                     implicitWidth: root.iconSize
                     icon: cell.entry ? cell.entry.icon : ""
-                    scale: cell.target ? 1.15 : tap.pressed ? 0.9 : 1
+                    scale: cell.target ? 1.15 : tap.pressed && !tap.swiped ? 0.9 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 }
                 // a folder: black like the dock and the island
@@ -709,7 +853,7 @@ Scope {
                     color: cell.target ? Theme.pick("#26262a", Theme.mint) : Theme.pick("#000000", Theme.dockBack)
                     border.width: Theme.line(0); border.color: Theme.ink
                     opacity: cell.outOfTile ? 0 : 1
-                    scale: cell.target ? 1.15 : tap.pressed ? 0.92 : 1
+                    scale: cell.target ? 1.15 : tap.pressed && !tap.swiped ? 0.92 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     HardShadow { off: 4 }
                     Repeater {
@@ -770,9 +914,13 @@ Scope {
                     width: cell.isWidget ? parent.width : root.tileSize + 20; height: parent.height
                     property bool held: false
                     property point p0
+                    property point start                 // where the finger came down
+                    property bool swiped: false          // it went sideways: changing page
+                    onPressed: m => { start = mapToItem(null, m.x, m.y); swiped = false }
                     pressAndHoldInterval: 380
                     preventStealing: held
                     onPressAndHold: m => {
+                        if (swiped) return
                         const p = mapToItem(null, m.x, m.y)
                         held = true
                         if (cell.isWidget) {
@@ -791,41 +939,46 @@ Scope {
                         }
                     }
                     onPositionChanged: m => {
-                        if (!held) return
+                        if (!held) {
+                            const q = mapToItem(null, m.x, m.y), dx = Math.abs(q.x - start.x)
+                            if (!swiped && dx > 14 && dx > Math.abs(q.y - start.y)) { swiped = true; pageSwipe.begin(q.x) }
+                            if (swiped) pageSwipe.move(q.x)
+                            return
+                        }
                         const p = mapToItem(null, m.x, m.y)
                         if (cell.isWidget) {
                             if (!folderDrag.on && Math.hypot(p.x - p0.x, p.y - p0.y) < 10) return
                             root.menu = null
                             folderDrag.x = p.x; folderDrag.y = p.y
                             folderDrag.index = cell.index; folderDrag.on = true
-                            folderDrag.cell = root.inRemoveZone(p.x, p.y) ? null : root.widgetCell(cell.index, p.x - folderDrag.gx, p.y - folderDrag.gy)
+                            folderDrag.cell = root.carriedCell()
                         } else if (cell.isFolder) {
                             folderDrag.x = p.x; folderDrag.y = p.y
-                            const c = root.cellFor(p.x, p.y, cell.index)
-                            // a folder goes only to a free cell (or stays)
-                            folderDrag.cell = c && root.indexAt(c.col, c.row) < 0 ? c : null
+                            folderDrag.cell = root.carriedCell()
                         } else DockApps.move(p.x, p.y)
                     }
                     onReleased: {
-                        if (!held) return
+                        if (!held) { if (swiped) pageSwipe.end(); return }
                         held = false
                         if (cell.isWidget && !folderDrag.on) return       // the menu stays
                         if (cell.isFolder || cell.isWidget) {
                             const i = folderDrag.index, c = folderDrag.cell
                             const out = root.inRemoveZone(folderDrag.x, folderDrag.y)
+                            // moved first: a widget then slides from the finger to its cell
+                            if (!out && c) root.commit(root.moveTo(root.items.slice(), i, c))
                             folderDrag.on = false; folderDrag.cell = null
+                            root.clampPage()
                             if (out) root.removeAt(i)
-                            else if (c) root.commit(root.moveTo(root.items.slice(), i, c))
                         } else DockApps.end()
                     }
                     onCanceled: {
-                        if (!held) return
+                        if (!held) { if (swiped) pageSwipe.end(); return }
                         held = false
-                        if (cell.isFolder || cell.isWidget) { folderDrag.on = false; folderDrag.cell = null }
+                        if (cell.isFolder || cell.isWidget) { folderDrag.on = false; folderDrag.cell = null; root.clampPage() }
                         else DockApps.cancel()
                     }
                     onClicked: m => {
-                        if (held) return
+                        if (held || swiped) return
                         if (cell.isWidget && widgetLoader.music) widgetLoader.item.tapped(m.x - 8, m.y - 7)
                         else if (cell.isWidget) Crypto.open(widgetLoader.item ? widgetLoader.item.symbolAt(m.x - 8, m.y - 7) : "")
                         else if (cell.isFolder) root.openFolder(cell.index)

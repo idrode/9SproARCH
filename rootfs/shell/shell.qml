@@ -98,6 +98,7 @@ ShellRoot {
                 function debug(): string { return homeScreen.debugMinis() }
                 function widget()     { homeScreen.newWidget(null) }      // the sheet to make one
                 function resync(): string { homeScreen._resyncAll(); return homeScreen.debugMinis() }
+                function page(i: int) { homeScreen.goPage(Math.min(i, homeScreen.pages - 1)) }     // 0: the first
             }
 
             // qs ipc call island toggle|open|close  (tests, future gestures)

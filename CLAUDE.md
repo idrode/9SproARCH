@@ -55,6 +55,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-26 (later): the home screen has pages, as on Android (on the phone)
+
+- `Home.qml`, user request: something carried (app, folder, widget; also from the drawer or the dock) and held 0.6 s at the right edge goes to the next page, a new one past the last; at the left edge, back. That edge lights up. A swipe sideways on an empty place or on an icon changes page with the finger. Dots over the dock (on its side, right of it) with two pages or more.
+- Each item of `nx769j-home.json` has a `page` (none: the first), the same upright and on its side. A page left empty goes away, but for the first. `qs ipc call home page N` shows one (0: the first).
+- Checked off screen with simulated touches (headless cage, the home layer as a plain window), upright and on its side: new page, swipes, folder, widget, app onto app, emptied page. Not checked: a real finger, a drag from the drawer or the dock, neo. Backups `*.bak-2026-12-26-paginas`.
+
 ### 2026-12-26: the camera's flash as a torch, with a fader (on the phone)
 
 - `leds-qcom-flash` was built but the PM8550's flash node is disabled. Stock tree (dtbo, Pineapple MTP): outputs 1 + 2 together, 500 mA at most each as a torch. Ours: 300 mA in total, `white:torch`.

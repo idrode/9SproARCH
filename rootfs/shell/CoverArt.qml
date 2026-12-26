@@ -19,7 +19,7 @@ ClippingRectangle {
     Image {
         id: img
         anchors.fill: parent
-        source: Media.art
+        source: Media.lastArt
         sourceSize: Qt.size(root.size * 2, root.size * 2)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true

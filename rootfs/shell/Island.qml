@@ -341,6 +341,7 @@ PanelWindow {
             x: 16; y: 16
             width: root.cardWidth - 32      // fixed: no reflow while it grows
             active: root.miniOpen
+            onOpened: root.closeMini()
             enabled: root.miniOpen && !root.cardOpen
             opacity: Math.max(0, (root.m - 0.35) / 0.65) * Math.max(0, 1 - root.p * 3)
             visible: opacity > 0

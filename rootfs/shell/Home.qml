@@ -19,7 +19,8 @@
 //    home screen, in another folder or on the dock. A folder left with one
 //    app becomes that app again.
 //
-//  * A widget (CryptoWidget.qml: prices from hyperV, one coin or a list)
+//  * A widget (CryptoWidget.qml: prices from hyperV, one coin or a list;
+//    MusicWidget.qml: the song of Lemon, its keys work in place)
 //    takes several cells. A long press on an empty place makes one
 //    (WidgetSheet.qml). Tap: the app on that coin. Long press: "Editar" /
 //    "Quitar"; drag moves it to where it fits.
@@ -32,7 +33,7 @@
 //
 // Kept in ~/.local/state/nx769j-home.json: { items: [ {uid, col, row, app}
 // or {uid, col, row, folder: {title, apps}} or {uid, col, row, widget: {type:
-// "coin"|"list", symbols}} (col, row: its top left cell) ] }, each maybe with land: {col,
+// "coin"|"list"|"music", symbols}} (col, row: its top left cell) ] }, each maybe with land: {col,
 // row} (desktop entry ids). The first time
 // it starts from the folder of nx769j-home-folder.json (the folder before
 // the grid).
@@ -97,6 +98,7 @@ Scope {
     // how many cells it takes
     readonly property var single: ({ w: 1, h: 1 })
     function spanOf(widget) {
+        if (widget.type === "music") return { w: 4, h: 1 }
         const n = widget.type === "list" ? widget.symbols.length : 1
         return { w: n > 4 ? 4 : 2, h: n > 2 ? 2 : 1 }
     }
@@ -190,7 +192,7 @@ Scope {
         commit(list)
         return true
     }
-    function newWidget(cell) { closeFolder(); menu = null; widgetSheet.show(-1, cell) }
+    function newWidget(cell, type) { closeFolder(); menu = null; widgetSheet.show(-1, cell, type) }
     // (in one call: closing the menu destroys the button that asked for it)
     function editWidget(i) { menu = null; widgetSheet.show(i, null) }
     // where a widget carried would land: its top left cell, if it fits there
@@ -679,8 +681,11 @@ Scope {
                     active: cell.isWidget
                     x: 8; y: 7
                     width: parent.width - 16; height: parent.height - 14
-                    sourceComponent: CryptoWidget { spec: cell.modelData.widget || ({ type: "coin", symbols: [] }) }
-                    scale: cell.flying ? 1.04 : tap.pressed ? 0.97 : 1
+                    readonly property bool music: cell.isWidget && cell.modelData.widget.type === "music"
+                    sourceComponent: music ? musicWidget : priceWidget
+                    Component { id: priceWidget; CryptoWidget { spec: cell.modelData.widget || ({ type: "coin", symbols: [] }) } }
+                    Component { id: musicWidget; MusicWidget { down: tap.pressed && !tap.held ? Qt.point(tap.mouseX - 8, tap.mouseY - 7) : Qt.point(-1, -1) } }
+                    scale: cell.flying ? 1.04 : tap.pressed && !music ? 0.97 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 }
 
@@ -773,7 +778,7 @@ Scope {
                         if (cell.isWidget) {
                             p0 = p
                             folderDrag.gx = p.x - cell.x; folderDrag.gy = p.y - cell.y
-                            root.menu = { index: cell.index, app: "", widget: true, inFolder: false,
+                            root.menu = { index: cell.index, app: "", widget: true, music: widgetLoader.music, inFolder: false,
                                           x: cell.x + cell.width / 2, y: cell.y + 7, h: cell.height - 14 }
                         } else if (cell.isFolder) {
                             folderDrag.index = cell.index; folderDrag.x = p.x; folderDrag.y = p.y
@@ -821,7 +826,8 @@ Scope {
                     }
                     onClicked: m => {
                         if (held) return
-                        if (cell.isWidget) Crypto.open(widgetLoader.item ? widgetLoader.item.symbolAt(m.x - 8, m.y - 7) : "")
+                        if (cell.isWidget && widgetLoader.music) widgetLoader.item.tapped(m.x - 8, m.y - 7)
+                        else if (cell.isWidget) Crypto.open(widgetLoader.item ? widgetLoader.item.symbolAt(m.x - 8, m.y - 7) : "")
                         else if (cell.isFolder) root.openFolder(cell.index)
                         else root.launch(cell.entry)
                     }
@@ -1049,7 +1055,7 @@ Scope {
                     model: menuBox.m && menuBox.m.widget ? [
                         { icon: "edit", text: "Editar", act: "edit" },
                         { icon: "close", text: "Quitar", act: "remove" },
-                    ] : (menuBox.m && menuBox.m.app === "hyperv-nativa" ? [{ icon: "widgets", text: "Añadir widget", act: "widget" }] : []).concat([
+                    ].slice(menuBox.m.music ? 1 : 0) : (menuBox.m && ["hyperv-nativa", "lemon"].includes(menuBox.m.app) ? [{ icon: "widgets", text: "Añadir widget", act: "widget" }] : []).concat([
                         { icon: "info", text: "Info de la app", act: "info" },
                         { icon: "close", text: menuBox.m && menuBox.m.inFolder ? "Quitar de la carpeta" : "Quitar", act: "remove" },
                     ])
@@ -1071,7 +1077,7 @@ Scope {
                             onClicked: {
                                 const m = root.menu
                                 if (row.modelData.act === "edit") root.editWidget(m.index)
-                                else if (row.modelData.act === "widget") root.newWidget(m.inFolder ? null : root.placeOf(root.items[m.index]))
+                                else if (row.modelData.act === "widget") root.newWidget(m.inFolder ? null : root.placeOf(root.items[m.index]), m.app === "lemon" ? "music" : "coin")
                                 else if (row.modelData.act === "info") {
                                     root.info = DesktopEntries.byId(root.menu.app)
                                     root.menu = null

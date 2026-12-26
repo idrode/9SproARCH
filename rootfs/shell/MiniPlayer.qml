@@ -1,5 +1,6 @@
 // The island's small player: cover, title and artist, previous / play /
-// next, and the song's progress, which a finger can drag.
+// next, the song's progress, which a finger can drag, and a last row: the
+// heart, the line being sung (or what follows) and the way to the app.
 import QtQuick
 
 Item {
@@ -8,7 +9,14 @@ Item {
     readonly property var player: Media.player
     readonly property real length: player && player.lengthSupported ? player.length : 0
 
-    implicitHeight: 64 + 10 + 28
+    implicitHeight: 64 + 10 + 28 + 6 + 44
+    signal opened()                  // the app was opened: the island closes
+
+    // the words are fetched only for a song looked at here
+    readonly property string songId: Media.now.song ? Media.now.song.id : ""
+    readonly property bool wantsWords: active && songId !== "" && !(Media.now.lyrics && Media.now.lyrics.id === songId)
+    onWantsWordsChanged: if (wantsWords) Media.order("lyrics")
+    onSongIdChanged: if (wantsWords) Media.order("lyrics")
 
     // Quickshell does not announce the position as it advances
     Timer {
@@ -17,7 +25,7 @@ Item {
         onTriggered: root.player.positionChanged()
     }
 
-    CoverArt { id: cover; size: 64 }
+    CoverArt { id: cover; size: 64; TapHandler { onTapped: { Media.open(); root.opened() } } }
 
     Column {
         anchors { left: cover.right; leftMargin: 14; right: buttons.left; rightMargin: 8
@@ -46,6 +54,9 @@ Item {
         property string glyph
         property bool main: false
         property bool usable: true
+        property bool fill: true
+        property real glyphSize: 32
+        property color ink: main ? Theme.qsMintInk : Theme.fg
         signal pressed()
         width: 52; height: 52
         radius: Theme.r(26)
@@ -56,11 +67,11 @@ Item {
         Behavior on scale { NumberAnimation { duration: 100 } }
         Icon {
             anchors.centerIn: parent
-            text: key.glyph
-            font.pixelSize: 32
+            text: key.glyph; filled: key.fill
+            font.pixelSize: key.glyphSize
             // the default renderer leaves holes in the filled glyphs this big
             renderType: Text.NativeRendering
-            color: key.main ? Theme.qsMintInk : Theme.fg
+            color: key.ink
         }
         TapHandler { id: tap; enabled: key.usable; onTapped: key.pressed() }
     }
@@ -89,7 +100,7 @@ Item {
 
     Item {
         id: seek
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        anchors { left: parent.left; right: parent.right; top: cover.bottom; topMargin: 10 }
         height: 28
         readonly property bool usable: root.player !== null && root.player.canSeek
                                        && root.player.positionSupported && root.length > 0
@@ -136,5 +147,35 @@ Item {
             onPositionChanged: mouse => { if (pressed) set(mouse.x) }
             onReleased: root.player.position = seek.dragFrac * root.length
         }
+    }
+
+    Key {
+        id: heart
+        anchors { left: parent.left; leftMargin: -6; bottom: parent.bottom }
+        width: 44; height: 44
+        glyph: "favorite"
+        fill: Media.saved
+        ink: Media.saved ? Theme.qsMintText : Theme.fgDim
+        glyphSize: 25
+        onPressed: Media.order("heart")
+    }
+    Label {
+        readonly property string sung: root.active && root.player ? Media.line(root.player.position * 1000) : ""
+        anchors { left: heart.right; right: app.left; leftMargin: 6; rightMargin: 6; verticalCenter: heart.verticalCenter }
+        horizontalAlignment: Text.AlignHCenter
+        text: sung !== "" ? sung : Media.next !== "" ? "Después: " + Media.next : ""
+        textFormat: Text.PlainText
+        font.pixelSize: sung !== "" ? 16 : 13
+        font.weight: sung !== "" ? Font.Bold : Font.Medium
+        color: sung !== "" ? Theme.fg : Theme.fgDim
+        elide: Text.ElideRight
+    }
+    Key {
+        id: app
+        anchors { right: parent.right; rightMargin: -6; bottom: parent.bottom }
+        width: 44; height: 44
+        glyph: "open_in_full"; glyphSize: 22
+        ink: Theme.fgDim
+        onPressed: { Media.open(); root.opened() }
     }
 }

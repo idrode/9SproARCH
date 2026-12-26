@@ -1,5 +1,5 @@
-// Making or changing a price widget: one coin or a list, which coins, and
-// how it will look. Opened from an empty place of the home screen (long
+// Making or changing a widget: prices (one coin or a list, which coins) or
+// the music (MusicWidget.qml), and how it will look. Opened from an empty place of the home screen (long
 // press), hyperV's menu, or a widget's own ("Editar").
 import Quickshell
 import Quickshell.Io
@@ -20,12 +20,13 @@ PanelWindow {
     property string note: ""
     readonly property int max: 8
 
-    function show(i, where) {
+    readonly property bool music: type === "music"
+    function show(i, where, kind) {
         const it = i >= 0 ? home.items[i] : null
         index = it && it.widget ? i : -1
         cell = where
-        type = index >= 0 ? it.widget.type : "coin"
-        picked = index >= 0 ? it.widget.symbols.slice() : ["BINANCE:BTCUSDT"]
+        type = index >= 0 ? it.widget.type : kind || "coin"
+        picked = index >= 0 ? it.widget.symbols.slice() : music ? [] : ["BINANCE:BTCUSDT"]
         query.text = ""; note = ""
         open = true
         if (!rows.length) symbols.running = true
@@ -36,7 +37,12 @@ PanelWindow {
         if (typedHere && Status.keyboardShown) Status.setKeyboard(false)
         typedHere = false
     }
-    function setType(t) { type = t; note = ""; if (t === "coin") picked = picked.slice(0, 1) }
+    function setType(t) {
+        type = t; note = ""
+        if (t === "music") picked = []
+        else if (!picked.length) picked = ["BINANCE:BTCUSDT"]
+        else if (t === "coin") picked = picked.slice(0, 1)
+    }
     function toggle(s) {
         note = ""
         if (type === "coin") { picked = [s]; return }
@@ -45,7 +51,7 @@ PanelWindow {
         else picked = picked.concat([s])
     }
     function done() {
-        if (!picked.length) return
+        if (!picked.length && !music) return
         if (home.putWidget(index, { type: type, symbols: picked }, cell)) close()
         else note = "No hay sitio en el escritorio: quita o mueve algo"
     }
@@ -106,7 +112,7 @@ PanelWindow {
             id: ok
             anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 16 }
             width: 108; height: 40; radius: Theme.r(20)
-            color: Theme.qsMint; opacity: sheet.picked.length ? 1 : 0.35
+            color: Theme.qsMint; opacity: sheet.picked.length || sheet.music ? 1 : 0.35
             border.width: Theme.line(0); border.color: Theme.ink
             Label { anchors.centerIn: parent; text: sheet.index >= 0 ? "Guardar" : "Añadir"; font.pixelSize: 15; font.weight: Font.DemiBold; color: Theme.qsMintInk }
             MouseArea { anchors.fill: parent; onClicked: sheet.done() }
@@ -116,12 +122,12 @@ PanelWindow {
             id: kinds
             x: 16; y: 68; spacing: 8
             Repeater {
-                model: [["coin", "Una moneda", "monitoring"], ["list", "Lista", "format_list_bulleted"]]
+                model: [["coin", "Una moneda", "monitoring"], ["list", "Lista", "format_list_bulleted"], ["music", "Música", "music_note"]]
                 Rectangle {
                     id: kind
                     required property var modelData
                     readonly property bool on: sheet.type === modelData[0]
-                    width: (card.width - 40) / 2; height: 44; radius: Theme.r(22)
+                    width: (card.width - 48) / 3; height: 44; radius: Theme.r(22)
                     color: on ? Theme.qsWhite : Theme.qsRow
                     border.width: Theme.line(0); border.color: Theme.ink
                     Row {
@@ -141,10 +147,12 @@ PanelWindow {
             anchors { top: kinds.bottom; topMargin: 14; horizontalCenter: parent.horizontalCenter }
             width: Math.min(card.width - 32, s.w * sheet.home.cellW - 16); height: shown ? s.h * sheet.home.cellH - 14 : 0
             visible: shown
-            CryptoWidget { anchors.fill: parent; spec: ({ type: sheet.type, symbols: sheet.picked }); border.width: Theme.line(1); border.color: Theme.edge("#33ffffff") }
+            MusicWidget { anchors.fill: parent; visible: sheet.music; border.width: Theme.line(1); border.color: Theme.edge("#33ffffff") }
+            CryptoWidget { visible: !sheet.music; anchors.fill: parent; spec: ({ type: sheet.type, symbols: sheet.picked }); border.width: Theme.line(1); border.color: Theme.edge("#33ffffff") }
         }
         Rectangle {
             id: search
+            visible: !sheet.music
             anchors { top: look.bottom; topMargin: look.shown ? 14 : 0; left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
             height: 48; radius: Theme.r(24)
             color: Theme.qsField
@@ -170,14 +178,14 @@ PanelWindow {
             id: noteLine
             anchors { top: search.bottom; topMargin: 6; left: parent.left; leftMargin: 24 }
             height: 22
-            text: sheet.note !== "" ? sheet.note : sheet.type === "list" ? sheet.picked.length + " de " + sheet.max + " monedas" : symbols.running ? "Cargando monedas…" : "Toca la moneda que quieras"
+            text: sheet.note !== "" ? sheet.note : sheet.music ? "La canción de Lemon, con sus botones" : sheet.type === "list" ? sheet.picked.length + " de " + sheet.max + " monedas" : symbols.running ? "Cargando monedas…" : "Toca la moneda que quieras"
             color: sheet.note !== "" ? Theme.qsError : Theme.qsInkVariant; font.pixelSize: 13
         }
         ListView {
             anchors { top: noteLine.bottom; topMargin: 4; left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 16; rightMargin: 16 }
             clip: true
             spacing: 4
-            model: sheet.found
+            model: sheet.music ? [] : sheet.found
             footer: Item { height: 14 }
             delegate: Rectangle {
                 id: coinRow

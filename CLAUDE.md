@@ -55,6 +55,13 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-26: into the repo: Lemon's music widget, no bar in Infinite Fusion (on the phone)
+
+- Live on the phone since 23 / 24 December, only now in `rootfs/shell`.
+- New `MusicWidget.qml` (4x1 cells, home screen): the song of Lemon or the last one, with heart, previous, play, next. Added from Lemon's menu or `WidgetSheet.qml` ("Música").
+- `Media.qml` reads `~/.local/state/lemon-now.json` (written by Lemon's service: saved, next, lyrics, last song) and gives orders with `~/.local/bin/lemon --do`. The island's `MiniPlayer.qml` has a last row: heart, the line sung or what follows, open the app.
+- `Status.qml`: a window of class `Game-arm64` (Infinite Fusion) opens with the bar and the island hidden; they come back when a window closes.
+
 ### 2026-12-26: the phone sleeps again with the fingerprint service on (on the phone)
 
 - From 23 to 25 December every suspend failed (0 good, 1320 failed; `/sys/power/suspend_stats`, `last_failed_dev` = fingerprint): `tee-fp` returns `-EBUSY` while the sensor has power, and `nx769j-fingerd` keeps it on.

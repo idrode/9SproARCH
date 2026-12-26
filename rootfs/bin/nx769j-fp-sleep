@@ -1,0 +1,24 @@
+#!/bin/sh
+# systemd-sleep hook: stop nx769j-fingerd while the phone sleeps.
+#
+# The kernel's tee-fp refuses every suspend (-EBUSY) while the sensor has
+# power, and the service keeps it on: from 23 to 25 December the phone did
+# not sleep once. Stopping the service cuts the sensor's power; starting it
+# again takes ~1.5 s and the lock screen reconnects by itself.
+# Not needed once tee-fp has retain_in_suspend for goodix,gf96xx.
+# / para el servicio de la huella mientras duerme: si no, no duerme.
+U=nx769j-fingerd.service
+F=${F:-/run/nx769j-fp-sleep}
+case $1 in
+pre)
+	systemctl is-active -q $U || exit 0
+	: > "$F"
+	timeout 10 systemctl stop $U ;;
+post)
+	[ -e "$F" ] || exit 0
+	rm -f "$F"
+	# Also clears the start limit (4 in 120 s): it may wake more often.
+	systemctl reset-failed $U 2>/dev/null
+	systemctl start --no-block $U ;;
+esac
+exit 0

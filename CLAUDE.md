@@ -55,6 +55,13 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-26: the phone sleeps again with the fingerprint service on (on the phone)
+
+- From 23 to 25 December every suspend failed (0 good, 1320 failed; `/sys/power/suspend_stats`, `last_failed_dev` = fingerprint): `tee-fp` returns `-EBUSY` while the sensor has power, and `nx769j-fingerd` keeps it on.
+- New `rootfs/bin/nx769j-fp-sleep` -> `/usr/lib/systemd/system-sleep/`: stops the service before each suspend and starts it after. Installed.
+- First night: 71 suspends, no failure, asleep ~98 % of the time, but still ~200 mA (23 % in 6 h). Wakes are no longer the problem, the current while asleep is.
+- For the laptop: `retain_in_suspend = true` for `goodix,gf96xx` in `tee-fp.c` is the clean fix; the hook goes away then. Wi-Fi power save on while suspending hung the phone 2 times out of 2 (10 and 25 December).
+
 ### 2026-12-25: Wi-Fi level on the lock screen (on the phone)
 
 - `nx769j-greeter` `wifi_signal`: from `iw dev wlan0 link`. The kernel has no `/proc/net/wireless` (`CONFIG_CFG80211_WEXT` off), so the icon always showed only its dot. Checked with `--preview`; goes in with `sudo sh ~/bloqueo.sh`.

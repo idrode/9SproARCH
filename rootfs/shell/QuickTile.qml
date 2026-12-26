@@ -25,12 +25,16 @@ Rectangle {
     property real stretch: 0         // extra height while the panel is pulled past its end
     property bool holdable: false    // long press, let go in place: opens its own panel (held)
     property bool movable: false     // long press and drag: another place (points in window coordinates)
+    property bool fader: false       // long press: the finger sets a level (faderBegin...); sideways it still moves the button
     signal tapped()
     signal held()
     signal dragBegin(point p)
     signal dragMove(point p)
     signal dragEnd()
     signal dragCancel()
+    signal faderBegin(point p)
+    signal faderMove(point p)
+    signal faderEnd(bool cancelled)
 
     readonly property bool on: kind === "action" || active || armed
     // neo: a colour for each kind; off is white, not available is grey
@@ -65,7 +69,7 @@ Rectangle {
     Behavior on border.color { ColorAnimation { duration: 140 } }
     opacity: available || Theme.neo ? 1 : 0.4
 
-    scale: tap.lifted ? 1.12 : tap.pressed && available && !Theme.neo ? 1.06 : 1
+    scale: tap.fading ? 1 : tap.lifted ? 1.12 : tap.pressed && available && !Theme.neo ? 1.06 : 1
     Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
     // ring outside the button while armed (the island's focus ring)
@@ -103,20 +107,36 @@ Rectangle {
         anchors.fill: parent
         property bool lifted: false
         property bool moved: false
+        property bool fading: false
         property point from
         pressAndHoldInterval: 380
         preventStealing: lifted
         function at(m) { return mapToItem(null, m.x, m.y) }
-        onPressed: m => { lifted = false; moved = false; from = at(m) }
+        onPressed: m => { lifted = false; moved = false; fading = false; from = at(m) }
         onPressAndHold: m => {
-            if (!tile.movable && !tile.holdable) return
+            const f = tile.fader && tile.available
+            if (!tile.movable && !tile.holdable && !f) return
             lifted = true
             from = at(m)
+            if (f) { fading = true; tile.faderBegin(from); return }
             if (tile.movable) tile.dragBegin(from)
         }
         onPositionChanged: m => {
-            if (!lifted || !tile.movable) return
+            if (!lifted) return
             const p = at(m)
+            if (fading) {
+                const dx = Math.abs(p.x - from.x), dy = Math.abs(p.y - from.y)
+                if (!moved && tile.movable && dx > 40 && dx > 2 * dy) {
+                    fading = false
+                    tile.faderEnd(true)
+                    tile.dragBegin(from)
+                } else {
+                    if (dy > 12) moved = true       // on the level for good
+                    if (moved) tile.faderMove(p)
+                    return
+                }
+            }
+            if (!tile.movable) return
             if (!moved && Math.hypot(p.x - from.x, p.y - from.y) < 10) return
             moved = true
             tile.dragMove(p)
@@ -125,10 +145,11 @@ Rectangle {
             if (!lifted) return
             const wasMoved = moved
             lifted = false
+            if (fading) { fading = false; tile.faderEnd(false); return }
             if (tile.movable) tile.dragEnd()
             if (!wasMoved && tile.holdable && tile.available) tile.held()
         }
-        onCanceled: { if (lifted && tile.movable) tile.dragCancel(); lifted = false }
+        onCanceled: { if (fading) { fading = false; tile.faderEnd(false) } else if (lifted && tile.movable) tile.dragCancel(); lifted = false }
         onClicked: if (tile.available) tile.tapped()      // not after a long press
     }
 }

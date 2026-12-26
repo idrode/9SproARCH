@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 06:31:02 +0100
+Subject: [PATCH 33/33] arm64: dts: qcom: sm8650-nubia-nx769j: Add the rear flash as
+ a torch
+
+The camera flash is driven by the PM8550's flash module, outputs 1 and 2,
+as in the stock device tree. Enable it, so leds-qcom-flash registers
+white:torch. Only the torch mode is described, at 300 mA in total.
+---
+ arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index e0c45f7..72fbb18 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -1196,6 +1196,22 @@
+ 	};
+ };
+ 
++/*
++ * The rear flash hangs from outputs 1 and 2, always driven together (the
++ * stock tree's torch0 and torch1, 500 mA at most each). Kept to 150 mA each,
++ * as a torch stays on.
++ */
++&pm8550_flash {
++	status = "okay";
++
++	led-0 {
++		function = LED_FUNCTION_TORCH;
++		color = <LED_COLOR_ID_WHITE>;
++		led-sources = <1>, <2>;
++		led-max-microamp = <300000>;
++	};
++};
++
+ &pm8550_gpios {
+ 	fan_pwm_default: fan-pwm-default-state {
+ 		pins = "gpio9";
+-- 
+2.98.0
+

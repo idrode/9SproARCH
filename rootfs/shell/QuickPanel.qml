@@ -59,7 +59,7 @@ PanelWindow {
     function goTo(t) {
         springAnim.stop(); easeAnim.stop()
         _target = t
-        if (t === 0) { tileCancel(); powerMenu.dismiss(); fetchPanel.dismiss(); profilePanel.dismiss(); wifiPanel.dismiss(); btPanel.dismiss(); tsPanel.dismiss(); hyprPanel.dismiss() }
+        if (t === 0) { tileCancel(); powerMenu.dismiss(); fetchPanel.dismiss(); profilePanel.dismiss(); wifiPanel.dismiss(); btPanel.dismiss(); tsPanel.dismiss(); hyprPanel.dismiss(); torchFader.dismiss() }
         // opening (into stage 1 from above, or into stage 2) bounces
         if (t === 2 || (t === 1 && progress < 1)) { springAnim.to = t; springAnim.restart() }
         else { easeAnim.to = t; easeAnim.restart() }
@@ -68,6 +68,7 @@ PanelWindow {
     function refresh() {
         Status.refreshWifi(); Status.refreshBrightness(); Status.refreshRotation()
         Status.refreshUsb(); Status.refreshTailscale(); Status.refreshData()
+        Torch.refresh()
         fetchPanel.refresh()
     }
     function opening() {
@@ -99,13 +100,14 @@ PanelWindow {
     Timer { id: hyprLater; interval: 600; onTriggered: { hyprPanel.openFrom(hyprButton)
                                                          if (panel.hyprPage >= 0) hyprPanel.showPage(panel.hyprPage) } }
     // a button's own panel is up; the card gives way (subE) only to those of its own buttons
-    readonly property bool subShown: wifiPanel.shown || btPanel.shown || tsPanel.shown || hyprPanel.shown || powerMenu.shown || fetchPanel.shown || profilePanel.shown
+    readonly property bool subShown: wifiPanel.shown || btPanel.shown || tsPanel.shown || hyprPanel.shown || powerMenu.shown || fetchPanel.shown || profilePanel.shown || torchFader.shown
     readonly property real subE: Math.max(wifiPanel.e, btPanel.e, tsPanel.e)
 
     function toggle() { expanded ? close() : open() }
     // the back gesture: out of a button's panel first, then close
     function back() {
-        if (powerMenu.isOpen) powerMenu.close()
+        if (torchFader.isOpen) torchFader.dismiss()
+        else if (powerMenu.isOpen) powerMenu.close()
         else if (fetchPanel.isOpen) fetchPanel.close()
         else if (profilePanel.isOpen) profilePanel.back()
         else if (hyprPanel.isOpen) hyprPanel.back()
@@ -315,9 +317,17 @@ PanelWindow {
         property Component torch: Component {
             QuickTile {
                 stretch: panel.tileStretch; ratio: panel.tileRatio
+                id: torchTile
                 icon: "flashlight-bold"
                 label: "Linterna"
-                available: false        // no torch LED exposed by the kernel yet
+                available: Torch.available
+                active: Torch.on
+                onTapped: Torch.set(!Torch.on)
+                fader: true                 // TorchFader.qml
+                opacity: torchFader.shown ? 0 : available || Theme.neo ? 1 : 0.4
+                onFaderBegin: p => torchFader.begin(torchTile, p)
+                onFaderMove: p => torchFader.move(p)
+                onFaderEnd: cancelled => cancelled ? torchFader.cancel() : torchFader.end()
             }
         }
         property Component bt: Component {
@@ -814,6 +824,9 @@ PanelWindow {
         scale: dropAnim.running ? 1 : 1.12
         Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     }
+
+    // ── Long press on the torch: its level ──────────────────────────────
+    TorchFader { id: torchFader }
 
     // ── Long press on Wi-Fi: its own panel, grown out of the button ─────
     WifiPanel {

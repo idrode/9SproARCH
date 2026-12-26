@@ -55,6 +55,14 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-26: the camera's flash as a torch, with a fader (on the phone)
+
+- `leds-qcom-flash` was built but the PM8550's flash node is disabled. Stock tree (dtbo, Pineapple MTP): outputs 1 + 2 together, 500 mA at most each as a torch. Ours: 300 mA in total, `white:torch`.
+- **For the laptop:** `kernel/patches/0033` enables the node. It compiles; not booted yet.
+- Until then, new module `rootfs/torch/` applies the same as an overlay and makes the device again under the PMIC (the kernel puts it on the platform bus, where the driver finds no regmap). Loaded at boot by `/etc/modules-load.d/nx769j-torch.conf`. Built on the phone against `linux-perpetua` branch `perpetua/v7.3` with SUBLEVEL set to 7 and `/proc/config.gz`; a new kernel needs a new build, or the patch.
+- Shell: `Torch.qml` (LED through `brightnessctl`, level kept in `~/.local/state/nx769j-torch.json`), `TorchFader.qml`, `QuickTile.qml` (`fader`), `QuickPanel.qml`. Tap: on / off. Long press: the button grows down to three times its height and the finger sets the level; sideways it still moves the button. The user tried it: works; adjustments to come.
+- Known: the driver turns the LED off and on at each change, so it may flicker while the finger moves.
+
 ### 2026-12-26: into the repo: Lemon's music widget, no bar in Infinite Fusion (on the phone)
 
 - Live on the phone since 23 / 24 December, only now in `rootfs/shell`.

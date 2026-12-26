@@ -115,6 +115,11 @@ Singleton {
         function onRawEvent(event) {
             if (event.name === "closewindow" && root.barHidden)
                 root.barHidden = false
+            // Infinite Fusion opens with the bar and the island hidden, so
+            // it has the whole screen (user request); they come back on close
+            else if (event.name === "openwindow"
+                     && event.data.split(",")[2] === "Game-arm64")
+                root.barHidden = true
         }
     }
     readonly property real barOpacity: 1 - Math.min(1, quickPanel / 0.4)

@@ -34,6 +34,15 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-27: "tarjeta" theme, gestures, the island over the lock screen (on the phone, from the laptop)
+
+- **Theme `tarjeta`** (on trial; `qs ipc call theme set tarjeta|negro|neo`): `QuickPanelCard.qml`, black cards in the middle of the screen (clock, four buttons, the rest on a longer pull), volume / Wi-Fi / Hyprland panels the clock makes way for, one mint edge that travels to what has the focus (`FocusRing`, `FocusFrame`, `GlassEdge`, `SoundPanel`, `Sounds`). `GrowPanel` (power, profile, fastfetch) grows without laying its content out again.
+- **Bottom edge** with an app open: a short quick flick minimises it (its picture shrinks away), a long or held swipe opens the overview; from an empty workspace the overview goes back to the apps first. In the overview a flick up on a window closes it (`hypr/scrolloverview-phone.patch`: rebuild the plugin).
+- **Island over the lock screen** (`hypr/nx769j.lua` layer rule `above_lock`, `greeter/nx769j-lock`): only the notifications and the song, nothing opens from it. Notification texts can be read without the PIN.
+- **Lemon**: closing its window ends its service and takes it off the island.
+- Kernel `0035` tried with `fastboot boot` (00:00): **does not wake the phone for Wi-Fi**; do not flash it as it is. `0034` not tried.
+- Checked by screenshots and IPC; gestures and most touches not checked with a finger.
+
 ### Working on the phone
 
 - No passwordless sudo: anything for `/usr/local` or `/etc` must be run by
@@ -54,6 +63,20 @@ if it changes the status table, to `README.md` and `README.es.md`.
 ## Change log
 
 Newest first. What changed, where, and why: what the laptop needs to know.
+
+### 2026-12-26 (18:20): the lock screen finds the fingerprint again sooner after a sleep (on the phone)
+
+- `rust/nx769j-greeter` (`finger.rs`, `main.rs`): the sensor's service is stopped for each sleep (`nx769j-fp-sleep`); the lock screen took that for an error and waited 5 s before asking again, so people met the PIN. Now it looks every 0.2 s, for 10 s.
+- Checked off screen with a pretend service away for 1.2 s: back 5.0 s after the stop before, 1.2 s now. Not checked: the real lock, a real sleep. Install: `sudo sh ~/huella.sh` (backup `nx769j-greeter.bak-2026-12-26-huella`).
+
+### 2026-12-26 (17:00): why it draws ~190 mA asleep; kernel patches 0034 and 0035 to build (on the phone, for the laptop)
+
+- The charge counter counts one cell of the two in series: 190 mA there is ~0.75 W from the pack. Awake with the screen off it draws about the same: a fixed load, not the CPU nor the wakes.
+- **Wi-Fi, about half** (~190 mA with it, ~80 to 100 in most sleeps without; 18 December was ~220 without, not explained). Stock hands the PCIe link to the ADSP while suspended (`qcom,drv-supported`), so the chip can sleep. The running kernel has that code (linux-perpetua 86a6e912ff, 3664004f0d, c53368376f) and its driver is bound to the ADSP's `pcie_drv` channel, but our DTS lacks the property. On the OnePlus Ace 3 (same WCN7850) power save took the phone from 0.79-0.86 W to 0.305 W (7c98a10e6b).
+- **`0035`**: the property, WAKE# active low, and for SM8650 the two clock changes the SM8550 got (PHY GDSC kept, TCSR refclk gate without XO; that vote may also be why `aosd` is always 0). The DTB and the clock files compile; not booted.
+- **`0034`**: AUTO instead of forced PWM on 7 SMPS + 2 BOB. Stock forces a mode on none of them. How much it saves is not known. It can be tried now, without a reboot, with a test module (`sudo sh ~/ahorro.sh`, source in `~/.cache/nx769j-sueno`; not run yet).
+- **To test 0035**: `fastboot boot` first, do not flash. 1) Power save still off (udev rule 92): suspend 5 min, look for `DRV command ... failed` in dmesg, no `link up` on resume, a Telegram call wakes it. 2) Only then `iw dev wlan0 set power_save on` and repeat: without the hand-off that hung 2 times out of 2, and that this cures it is only a guess. 3) A night; if good, rule 92 and `nx769j-wifi-ps` go.
+- The running kernel's exact source (cameras, tee-fp) is only on the laptop: `kernel/BASE` + `kernel/patches` do not give the same configuration.
 
 ### 2026-12-26 (later): the home screen has pages, as on Android (on the phone)
 
@@ -204,6 +227,14 @@ Newest first. What changed, where, and why: what the laptop needs to know.
 - The app drawer opens with a swipe up on an empty place of the home screen (`Home.qml`, the `empty` MouseArea; the drawer follows the finger), no longer by pulling down left of the island: that pull zone is gone (`AppDrawer.qml`, `Theme.islandLeft`). User request.
 - Over an open app there is no gesture for it: only `qs ipc call drawer open`.
 - `Home` takes `drawer` in `shell.qml`. The same edits were made in `rootfs/shell/`; other live changes of today in those files are not copied here. Backups `*.bak-2026-12-23-cajon`.
+
+### 2026-12-23 (21:10): Lemon in Rust + QML: heart and words in the island, a music widget (from the laptop)
+
+- Lemon (`~/redboot/audiube/src/phone` on the laptop, github.com/idrode/lemon, not in this repo) is now a user service, `nx769j-lemon` (started by D-Bus when needed, ends alone after 10 min of silence), and a window that can be closed with the music going on. Binary `~/.local/bin/lemon`; the shell uses `lemon --do heart|lyrics|play|next|previous` and MPRIS. It keeps the phone from suspending only while it plays, and pauses for a call. **Never open the old one (`~/.local/bin/lemon-antigua`) beside it: both write the same library.**
+- `Media.qml` also reads `~/.local/state/lemon-now.json` (saved, words, what follows, the last song). `MiniPlayer.qml`: a last row with the heart, the line being sung (or what follows) and the way to the app. `MusicWidget.qml` (new, 4 x 1 cells; its keys work in place), made in `WidgetSheet.qml` ("Música") or from Lemon's icon menu; `Home.qml`: widget type `music`.
+- Lessons: `left` is final in QML (no property nor signal with that name); a `FileView` cannot watch a file in a folder that does not exist yet; Qt logs to the journal without `QT_FORCE_STDERR_LOGGING=1`, so a window that fails to load looks only black. New icons: `gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor`.
+- Checked: 19 checks of the service against YouTube in silence, every screen in a headless cage, the island's player and the widget with simulated taps; the shell reloaded without errors, the library (5 songs) is the same. Not checked: a finger, the real sound, the widget on the real home screen, the neo theme, a real call.
+- Backups `*.bak-2026-12-23-lemon`. Back: those QML files, `lemon-antigua` over `lemon`, and remove `~/.local/share/dbus-1/services/org.nx769j.Lemon.service`.
 
 ### 2026-12-23 (20:20): our own Teléfono and Mensajes (from the laptop)
 

@@ -179,9 +179,3 @@ Singleton {
     readonly property int animMorph:   420   // island grow (with overshoot)
     readonly property int animShrink:  300
 }
-
-
-
-
-
-

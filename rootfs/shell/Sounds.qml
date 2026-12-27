@@ -118,4 +118,3 @@ Singleton {
     Connections { target: Silence; function onOnChanged() { if (!Silence.on) later.restart() } }
     Timer { id: later; interval: 3000; onTriggered: { root.toAndroid("ring"); root.toAndroid("notif") } }
 }
-

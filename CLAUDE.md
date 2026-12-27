@@ -34,6 +34,13 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-27 (later): moving the buttons, minimising into the icon, closing the last app (on the phone, from the laptop)
+
+- `tarjeta` theme: long press a button and drag it, also from one card to the other (`QuickOrder`, shared with the other themes; the first four are the main card).
+- Minimising: the window's picture shrinks into the app's icon (dock, else home screen or its folder, matched by `StartupWMClass`), with the soft bounce of the quick settings' panels.
+- A workspace left without apps goes to the last one with some; none left anywhere: the overview closes and the home screen shows (`Status.qml`).
+- Checked by screenshots, IPC and throwaway terminals; not with a finger.
+
 ### 2026-12-27: "tarjeta" theme, gestures, the island over the lock screen (on the phone, from the laptop)
 
 - **Theme `tarjeta`** (on trial; `qs ipc call theme set tarjeta|negro|neo`): `QuickPanelCard.qml`, black cards in the middle of the screen (clock, four buttons, the rest on a longer pull), volume / Wi-Fi / Hyprland panels the clock makes way for, one mint edge that travels to what has the focus (`FocusRing`, `FocusFrame`, `GlassEdge`, `SoundPanel`, `Sounds`). `GrowPanel` (power, profile, fastfetch) grows without laying its content out again.

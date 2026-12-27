@@ -151,6 +151,24 @@ Scope {
     readonly property int tileSize: iconSize                     // a folder: as big as an app
     readonly property int miniIcon: 32                           // 2 x 32 + 4: 4 px of tile round them
 
+    // where the icon of one of these desktop ids is, for minimising into it
+    // (Gestures.qml): {x, y, s}, its centre and size; null if it has none here.
+    // On another page: goes to that page
+    function iconSpot(ids) {
+        const has = a => ids.includes(a)
+        const near = items.map((_, i) => i).sort((a, b) => Math.abs(pageOf(items[a]) - curPage) - Math.abs(pageOf(items[b]) - curPage))
+        for (const i of near) {
+            const it = items[i], k = it.folder ? it.folder.apps.findIndex(has) : -1
+            if (!has(it.app) && k < 0) continue
+            if (pageOf(it) !== curPage) goPage(pageOf(it))
+            const cell = placeOf(it), c = centreOf(cell.col, cell.row)
+            if (k < 0) return { x: c.x, y: c.y, s: iconSize }
+            if (k > 3) return { x: c.x, y: c.y, s: tileSize }     // not among the four the folder shows
+            return miniAt(cell.col, cell.row, k, it.folder.apps.length)
+        }
+        return null
+    }
+
     // the centre of an icon in a cell, screen coordinates
     function centreOf(col, row) {
         return Qt.point(marginX + (col + 0.5) * cellW, top + row * cellH + 10 + tileSize / 2)

@@ -140,6 +140,14 @@ PanelWindow {
                         originY + plate.y + Theme.dockHeight / 2)
     }
 
+    // the same for an app of the dock as it will rest (Gestures.qml minimises into it)
+    function iconSpot(ids) {
+        const i = DockApps.ids.findIndex(a => ids.includes(a)), c = DockApps.ids.length
+        if (i < 0) return null
+        const x = (width - plateWidth(c)) / 2 + Theme.dockPad + (i + 0.5) * pitch(c) - slide
+        return { x: x, y: originY + Theme.dockHeight / 2, s: Theme.dockIcon }
+    }
+
     WlrLayershell.namespace: floating ? "nx769j-dock-floating" : "nx769j-dock"
     TouchLog { name: floating ? "nx769j-dock-floating" : "nx769j-dock" }   // press log (TouchLog.qml)
     // Top, not Bottom: Hyprland gives touches only to Top / Overlay layers

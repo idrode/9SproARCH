@@ -41,6 +41,8 @@ PanelWindow {
     readonly property real stretchPx: Math.max(0, progress - 2) * 200
     property bool dragging: false
     readonly property bool expanded: progress > 0
+    property bool off: false     // the "tarjeta" theme uses QuickPanelCard.qml
+    onOffChanged: if (off) { dragging = false; goTo(0) }
 
     // ── Stages, as drawn (gated by the screen capture, see shown) ───────
     property int _target: 0
@@ -50,7 +52,7 @@ PanelWindow {
     readonly property real p1: Math.min(1, shown)                                   // stage 1 0..1
     readonly property real e: bouncing1 ? 0 : Math.max(0, Math.min(1, shown - 1))   // stage 2 0..1
     readonly property real bounceDy: bouncing1 ? (shown - 1) * 70 : 0
-    onP1Changed: Status.quickPanel = p1    // the bar and island fade out from the start
+    onP1Changed: if (!off || expanded) Status.quickPanel = p1    // the bar and island fade out from the start
 
     SpringAnimation { id: springAnim; target: panel; property: "progress"
                       spring: 3.2; damping: 0.32; mass: 1; epsilon: 0.002 }
@@ -171,7 +173,7 @@ PanelWindow {
     TouchLog { name: "nx769j-quick-settings" }   // press log (TouchLog.qml)
     // the Wi-Fi panel's password and the Bluetooth PIN need the keyboard
     WlrLayershell.keyboardFocus: typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-    mask: Region { item: panel.expanded ? scrim : pullZone }
+    mask: Region { item: panel.expanded ? scrim : panel.off ? null : pullZone }
 
     // Right part of the status bar: pull down here to open.
     Item {

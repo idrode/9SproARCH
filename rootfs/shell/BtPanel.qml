@@ -20,6 +20,8 @@ import QtQuick.Layouts
 
 Item {
     id: bp
+    readonly property Item boxItem: box
+    readonly property rect goal: Qt.rect(toX, toY, toW, targetH)     // where it ends up
     anchors.fill: parent
 
     // where it ends up (set by QuickPanel): left edge, width, top
@@ -37,6 +39,11 @@ Item {
     property rect from: Qt.rect(0, 0, 0, 0)
     property real fromRadius: 20
     property color fromColor: Theme.qsWhite
+    // the "tarjeta" theme: square corners, eased with a bounce, the same both ways
+    property bool square: false
+    property real corner: 40
+    readonly property int easeMs: 420
+    function rad(n) { return square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
 
     function openFrom(tile) {
         from = tile.mapToItem(bp, 0, 0, tile.width, tile.height)
@@ -45,7 +52,7 @@ Item {
         showAll = false; menuFor = ""; armedFor = ""; failedAddr = ""
         flick.contentY = 0
         isOpen = true
-        closeAnim.stop(); openAnim.restart()
+        closeAnim.stop(); (square ? openEase : openAnim).restart()
         startScan()
     }
     function leave() {            // nothing is left half done behind a closed panel
@@ -56,17 +63,21 @@ Item {
     function close() {
         if (!isOpen) return
         leave()
-        openAnim.stop(); closeAnim.restart()
+        openAnim.stop(); openEase.stop(); closeAnim.restart()
     }
     function dismiss() {          // the quick settings closed: at once
         if (isOpen) leave()
-        openAnim.stop(); closeAnim.stop(); t = 0
+        openAnim.stop(); openEase.stop(); closeAnim.stop(); t = 0
     }
     // the island's card animation, as in WifiPanel.qml
     SpringAnimation { id: openAnim; target: bp; property: "t"; to: 1
                       spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
     NumberAnimation { id: closeAnim; target: bp; property: "t"; to: 0
-                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
+                      duration: bp.square ? bp.easeMs : Theme.animShrink
+                      easing.type: bp.square ? Easing.InBack : Easing.OutCubic
+                      easing.overshoot: 1.7 }
+    NumberAnimation { id: openEase; target: bp; property: "t"; to: 1
+                      duration: bp.easeMs; easing.type: Easing.OutBack; easing.overshoot: 1.7 }
 
     // ── adapter and devices ─────────────────────────────────────────────
     readonly property var adapter: Bluetooth.defaultAdapter
@@ -247,21 +258,21 @@ Item {
     readonly property real maxH: height - toY - 24
     property real targetH: Math.min(maxH, body.implicitHeight + 36)
     Behavior on targetH {
-        enabled: bp.isOpen && !openAnim.running
-        SpringAnimation { spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.5 }
+        enabled: bp.isOpen && !openAnim.running && !openEase.running
+        SpringAnimation { spring: 3.2; damping: bp.square ? 0.9 : 0.3; mass: 1; epsilon: 0.5 }
     }
 
     Item {
         id: box
         x: bp.from.x + (bp.toX - bp.from.x) * bp.e
-        y: bp.from.y + (bp.toY - bp.from.y) * bp.e
+        y: bp.from.y + (bp.toY - bp.from.y) * (bp.square ? bp.t : bp.e)
         width: bp.from.width + (bp.toW - bp.from.width) * bp.e
         height: Math.max(8, bp.from.height + (bp.targetH - bp.from.height) * bp.t)
-        readonly property real radius: Theme.r(bp.fromRadius + (Theme.r(40) - bp.fromRadius) * bp.e)   // the card's 40
+        readonly property real radius: bp.square ? bp.corner : Theme.r(bp.fromRadius + (Theme.r(40) - bp.fromRadius) * bp.e)
 
         HardShadow { off: 6; opacity: bp.e }
         RectangularShadow {
-            visible: !Theme.neo
+            visible: !Theme.neo && !bp.square
             anchors.fill: bg
             radius: box.radius
             blur: 24
@@ -271,10 +282,11 @@ Item {
         }
         Rectangle {
             id: bg
+            GlassEdge {}
             anchors.fill: parent
             radius: box.radius
-            border { width: Theme.line(0); color: Theme.ink }
-            color: Theme.qsPanel
+            border { width: bp.square ? 1 : Theme.line(0); color: bp.square ? "transparent" : Theme.ink }
+            color: bp.square ? "#f2000000" : Theme.qsPanel
         }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
@@ -288,7 +300,7 @@ Item {
         Item {
             anchors.fill: parent
             clip: true
-            opacity: Math.max(0, Math.min(1, (bp.e - 0.35) / 0.65))
+            opacity: Math.max(0, Math.min(1, bp.square ? bp.e * 2 - 1 : (bp.e - 0.35) / 0.65))
 
             ColumnLayout {
                 id: body
@@ -305,11 +317,11 @@ Item {
                         Layout.fillWidth: true
                         text: "Bluetooth"
                         color: Theme.qsInk
-                        font { family: Theme.barFont; pixelSize: 22; weight: Font.DemiBold }
+                        font { family: Theme.textFont; pixelSize: 22; weight: Font.DemiBold }
                     }
                     Rectangle {     // searching dot
                         visible: bp.scanning
-                        width: 8; height: 8; radius: Theme.r(4)
+                        width: 8; height: 8; radius: bp.rad(4)
                         color: Theme.qsMint
                         SequentialAnimation on opacity {
                             running: bp.isOpen && bp.scanning; loops: Animation.Infinite
@@ -319,13 +331,13 @@ Item {
                     }
                     Rectangle {     // on / off switch
                         visible: bp.adapter !== null
-                        implicitWidth: 52; implicitHeight: 30; radius: Theme.r(15)
+                        implicitWidth: 52; implicitHeight: 30; radius: bp.rad(15)
                         color: bp.powered ? Theme.qsMint : Theme.qsOff
                         border.width: Theme.line(1)
                         border.color: Theme.edge(bp.powered ? Theme.qsMint : Theme.qsHairline)
                         Behavior on color { ColorAnimation { duration: 160 } }
                         Rectangle {
-                            width: 22; height: 22; radius: Theme.r(11)
+                            width: 22; height: 22; radius: bp.rad(11)
                             y: 4
                             x: bp.powered ? parent.width - width - 4 : 4
                             color: bp.powered ? Theme.qsMintInk : Theme.qsOffInk
@@ -341,7 +353,7 @@ Item {
                     Layout.topMargin: 6; Layout.bottomMargin: 6
                     text: bp.adapter ? "El Bluetooth está apagado" : "No hay adaptador Bluetooth"
                     color: Theme.qsInkVariant
-                    font { family: Theme.barFont; pixelSize: 14 }
+                    font { family: Theme.textFont; pixelSize: 14 }
                 }
 
                 // ── a pairing request ───────────────────────────────────
@@ -350,7 +362,7 @@ Item {
                     visible: agent.kind !== ""
                     Layout.fillWidth: true
                     implicitHeight: reqCol.implicitHeight + 32
-                    radius: Theme.r(28)
+                    radius: bp.rad(28)
                     color: "transparent"
                     border.width: Theme.line(1)
                     border.color: Theme.edge(Theme.qsMint)
@@ -371,20 +383,20 @@ Item {
                                 : agent.kind === "authorize" ? "Un dispositivo quiere emparejarse con el móvil"
                                 : ""
                             color: Theme.qsRowInk
-                            font { family: Theme.barFont; pixelSize: 14 }
+                            font { family: Theme.textFont; pixelSize: 14 }
                         }
                         Text {
                             visible: agent.kind === "confirm" || agent.kind === "display"
                             Layout.alignment: Qt.AlignHCenter
                             text: agent.code.replace(/^(\d{3})(\d{3})$/, "$1 $2")
                             color: Theme.qsMintText
-                            font { family: Theme.barFont; pixelSize: 34; weight: Font.Bold; letterSpacing: 2 }
+                            font { family: Theme.textFont; pixelSize: 34; weight: Font.Bold; letterSpacing: 2 }
                         }
                         Rectangle {
                             visible: bp.entering
                             Layout.fillWidth: true
                             implicitHeight: 48
-                            radius: Theme.r(24)
+                            radius: bp.rad(24)
                             color: Theme.qsField
                             border.width: Theme.line(1)
                             border.color: Theme.edge(codeInput.activeFocus ? Theme.qsMint : Theme.qsHairline)
@@ -392,8 +404,8 @@ Item {
                                 id: codeInput
                                 anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
                                 verticalAlignment: TextInput.AlignVCenter
-                                color: Theme.fg
-                                font { family: Theme.barFont; pixelSize: 18; letterSpacing: 2 }
+                                color: Theme.qsInk
+                                font { family: Theme.textFont; pixelSize: 18; letterSpacing: 2 }
                                 clip: true
                                 selectByMouse: false
                                 maximumLength: agent.kind === "passkey" ? 6 : 16
@@ -463,7 +475,7 @@ Item {
                             text: bp.scanning ? "Pon el otro dispositivo en modo emparejamiento"
                                               : "No se ha encontrado ninguno"
                             color: Theme.qsInkVariant
-                            font { family: Theme.barFont; pixelSize: 13 }
+                            font { family: Theme.textFont; pixelSize: 13 }
                         }
                         Repeater {
                             model: ScriptModel { values: bp.showAll ? bp.nearby : bp.nearby.slice(0, 3) }
@@ -482,7 +494,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: bp.showAll ? "Menos" : (bp.nearby.length - 3) + " más"
                                     color: Theme.qsInkVariant
-                                    font { family: Theme.barFont; pixelSize: 13 }
+                                    font { family: Theme.textFont; pixelSize: 13 }
                                 }
                                 Icon {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -526,7 +538,7 @@ Item {
     component Section: Text {
         Layout.leftMargin: 4
         color: Theme.qsInkVariant
-        font { family: Theme.barFont; pixelSize: 11; weight: Font.Medium
+        font { family: Theme.textFont; pixelSize: 11; weight: Font.Medium
                letterSpacing: 1.4; capitalization: Font.AllUppercase }
     }
 
@@ -573,7 +585,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 58
-            radius: Theme.r(height / 2)
+            radius: bp.rad(height / 2)
             color: row.linked ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
                  : tap.pressed ? Theme.qsRowPress : Theme.qsRow
             border.width: Theme.line(row.pairing ? 1 : 0)
@@ -598,7 +610,7 @@ Item {
                         text: row.device ? row.device.name : ""
                         elide: Text.ElideRight
                         color: row.ink
-                        font { family: Theme.barFont; pixelSize: 15; weight: Font.Medium }
+                        font { family: Theme.textFont; pixelSize: 15; weight: Font.Medium }
                     }
                     Text {
                         Layout.fillWidth: true
@@ -614,20 +626,20 @@ Item {
                         color: row.failed ? Theme.qsError
                              : row.linked ? Qt.rgba(0, 0, 0, 0.6)
                              : row.busy ? Theme.qsMintText : Theme.qsRowInkDim
-                        font { family: Theme.barFont; pixelSize: 12 }
+                        font { family: Theme.textFont; pixelSize: 12 }
                     }
                 }
                 Text {      // battery, when the device tells it
                     visible: row.linked && row.device.batteryAvailable
                     text: visible ? Math.round(row.device.battery * 100) + "%" : ""
                     color: row.ink
-                    font { family: Theme.barFont; pixelSize: 14; weight: Font.Medium }
+                    font { family: Theme.textFont; pixelSize: 14; weight: Font.Medium }
                 }
                 Text {
                     visible: !row.mine && !row.busy
                     text: "Emparejar"
                     color: Theme.qsMintText
-                    font { family: Theme.barFont; pixelSize: 13; weight: Font.DemiBold }
+                    font { family: Theme.textFont; pixelSize: 13; weight: Font.DemiBold }
                 }
                 Icon {
                     visible: row.busy
@@ -675,7 +687,7 @@ Item {
         signal clicked()
         implicitWidth: tile ? bp.tileW : 0
         implicitHeight: tile ? bp.tileH : 48
-        radius: Theme.r(tile ? Math.round(Math.min(width, height) * 0.4) : 24)
+        radius: bp.rad(tile ? Math.round(Math.min(width, height) * 0.4) : 24)
         color: primary ? (tap.pressed ? Qt.darker(Theme.qsMint, 1.2) : Theme.qsMint)
                        : (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
         Behavior on color { ColorAnimation { duration: 120 } }
@@ -699,7 +711,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: pb.label
                 color: Theme.qsMintInk
-                font { family: Theme.barFont; pixelSize: pb.tile ? 17 : 15; weight: Font.DemiBold }
+                font { family: Theme.textFont; pixelSize: pb.tile ? 17 : 15; weight: Font.DemiBold }
             }
         }
         TapHandler { id: tap; enabled: pb.enabled; onTapped: pb.clicked() }

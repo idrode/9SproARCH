@@ -23,6 +23,8 @@ Rectangle {
     property bool armed: false       // power button waiting for the second tap
     property real ratio: 0.62        // height / width
     property real stretch: 0         // extra height while the panel is pulled past its end
+    property bool caption: false     // its name under it (the card theme; the grid leaves room)
+    property int iconSize: 40
     property bool holdable: false    // long press, let go in place: opens its own panel (held)
     property bool movable: false     // long press and drag: another place (points in window coordinates)
     property bool fader: false       // long press: the finger sets a level (faderBegin...); sideways it still moves the button
@@ -45,7 +47,8 @@ Rectangle {
                               : kind === "white" || kind === "action" ? Theme.qsWhite
                               : kind === "vpn" ? Theme.qsVpnOn
                               : Theme.qsMint
-    readonly property color ink: armed ? Theme.qsMintInk
+    readonly property color ink: Theme.glass ? (!available ? "#8a8a90" : on ? "#101012" : "#ffffff")
+                               : armed ? Theme.qsMintInk
                                : !on ? (available ? Theme.qsOffInk : Theme.pick(Theme.qsOffInk, "#808080"))
                                : kind === "white" || kind === "action" ? Theme.qsWhiteInk
                                : kind === "vpn" ? Theme.qsRowInk
@@ -58,8 +61,9 @@ Rectangle {
     property real roundness: on ? 0.32 : 0.5
     Behavior on roundness { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
     radius: Theme.r(Math.min(width, height) * roundness)
-    color: tap.pressed && available && !Theme.neo ? Qt.lighter(bg, 1.35) : bg
-    border.width: Theme.line(1)
+    color: Theme.glass ? (tap.pressed ? Qt.lighter(bg, 1.25) : bg) : tap.pressed && available && !Theme.neo ? Qt.lighter(bg, 1.35) : bg
+    border.width: Theme.glass ? 0 : Theme.line(1)
+    GlassEdge { sunken: tap.pressed; drop: 3; shadow: "#000000" }
     border.color: Theme.edge(edge)
     // neo: pressed, it sinks onto its shadow
     readonly property real sunk: Theme.neo && tap.pressed && !tap.lifted && available ? 4 : 0
@@ -91,13 +95,24 @@ Rectangle {
         visible: !tile.glyph
         anchors.centerIn: parent
         name: tile.icon
-        size: 40
+        size: tile.iconSize
         color: tile.ink
         Behavior on color { ColorAnimation { duration: 140 } }
     }
     Loader {
         anchors.centerIn: parent
         sourceComponent: tile.glyph
+        scale: tile.iconSize / 40
+    }
+    Text {
+        visible: tile.caption
+        anchors { top: parent.bottom; topMargin: 5; horizontalCenter: parent.horizontalCenter }
+        width: parent.width + 8
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+        text: tile.label
+        color: Theme.qsInk
+        font { family: Theme.font; pixelSize: 12 }
     }
     // A MouseArea, as in the dock: after a long press it keeps the touch, so
     // the finger can drag the button; before it, a pull still moves the panel

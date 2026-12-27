@@ -27,6 +27,17 @@ PanelWindow {
     // 0 = closed, 1 = open; follows the finger while dragging
     property real progress: 0
     property bool dragging: false
+    // the "tarjeta" theme: the panels.s black, and it bounces on arriving
+    // (past 1 the sheet goes a little higher than its place and springs back)
+    readonly property bool card: Theme.name === "tarjeta"
+    SequentialAnimation {
+        id: arrive
+        NumberAnimation { target: drawer; property: "progress"; to: 1.045; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { target: drawer; property: "progress"; to: 1; duration: 520
+                          easing.type: Easing.OutElastic; easing.amplitude: 1; easing.period: 0.5 }
+    }
+    NumberAnimation { id: settle; target: drawer; property: "progress"; to: 1; duration: 520
+                      easing.type: Easing.OutElastic; easing.amplitude: 1; easing.period: 0.5 }
     property real _dragFrom: 0
     readonly property bool expanded: progress > 0
     // where the sheet stops: the top edge of the windows (nx769j.lua: their
@@ -48,9 +59,14 @@ PanelWindow {
         snapLoader.active = false
         snapLoader.active = true
     }
-    function open()  { opening(); closeAnim.stop(); openAnim.restart() }
+    function open() {
+        opening(); closeAnim.stop(); openAnim.stop(); arrive.stop(); settle.stop()
+        if (!card) openAnim.restart()
+        else if (progress < 0.999) arrive.restart()
+        else settle.restart()      // let go after pulling past the top
+    }
     function close() {
-        openAnim.stop(); closeAnim.restart()
+        openAnim.stop(); arrive.stop(); settle.stop(); closeAnim.restart()
         query.focus = false
         if (typedHere && Status.keyboardShown) Status.setKeyboard(false)
         typedHere = false
@@ -78,19 +94,21 @@ PanelWindow {
     }
     function carried() {
         if (!carrying) return
-        awayAnim.stop(); openAnim.stop(); closeAnim.stop()
+        awayAnim.stop(); openAnim.stop(); closeAnim.stop(); arrive.stop(); settle.stop()
         progress = 0
         away = 0; carrying = false
     }
     // The finger moves the sheet. Opening, `gain` makes it full when the
     // finger gets to the top; closing, it goes 1:1.
     function dragStart(g) {
-        openAnim.stop(); closeAnim.stop(); opening()
+        openAnim.stop(); closeAnim.stop(); arrive.stop(); settle.stop(); opening()
         _dragFrom = progress; gain = g || 1
         _track = []; dragging = true
     }
     function dragMove(up) {       // px up since dragStart
-        progress = Math.max(0, Math.min(1, _dragFrom + up * gain / span))
+        const p = _dragFrom + up * gain / span, over = p - 1
+        // past the top it gives, like a rubber band
+        progress = card && over > 0 ? 1 + 0.06 * (1 - 1 / (1 + 6 * over)) : Math.max(0, Math.min(1, p))
         const now = Date.now()
         _track = _track.filter(s => now - s.t < 100).concat([{ t: now, up: up }])
     }
@@ -108,7 +126,7 @@ PanelWindow {
     Timer {
         interval: 700; repeat: true
         running: !drawer.dragging && drawer.progress > 0 && drawer.progress < 0.98
-                 && !openAnim.running && !closeAnim.running
+                 && !openAnim.running && !closeAnim.running && !arrive.running
         onTriggered: drawer.close()
     }
 
@@ -214,11 +232,11 @@ PanelWindow {
     ClippingRectangle {
         id: sheet
         width: parent.width
-        height: drawer.span
+        height: drawer.span + Math.max(0, drawer.shown - 1) * drawer.span     // no gap below on the bounce
         y: drawer.height - drawer.span * drawer.shown
         visible: drawer.shown > 0
         opacity: 1 - drawer.away
-        color: Theme.pick("#1c1c1e", Theme.drawerBack)      // no capture: plain
+        color: drawer.card ? "#000000" : Theme.pick("#1c1c1e", Theme.drawerBack)      // no capture: plain
         topLeftRadius: Theme.r(30)                          // as the windows
         topRightRadius: Theme.r(30)
         MultiEffect {
@@ -231,7 +249,7 @@ PanelWindow {
             blurMax: 64
             blur: 1
         }
-        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45; visible: !Theme.neo }
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: drawer.card ? 0.9 : 0.45; visible: !Theme.neo }
     }
 
     // ── The apps ────────────────────────────────────────────────────────

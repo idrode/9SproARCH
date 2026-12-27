@@ -27,7 +27,7 @@ PanelWindow {
     property bool shown: false
     property bool ready: false          // ignore the values PipeWire reports at start
     Timer { running: true; interval: 3000; onTriggered: root.ready = true }
-    function poke() { if (!ready) return; shown = true; hideTimer.restart() }
+    function poke() { if (!ready || Sounds.panelOpen || Sounds.switching) return; shown = true; hideTimer.restart() }
     onVolChanged: poke()
     onMutedChanged: poke()
     Timer { id: hideTimer; interval: 2500; onTriggered: if (!drag.active) root.shown = false }

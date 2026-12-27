@@ -23,6 +23,8 @@ import QtQuick.Layouts
 
 Item {
     id: tp
+    readonly property Item boxItem: box
+    readonly property rect goal: Qt.rect(toX, toY, toW, targetH)     // where it ends up
     anchors.fill: parent
 
     // where it ends up (set by QuickPanel): left edge, width, top
@@ -40,6 +42,11 @@ Item {
     property rect from: Qt.rect(0, 0, 0, 0)
     property real fromRadius: 20
     property color fromColor: Theme.qsVpnOn
+    // the "tarjeta" theme: square corners, and it grows eased, the same both ways
+    property bool square: false
+    property real corner: 40
+    readonly property int easeMs: 420
+    function rad(n) { return square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
 
     function openFrom(tile) {
         from = tile.mapToItem(tp, 0, 0, tile.width, tile.height)
@@ -48,22 +55,26 @@ Item {
         error = ""; copied = ""
         flick.contentY = 0
         isOpen = true
-        closeAnim.stop(); openAnim.restart()
+        closeAnim.stop(); (square ? openEase : openAnim).restart()
         refresh()
     }
     function close() {
         if (!isOpen) return
         isOpen = false
-        openAnim.stop(); closeAnim.restart()
+        openAnim.stop(); openEase.stop(); closeAnim.restart()
     }
     function dismiss() {          // the quick settings closed: at once
         isOpen = false
-        openAnim.stop(); closeAnim.stop(); t = 0
+        openAnim.stop(); openEase.stop(); closeAnim.stop(); t = 0
     }
     SpringAnimation { id: openAnim; target: tp; property: "t"; to: 1
                       spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
     NumberAnimation { id: closeAnim; target: tp; property: "t"; to: 0
-                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
+                      duration: tp.square ? tp.easeMs : Theme.animShrink
+                      easing.type: tp.square ? Easing.InBack : Easing.OutCubic
+                      easing.overshoot: 1.7 }
+    NumberAnimation { id: openEase; target: tp; property: "t"; to: 1
+                      duration: tp.easeMs; easing.type: Easing.OutBack; easing.overshoot: 1.7 }
 
     // ── the network ─────────────────────────────────────────────────────
     readonly property bool up: Status.tailscaleUp
@@ -174,21 +185,21 @@ Item {
     readonly property real maxH: height - toY - 24
     property real targetH: Math.min(maxH, body.implicitHeight + 36)
     Behavior on targetH {
-        enabled: tp.isOpen && !openAnim.running
-        SpringAnimation { spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.5 }
+        enabled: tp.isOpen && !openAnim.running && !openEase.running
+        SpringAnimation { spring: 3.2; damping: tp.square ? 0.9 : 0.3; mass: 1; epsilon: 0.5 }
     }
 
     Item {
         id: box
         x: tp.from.x + (tp.toX - tp.from.x) * tp.e
-        y: tp.from.y + (tp.toY - tp.from.y) * tp.e
+        y: tp.from.y + (tp.toY - tp.from.y) * (tp.square ? tp.t : tp.e)
         width: tp.from.width + (tp.toW - tp.from.width) * tp.e
         height: Math.max(8, tp.from.height + (tp.targetH - tp.from.height) * tp.t)
-        readonly property real radius: Theme.r(tp.fromRadius + (Theme.r(40) - tp.fromRadius) * tp.e)
+        readonly property real radius: tp.square ? tp.corner : Theme.r(tp.fromRadius + (Theme.r(40) - tp.fromRadius) * tp.e)
 
         HardShadow { off: 6; opacity: tp.e }
         RectangularShadow {
-            visible: !Theme.neo
+            visible: !Theme.neo && !tp.square
             anchors.fill: bg
             radius: box.radius
             blur: 24
@@ -196,8 +207,8 @@ Item {
             color: Theme.qsShadow
             opacity: tp.e
         }
-        Rectangle { id: bg; anchors.fill: parent; radius: box.radius; color: Theme.qsPanel
-                    border { width: Theme.line(0); color: Theme.ink } }
+        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: tp.square ? "#f2000000" : Theme.qsPanel
+                    border { width: tp.square ? 1 : Theme.line(0); color: tp.square ? "transparent" : Theme.ink } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
             radius: box.radius
@@ -210,7 +221,7 @@ Item {
         Item {
             anchors.fill: parent
             clip: true
-            opacity: Math.max(0, Math.min(1, (tp.e - 0.35) / 0.65))
+            opacity: Math.max(0, Math.min(1, tp.square ? tp.e * 2 - 1 : (tp.e - 0.35) / 0.65))
 
             ColumnLayout {
                 id: body
@@ -225,7 +236,7 @@ Item {
                         Layout.fillWidth: true
                         text: "Tailscale"
                         color: Theme.qsInk
-                        font { family: Theme.barFont; pixelSize: 22; weight: Font.DemiBold }
+                        font { family: Theme.textFont; pixelSize: 22; weight: Font.DemiBold }
                     }
                     Switch {
                         on: tp.up || Status.tailscaleConnecting
@@ -242,7 +253,7 @@ Item {
                     Layout.topMargin: 6; Layout.bottomMargin: 6
                     text: Status.tailscaleConnecting ? "Conectando…" : "Tailscale está apagado"
                     color: Theme.qsInkVariant
-                    font { family: Theme.barFont; pixelSize: 14 }
+                    font { family: Theme.textFont; pixelSize: 14 }
                 }
 
                 Flickable {
@@ -342,7 +353,7 @@ Item {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 56
-                        radius: Theme.r(24)
+                        radius: tp.rad(24)
                         border { width: Theme.line(0); color: Theme.ink }
                         color: backTap.pressed ? Theme.qsWhitePress : Theme.qsWhite
                         Icon { anchors.centerIn: parent; text: "arrow_back"; font.pixelSize: 28; color: Theme.qsWhiteInk }
@@ -357,7 +368,7 @@ Item {
     component Section: Text {
         Layout.leftMargin: 4
         color: Theme.qsInkVariant
-        font { family: Theme.barFont; pixelSize: 11; weight: Font.Medium
+        font { family: Theme.textFont; pixelSize: 11; weight: Font.Medium
                letterSpacing: 1.4; capitalization: Font.AllUppercase }
     }
     component Note: Text {
@@ -365,18 +376,18 @@ Item {
         Layout.leftMargin: 4
         wrapMode: Text.WordWrap
         color: Theme.qsInkVariant
-        font { family: Theme.barFont; pixelSize: 13 }
+        font { family: Theme.textFont; pixelSize: 13 }
     }
     component Switch: Rectangle {
         id: sw
         property bool on: false
-        implicitWidth: 52; implicitHeight: 30; radius: Theme.r(15)
+        implicitWidth: 52; implicitHeight: 30; radius: tp.rad(15)
         color: on ? Theme.qsMint : Theme.qsOff
         border.width: Theme.line(1)
         border.color: Theme.edge(on ? Theme.qsMint : Theme.qsHairline)
         Behavior on color { ColorAnimation { duration: 160 } }
         Rectangle {
-            width: 22; height: 22; radius: Theme.r(11)
+            width: 22; height: 22; radius: tp.rad(11)
             y: 4
             x: sw.on ? parent.width - width - 4 : 4
             color: sw.on ? Theme.qsMintInk : Theme.qsOffInk
@@ -399,7 +410,7 @@ Item {
         readonly property color ink: chosen ? Theme.qsWhiteInk : Theme.qsRowInk
         Layout.fillWidth: true
         implicitHeight: 58
-        radius: Theme.r(29)
+        radius: tp.rad(29)
         border { width: Theme.line(0); color: Theme.ink }
         color: chosen ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite) : tap.pressed ? Theme.qsRowPress : Theme.qsRow
         Behavior on color { ColorAnimation { duration: 120 } }
@@ -418,7 +429,7 @@ Item {
                     text: pill.title
                     elide: Text.ElideRight
                     color: pill.ink
-                    font { family: Theme.barFont; pixelSize: 15; weight: Font.Medium }
+                    font { family: Theme.textFont; pixelSize: 15; weight: Font.Medium }
                 }
                 Text {
                     Layout.fillWidth: true
@@ -426,14 +437,14 @@ Item {
                     text: pill.hint
                     elide: Text.ElideRight
                     color: Qt.alpha(pill.ink, 0.6)
-                    font { family: Theme.barFont; pixelSize: 12 }
+                    font { family: Theme.textFont; pixelSize: 12 }
                 }
             }
             Text {
                 visible: pill.tag !== ""
                 text: pill.tag
                 color: Theme.qsMintText
-                font { family: Theme.barFont; pixelSize: 12; weight: Font.DemiBold }
+                font { family: Theme.textFont; pixelSize: 12; weight: Font.DemiBold }
             }
             Icon {
                 visible: pill.chosen && !pill.working
@@ -448,7 +459,7 @@ Item {
                     from: 0; to: 360; duration: 900; loops: Animation.Infinite
                 }
             }
-            Rectangle { visible: pill.dot; implicitWidth: 8; implicitHeight: 8; radius: Theme.r(4); color: Theme.qsMint }
+            Rectangle { visible: pill.dot; implicitWidth: 8; implicitHeight: 8; radius: tp.rad(4); color: Theme.qsMint }
             Row { id: side; visible: children.length > 0 }
         }
     }

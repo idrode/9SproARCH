@@ -8,10 +8,10 @@ ShellRoot {
     // a call in progress: no sleep, proximity sensor turns the screen off at the ear (InCall.qml)
     readonly property bool inCall: InCall.active
 
-    // qs ipc call theme set negro|neo, qs ipc call theme get  (Theme.qml)
+    // qs ipc call theme set negro|neo|tarjeta, qs ipc call theme get  (Theme.qml)
     IpcHandler {
         target: "theme"
-        function set(name: string) { Theme.setTheme(name === "neo" ? "neo" : "negro") }
+        function set(name: string) { Theme.setTheme(Theme.valid(name)) }
         function get(): string { return Theme.name }
     }
 
@@ -22,9 +22,12 @@ ShellRoot {
             required property var modelData
             StatusBar { screen: perScreen.modelData }
             Wallpaper { screen: perScreen.modelData }   // at the bottom, under everything
-            Home { id: homeScreen; screen: perScreen.modelData; drawer: drawer; panel: panel }   // apps and folders over the wallpaper
+            Home { id: homeScreen; screen: perScreen.modelData; drawer: drawer; panel: perScreen.quickPanel }   // apps and folders over the wallpaper
             Island { id: island; screen: perScreen.modelData }
-            QuickPanel { id: panel; screen: perScreen.modelData }
+            // one quick settings per look; the one not in use takes no input
+            QuickPanel { id: classicPanel; screen: perScreen.modelData; off: Theme.name === "tarjeta" }
+            QuickPanelCard { id: cardPanel; screen: perScreen.modelData; off: Theme.name !== "tarjeta" }
+            readonly property var quickPanel: Theme.name === "tarjeta" ? cardPanel : classicPanel
             AppDrawer { id: drawer; screen: perScreen.modelData }
             SelectionMenu { screen: perScreen.modelData }
             SelectionHandles { screen: perScreen.modelData }
@@ -35,7 +38,7 @@ ShellRoot {
             DockDragLayer { screen: perScreen.modelData }   // an icon on its way to / from the dock
             Recents { id: recents; screen: perScreen.modelData }
             // Last: on top of the other overlays (only its edge strips take input).
-            Gestures { id: gestures; screen: perScreen.modelData; island: island; panel: panel; drawer: drawer; recents: recents; dock: floatingDock }
+            Gestures { id: gestures; screen: perScreen.modelData; island: island; panel: perScreen.quickPanel; drawer: drawer; recents: recents; dock: floatingDock }
             RecordArea { screen: perScreen.modelData }      // choosing what to record, over the gestures
             // the volume bar on the right edge (hardware keys)
             VolumeOsd { screen: perScreen.modelData }
@@ -52,6 +55,7 @@ ShellRoot {
                 target: "gestures"
                 function overview() { gestures.overview() }
                 function home()    { gestures.home() }
+                function minimise() { gestures.minimise() }
                 function back()    { gestures.back() }
                 function recents() { gestures.showRecents() }
                 function dock()    { gestures.showDock() }
@@ -66,15 +70,17 @@ ShellRoot {
             // qs ipc call panel toggle|open|close|wifi|bluetooth|tailscale|hyprland  (quick settings)
             IpcHandler {
                 target: "panel"
-                function toggle() { panel.toggle() }
-                function open()   { panel.open() }
-                function full()   { panel.openFull() }
-                function close()  { panel.close() }
-                function wifi()   { panel.openWifi() }
-                function bluetooth() { panel.openBluetooth() }
-                function tailscale() { panel.openTailscale() }
-                function hyprland() { panel.openHyprland() }
-                function page(i: int) { panel.openHyprland(i) }     // its page i; 0: themes
+                function toggle() { perScreen.quickPanel.toggle() }
+                function open()   { perScreen.quickPanel.open() }
+                function full()   { perScreen.quickPanel.openFull() }
+                function close()  { perScreen.quickPanel.close() }
+                function wifi()   { perScreen.quickPanel.openWifi() }
+                function sound()  { if (perScreen.quickPanel === cardPanel) cardPanel.openSound() }
+                function power()  { if (perScreen.quickPanel === cardPanel) cardPanel.openPower() }
+                function bluetooth() { perScreen.quickPanel.openBluetooth() }
+                function tailscale() { perScreen.quickPanel.openTailscale() }
+                function hyprland() { perScreen.quickPanel.openHyprland() }
+                function page(i: int) { perScreen.quickPanel.openHyprland(i) }     // its page i; 0: themes
             }
 
             // qs ipc call drawer toggle|open|close  (app drawer)
@@ -85,7 +91,7 @@ ShellRoot {
                 function close()  { drawer.close() }
                 // qs ipc call drawer state  (debug: what is open)
                 function state(): string {
-                    return "drawer " + drawer.progress + " panel " + panel.progress + " island " + island.expanded
+                    return "drawer " + drawer.progress + " panel " + perScreen.quickPanel.progress + " island " + island.expanded
                          + " recents " + recents.shown + " suspended " + gestures.suspended
                 }
             }
@@ -104,6 +110,7 @@ ShellRoot {
             // qs ipc call island toggle|open|close  (tests, future gestures)
             IpcHandler {
                 target: "island"
+                function lock()   { island.locked = true }
                 function toggle() { island.toggle() }
                 function open()   { island.open() }
                 function close()  { island.close() }
@@ -115,3 +122,45 @@ ShellRoot {
         }
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

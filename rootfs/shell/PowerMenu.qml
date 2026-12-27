@@ -26,12 +26,13 @@ GrowPanel {
         ]
         delegate: Rectangle {
             id: row
+            GlassEdge { sunken: tap.pressed || row.armed; drop: 3; shadow: "#000000" }
             required property var modelData
             readonly property bool armed: pm.confirmKey === modelData.key
             readonly property color ink: armed ? Theme.qsMintInk : Theme.qsRowInk
             width: parent ? parent.width : 0
             height: 62
-            radius: Theme.r(20)
+            radius: pm.square ? (Theme.glass ? 16 : 5) : Theme.r(20)
             color: armed ? Theme.qsArmed : tap.pressed ? Theme.qsRowPress : Theme.qsRow
             border { width: Theme.line(0); color: Theme.ink }
             Behavior on color { ColorAnimation { duration: 140 } }

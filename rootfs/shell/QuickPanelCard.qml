@@ -1,0 +1,817 @@
+// Quick settings of the "tarjeta" theme (on trial; the other themes keep
+// QuickPanel.qml). One stage, pulled down like the other:
+//   · a card with the clock, the date under it and, on its last line, the
+//     brightness slider
+//   · under it a plate from side to side: USB · Wi‑Fi · Datos · Tailscale
+//     (a tap on Wi‑Fi or Tailscale opens its panel, a long press turns it
+//     on or off)
+//   · at the bottom of the screen the usual row (fastfetch, profile,
+//     Hyprland, power), with square corners
+import Quickshell
+import Quickshell.Wayland
+import QtQuick
+import QtQuick.Effects
+import QtQuick.Layouts
+import QtQuick.Shapes
+
+PanelWindow {
+    id: panel
+
+    property bool off: true         // another theme's panel is in use (shell.qml)
+    onOffChanged: if (off) { dragging = false; goTo(0) }
+
+    // 0 hidden, 1 open; past 1 it stretches a little.
+    property real progress: 0
+    property bool dragging: false
+    readonly property bool expanded: progress > 0
+    readonly property real shown: snapReady || snapGaveUp ? progress : 0
+    readonly property real p1: Math.min(1, shown)
+    readonly property real stretch: Math.max(0, shown - 1) * 220     // px, past the end and in the bounce
+    onP1Changed: if (!off || expanded) Status.quickPanel = p1    // the bar fades out
+
+    SpringAnimation { id: springAnim; target: panel; property: "progress"
+                      spring: 3.2; damping: 0.32; mass: 1; epsilon: 0.002 }
+    NumberAnimation { id: easeAnim; target: panel; property: "progress"
+                      duration: Theme.animNormal; easing.type: Easing.OutCubic }
+    SequentialAnimation {
+        id: arrive
+        NumberAnimation { target: panel; property: "progress"; to: 1.18
+                          duration: 240; easing.type: Easing.OutCubic }
+        NumberAnimation { target: panel; property: "progress"; to: 1
+                          duration: 520; easing.type: Easing.OutElastic; easing.amplitude: 1; easing.period: 0.5 }
+    }
+    NumberAnimation { id: settle; target: panel; property: "progress"; to: 1
+                      duration: 520; easing.type: Easing.OutElastic; easing.amplitude: 1; easing.period: 0.5 }
+    function goTo(t) {
+        springAnim.stop(); easeAnim.stop()
+        arrive.stop(); settle.stop()
+        // 0 closed, 1 the two cards, 2 with the rest of the buttons
+        goMore(t === 2 ? 1 : 0)
+        t = Math.min(t, 1)
+        if (t === 0) focusCard = null
+        if (t === 0) { soundPanel.dismiss(); powerMenu.dismiss(); fetchPanel.dismiss(); profilePanel.dismiss(); wifiPanel.dismiss(); tsPanel.dismiss(); btPanel.dismiss(); torchFader.dismiss(); hyprPanel.dismiss() }
+        if (t === 1 && progress < 0.999) arrive.restart()
+        else if (t === 1) settle.restart()
+        else { easeAnim.to = t; easeAnim.restart() }
+    }
+
+    function refresh() {
+        Status.refreshWifi(); Status.refreshBrightness()
+        Status.refreshUsb(); Status.refreshTailscale(); Status.refreshData()
+        fetchPanel.refresh()
+        wifiPanel.refresh()      // the list is there before it unrolls
+        tsPanel.refresh()
+        Status.refreshRotation(); Torch.refresh()
+    }
+    function opening() {
+        if (progress !== 0) return
+        refresh()
+        snapGaveUp = false
+        snapWait.restart()
+        snapLoader.active = false
+        snapLoader.active = true
+    }
+    property bool snapGaveUp: false
+    Timer { id: snapWait; interval: 200; onTriggered: panel.snapGaveUp = true }
+    function open()     { opening(); goTo(1) }
+    function openFull() { opening(); goTo(2) }
+    function close()    { goTo(0) }
+    function toggle()   { expanded ? close() : open() }
+    function openSound() { open(); soundLater.restart() }
+    function openPower() { if (progress < 0.5) open(); powerLater.restart() }
+    Timer { id: powerLater; interval: 900; onTriggered: powerMenu.open() }
+    Timer { id: soundLater; interval: 600; onTriggered: soundPanel.open() }
+    // the faders first fold back, so the button is where it will return to
+    function showWifi() {
+        if (soundPanel.e > 0) { soundPanel.close(); wifiLater.restart() }
+        else wifiPanel.openFrom(wifiTile)
+    }
+    function openWifi() { open(); wifiLater.restart() }
+    Timer { id: wifiLater; interval: 450; onTriggered: panel.showWifi() }
+    property Item btButton: null      // in the second stage, once loaded
+    function showBluetooth(tile) {
+        if (soundPanel.e > 0) { soundPanel.close(); btButton = tile; btLater.restart() }
+        else btPanel.openFrom(tile)
+    }
+    function openBluetooth() { openFull(); btLater.restart() }
+    Timer { id: btLater; interval: 450; onTriggered: if (panel.btButton) panel.showBluetooth(panel.btButton) }
+    function showTailscale() {
+        if (soundPanel.e > 0) { soundPanel.close(); tsLater.restart() }
+        else tsPanel.openFrom(tsTile)
+    }
+    function openTailscale() { open(); tsLater.restart() }
+    Timer { id: tsLater; interval: 450; onTriggered: panel.showTailscale() }
+    property Item leftArrow: null       // the clock card.s: Hyprland.s menu grows from it
+    function showHypr() { soundPanel.close(); hyprPanel.openFrom(leftArrow) }
+    property int hyprPage: -1
+    function openHyprland(page = -1) { hyprPage = page; open(); hyprLater.restart() }
+    Timer { id: hyprLater; interval: 600; onTriggered: { hyprPanel.openFrom(panel.leftArrow)
+                                                         if (panel.hyprPage >= 0) hyprPanel.showPage(panel.hyprPage) } }
+
+    readonly property bool subShown: btPanel.shown || torchFader.shown || wifiPanel.shown || tsPanel.shown || hyprPanel.shown || powerMenu.shown || fetchPanel.shown || profilePanel.shown
+    readonly property real subE: Math.max(wifiPanel.e, tsPanel.e, btPanel.e, hyprPanel.e)
+    readonly property int square: low ? 104 : 150          // the clock over the Wi-Fi panel
+    readonly property real drop: Math.max(wifiPanel.t, tsPanel.t, btPanel.t, hyprPanel.t)     // the clock makes way for a panel
+    readonly property real narrow: Math.max(soundPanel.e, Math.min(1, drop))
+
+    function back() {
+        if (soundPanel.isOpen) soundPanel.close()
+        else if (powerMenu.isOpen) powerMenu.close()
+        else if (fetchPanel.isOpen) fetchPanel.close()
+        else if (profilePanel.isOpen) profilePanel.back()
+        else if (hyprPanel.isOpen) hyprPanel.back()
+        else if (wifiPanel.isOpen) wifiPanel.close()
+        else if (tsPanel.isOpen) tsPanel.close()
+        else if (btPanel.isOpen) btPanel.close()
+        else close()
+    }
+
+    readonly property bool snapReady: snapLoader.item ? snapLoader.item.hasContent : false
+    onProgressChanged: if (progress === 0 && !dragging) snapLoader.active = false
+
+    // ── Dragging: finger px <-> stage ───────────────────────────────────
+    // _d1 px open the two cards, _d2 more bring the rest of the buttons;
+    // past that, the rubber band (progress over 1: the cards stretch).
+    property real more: 0           // the second stage, 0..1
+    NumberAnimation { id: moreAnim; target: panel; property: "more"
+                      duration: 420; easing.overshoot: 1.4 }
+    function goMore(t) {
+        moreAnim.stop()
+        if (more === t) return
+        moreAnim.to = t
+        moreAnim.easing.type = t > more ? Easing.OutBack : Easing.OutCubic
+        moreAnim.start()
+    }
+    property real _d1: 1
+    property real _d2: 1
+    property real _fromPx: 0
+    property real _lastDy: 0
+    function dragStart() {
+        springAnim.stop(); easeAnim.stop(); arrive.stop(); settle.stop(); moreAnim.stop(); opening()
+        _d1 = Math.min(420, height * 0.6)
+        _d2 = Math.max(120, moreGrid.implicitHeight + 40)
+        _fromPx = Math.min(1, progress) * _d1 + Math.max(0, Math.min(1, more)) * _d2
+        dragging = true
+    }
+    function dragMove(dy) {
+        _lastDy = dy
+        const px = Math.max(0, _fromPx + dy)
+        const over = (px - _d1 - _d2) / _d1
+        more = Math.max(0, Math.min(1, (px - _d1) / _d2))
+        progress = over > 0 ? 1 + 0.22 * (1 - 1 / (1 + 3 * over)) : Math.min(1, px / _d1)
+    }
+    function dragEnd() {
+        if (!dragging) return
+        dragging = false
+        if (progress < 1 && more === 0) goTo(_lastDy > 0 ? (progress > 0.25 ? 1 : 0) : (progress < 0.75 ? 0 : 1))
+        else goTo(_lastDy > 0 ? (more > 0.25 ? 2 : 1) : (more < 0.75 ? 1 : 2))
+    }
+
+    anchors { top: true; bottom: true; left: true; right: true }
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    readonly property bool typing: wifiPanel.typing || btPanel.typing || profilePanel.typing
+    WlrLayershell.layer: typing ? WlrLayer.Top : WlrLayer.Overlay
+    WlrLayershell.namespace: "nx769j-quick-settings"
+    TouchLog { name: "nx769j-quick-settings" }
+    WlrLayershell.keyboardFocus: typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    mask: Region { item: panel.expanded ? scrim : panel.off ? null : pullZone }
+
+    Item {
+        id: pullZone
+        anchors { top: parent.top; right: parent.right }
+        width: parent.width - Theme.islandRight(parent.width)
+        height: Status.islandOpen ? 0 : Status.barHidden ? Theme.edgePull : Theme.barHeight + 6
+        QuickDrag { panel: panel }
+    }
+
+    Loader {
+        id: snapLoader
+        anchors.fill: parent
+        active: false
+        sourceComponent: ScreencopyView {
+            captureSource: panel.screen
+            live: false
+            visible: false
+        }
+    }
+    Item {
+        id: behind
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: parent.height - Theme.barHeight * (1 - panel.p1)
+        clip: true
+        MultiEffect {
+            x: 0; y: behind.height - panel.height
+            width: panel.width; height: panel.height
+            source: snapLoader.item
+            visible: panel.snapReady && panel.shown > 0
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blurMax: 64
+            blurMultiplier: 0.6
+            blur: panel.p1
+        }
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.5 * panel.p1 }
+    }
+
+    Rectangle {
+        id: scrim
+        anchors.fill: parent
+        color: "transparent"
+        TapHandler {
+            enabled: panel.expanded && !panel.subShown
+            onTapped: eventPoint => {
+                const p = scrim.mapToItem(sheet, eventPoint.position)
+                const q = scrim.mapToItem(lastRow, eventPoint.position)
+                if (!sheet.contains(p) && !lastRow.childAt(q.x, q.y)) panel.close()
+            }
+        }
+        QuickDrag { panel: panel; enabled: panel.expanded && !panel.subShown }
+    }
+
+    // the apps with a window, in the order they were opened
+    readonly property int cardWidth: Math.min(width - 16, 560)
+    readonly property int gap: 14       // between cards
+    // a tap on a button of the last row while the panel of another is open
+    // goes straight to its own (on the open one.s button, it closes it)
+    function rowTap(x, y) {
+        const row = [[fetchBar, fetchPanel], [photoButton, profilePanel], [powerButton, powerMenu]]
+        const hit = row.find(r => r[0].contains(r[0].mapFromItem(null, x, y)))
+        if (!hit) return false
+        const open = !hit[1].isOpen
+        for (const r of row) if (r[1].isOpen) r[1].close()
+        if (open) hit[1].open()
+        return true
+    }
+    property Item focusCard: null     // the last card touched
+    // the sheet.s top when its cards are h tall
+    function restY(h) {
+        return Math.max(Theme.barHeight + 4, Math.min((height - h + cards.stretched) / 2 - 90, lastRow.height > 0 ? height - Theme.navHeight - 14 - lastRow.height - 8 - h : height))
+    }
+    // where the focus ring goes: the final place of what opens or folds back
+    // (the panels unroll on their own), the live one of the other cards
+    function focusRect(it) {
+        if (it.goal !== undefined) return it.goal
+        const closedH = cards.implicitHeight - (soundRow.height - soundRow.rest)
+        if (it === soundPanel) {
+            const h = low ? Math.max(soundRow.rest, 210) : soundRow.side
+            return Qt.rect(sheet.x + cardWidth - soundRow.side, restY(closedH - soundRow.rest + h), soundRow.side, h)
+        }
+        if (it === clockCard) return Qt.rect(sheet.x, restY(closedH), cardWidth, soundRow.rest)
+        let px = 0, py = 0
+        for (let p = it; p; p = p.parent) { px += p.x; py += p.y }
+        return Qt.rect(px, py, it.width, it.height)
+    }
+    // an open panel has the focus; if not, the last card touched
+    readonly property Item focused: powerMenu.isOpen ? powerMenu
+        : hyprPanel.isOpen ? hyprPanel
+        : wifiPanel.isOpen ? wifiPanel
+        : tsPanel.isOpen ? tsPanel
+        : btPanel.isOpen ? btPanel
+        : fetchPanel.isOpen ? fetchPanel
+        : profilePanel.isOpen ? profilePanel
+        : soundPanel.isOpen ? soundPanel
+        : focusCard && focusCard.visible ? focusCard : clockCard
+    readonly property bool low: height < 700       // on its side
+    readonly property int corner: 30
+    readonly property real tileW: (cardWidth - 28 - 30) / 4
+    readonly property real tileRatio: low ? 0.5 : 0.62
+
+    Binding { target: Theme; property: "cardOpen"; value: panel.shown > 0 }
+    Rectangle {       // the wallpaper behind, dimmed for contrast
+        anchors.fill: parent
+        color: "#101012"
+        opacity: panel.shown > 0 ? 0.18 * panel.p1 : 0
+        visible: opacity > 0
+    }
+    // ── The cards: down from above, as in the other themes, to their place ───────────────────────────────────────────────────
+    Item {
+        id: sheet
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: panel.cardWidth
+        height: cards.implicitHeight
+        // a bit above the middle; on its side, never over the last row
+        readonly property real midY: panel.restY(height)
+        readonly property real yOpen: midY + (Theme.barHeight + 4 - midY) * panel.drop
+        // past 1 the spring pushes it a little further down and back
+        y: yOpen - (1 - panel.p1) * (height + yOpen + 8) + Math.max(0, panel.shown - 1) * 70
+        visible: panel.shown > 0
+        opacity: Math.min(1, panel.p1 / 0.4)
+        scale: 0.94 + 0.06 * Math.min(1, panel.p1 / 0.4)
+        transformOrigin: Item.Top
+
+        QuickDrag { panel: panel; enabled: !panel.subShown }
+
+        Column {
+            id: cards
+            // what the stretch adds: it grows downwards, the top stays put
+            readonly property real stretched: panel.stretch * 0.75
+            width: parent.width
+            spacing: panel.gap
+
+            // clock and date; the card's bottom edge is the brightness fader.
+            // For the sound, it narrows to the left and the faders take over
+            Item {
+            id: soundRow
+            width: parent.width
+            readonly property real side: Math.round(width * 0.72)
+            readonly property real rest: clockCol.implicitHeight + (panel.low ? 36 : 72) + panel.stretch / 2
+            height: rest + ((panel.low ? Math.max(rest, 210) : side) - rest) * soundPanel.t
+            Rectangle {
+                id: clockCard
+                GlassEdge {}
+                FocusFrame { onTouched: panel.focusCard = clockCard }
+                width: soundRow.width - (soundRow.side + panel.gap) * soundPanel.t - (soundRow.width - panel.square) * panel.drop
+                x: (soundRow.width - width) / 2 * panel.drop
+                // narrow, it is also lower, level with the middle of the faders
+                height: soundRow.rest + ((panel.low ? 170 : 188) - soundRow.rest) * soundPanel.t + (panel.square - soundRow.rest) * panel.drop
+                y: (soundRow.height - height) / 2 * (1 - panel.drop)
+                radius: panel.corner
+                color: "#e6000000"
+
+
+                // the card.s edge
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    color: "transparent"
+                    border { width: 0; color: "transparent" }
+                }
+                ColumnLayout {
+                    id: clockCol
+                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; }
+                    spacing: 0
+                    opacity: Math.max(0, 1 - panel.narrow * 2)
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Qt.formatDateTime(Status.now, "HH:mm")
+                        font.family: Theme.textFont
+                        font.weight: Font.Medium
+                        font.pixelSize: panel.low ? 72 : 112
+                        color: Theme.qsInk
+                    }
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
+                        font.family: Theme.textFont
+                        font.weight: Font.Medium
+                        font.pixelSize: 15
+                        color: Theme.qsInk
+                    }
+                }
+                // narrow: the hour over the minutes
+                Column {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: -8 * soundPanel.e
+                    opacity: Math.max(0, panel.narrow * 2 - 1)
+                    visible: opacity > 0
+                    spacing: -18
+                    Repeater {
+                        model: ["HH", "mm"]
+                        Text {
+                            required property string modelData
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Qt.formatDateTime(Status.now, modelData)
+                            font.family: Theme.textFont
+                        font.weight: Font.Medium
+                            font.pixelSize: panel.low ? 52 : 60
+                            color: Theme.qsInk
+                        }
+                    }
+                }
+                // a triangle at each side; the right one opens the sound panel
+                Repeater {
+                    model: [-1, 1]
+                    Item {
+                        id: arrow
+                        required property int modelData
+                        readonly property color bg: Theme.qsMint
+                        readonly property real radius: 5
+                        Component.onCompleted: if (modelData < 0) panel.leftArrow = arrow
+                        width: 52; height: 72
+                        x: modelData < 0 ? 6 : clockCard.width - width - 6 + 14 * soundPanel.e
+                        y: (clockCard.height - height) / 2 - 6
+                        visible: opacity > 0
+                        opacity: (modelData < 0 ? 1 - soundPanel.e : 1) * (1 - panel.drop) * (arrowTap.pressed ? 0.5 : 1)
+                        Shape {
+                            anchors.centerIn: parent
+                            width: 16; height: 26
+                            preferredRendererType: Shape.CurveRenderer
+                            // open, the right one points back
+                            rotation: arrow.modelData < 0 ? 180 : 180 * soundPanel.e
+                            ShapePath {
+                                strokeWidth: 3; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+                                strokeColor: "#b3ffffff"
+                                fillColor: "transparent"
+                                startX: 3; startY: 3
+                                PathLine { x: 13; y: 13 }
+                                PathLine { x: 3; y: 23 }
+                            }
+                        }
+                        TapHandler {
+                            id: arrowTap
+                            enabled: !panel.subShown
+                            onTapped: arrow.modelData > 0 ? soundPanel.toggle() : panel.showHypr()
+                        }
+                    }
+                }
+                // brightness, with nothing drawn: a sideways slide along the
+                // lower side of the card; a tap does nothing
+                MouseArea {
+                    id: fader
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: -6 }
+                    height: 52
+                    preventStealing: true
+                    property real x0: 0
+                    property real b0: 0
+                    property bool sliding: false
+                    onPressed: m => { x0 = m.x; b0 = Status.brightness; sliding = false }
+                    onPositionChanged: m => {
+                        if (!pressed) return
+                        if (!sliding) {
+                            if (Math.abs(m.x - x0) < 10) return
+                            sliding = true
+                            x0 = m.x
+                        }
+                        Status.setBrightness(Math.max(0, Math.min(1, b0 + (m.x - x0) / (width - 28))))
+                    }
+                }
+            }
+            // the sound faders, in the room the clock gives up
+            SoundPanel {
+                id: soundPanel
+                x: clockCard.width + panel.gap * e
+                width: Math.max(0, soundRow.width - x)
+                height: parent.height
+                side: soundRow.side
+                corner: panel.corner
+            }
+            }
+
+
+            // the main buttons
+            Rectangle {
+                id: mainCard
+                GlassEdge {}
+                FocusFrame { onTouched: panel.focusCard = mainCard }
+                width: parent.width
+                height: row.implicitHeight + 28
+                opacity: 1 - Math.min(1, panel.drop * 1.6)
+                radius: panel.corner
+                color: "#e6000000"
+                border { width: 0; color: "transparent" }
+                RowLayout {
+                    id: row
+                    anchors { fill: parent; margins: 14 }
+                    spacing: 10
+                    uniformCellSizes: true
+                    QuickTile {
+                        Layout.fillWidth: true
+                        ratio: panel.tileRatio
+                        stretch: panel.stretch / 4
+                        radius: 24
+                        iconSize: 32
+                        icon: "usb-bold"
+                        label: "USB"
+                        active: Status.usbLinked
+                        onTapped: if (Status.usbLinked) Status.copyUsbSsh()
+                    }
+                    QuickTile {
+                        id: wifiTile
+                        Layout.fillWidth: true
+                        ratio: panel.tileRatio
+                        stretch: panel.stretch / 4
+                        radius: 24
+                        iconSize: 32
+                        kind: "white"
+                        glyph: Component {
+                            WifiIcon {
+                                implicitWidth: 40; implicitHeight: 40
+                                powered: Status.wifiPowered
+                                bars: Status.wifiBars()
+                                color: wifiTile.ink
+                            }
+                        }
+                        label: "Wi‑Fi"
+                        active: Status.wifiPowered
+                        onTapped: Status.setWifi(!Status.wifiPowered)
+                        holdable: true
+                        onHeld: panel.showWifi()
+                    }
+                    QuickTile {
+                        id: cellTile
+                        Layout.fillWidth: true
+                        ratio: panel.tileRatio
+                        stretch: panel.stretch / 4
+                        radius: 24
+                        iconSize: 32
+                        kind: "white"
+                        glyph: Component {
+                            CellIcon {
+                                implicitWidth: 40; implicitHeight: 40
+                                powered: Status.cellOn
+                                bars: Status.cellBars()
+                                color: cellTile.ink
+                            }
+                        }
+                        label: "Datos"
+                        active: Status.dataSwitch ? Status.dataOn
+                                                  : Status.cell !== null && Status.cell.state === "connected"
+                        onTapped: Status.setData(!Status.dataOn)
+                    }
+                    QuickTile {
+                        id: tsTile
+                        Layout.fillWidth: true
+                        ratio: panel.tileRatio
+                        stretch: panel.stretch / 4
+                        radius: 24
+                        iconSize: 32
+                        kind: "vpn"
+                        glyph: Component {
+                            TailscaleIcon {
+                                dot: 9; gap: 5
+                                connecting: Status.tailscaleConnecting
+                                color: tsTile.ink
+                            }
+                        }
+                        label: "Tailscale"
+                        available: Status.tailscaleInstalled
+                        active: Status.tailscaleUp || Status.tailscaleConnecting
+                        onTapped: Status.setTailscale(!Status.tailscaleUp)
+                        holdable: true
+                        onHeld: panel.showTailscale()
+                    }
+                }
+            }
+            // the second stage: the rest of the buttons, in the user's order
+            // (the one of the other themes, QuickOrder.qml)
+            Rectangle {
+                id: moreCard
+                GlassEdge {}
+                FocusFrame { onTouched: panel.focusCard = moreCard }
+                width: parent.width
+                height: Math.max(0, (moreGrid.implicitHeight + 28) * panel.more)
+                visible: panel.more > 0.001
+                opacity: Math.min(1, panel.more * 1.5) * (1 - Math.min(1, panel.drop * 1.6))
+                radius: panel.corner
+                color: "#e6000000"
+                border { width: 0; color: "transparent" }
+                clip: panel.more < 0.999
+                GridLayout {
+                    id: moreGrid
+                    x: 14; y: 14
+                    width: parent.width - 28
+                    columns: panel.low ? 5 : 4
+                    columnSpacing: 10
+                    rowSpacing: 10
+                    uniformCellWidths: true
+                    Repeater {
+                        model: QuickOrder.ids.filter(id => ["usb", "wifi", "cell", "tailscale"].indexOf(id) < 0)
+                        Item {
+                            id: place
+                            required property string modelData
+                            Layout.fillWidth: true
+                            implicitHeight: ld.item ? ld.item.implicitHeight : 0
+                            Loader {
+                                id: ld
+                                anchors.fill: parent
+                                sourceComponent: tiles[place.modelData] ?? null
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    }
+
+    // ── The buttons of the second stage (as in QuickPanel.qml) ──────────
+    QtObject {
+        id: tiles
+        property Component torch: Component {
+            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+                id: torchTile
+                icon: "flashlight-bold"; label: "Linterna"
+                available: Torch.available
+                active: Torch.on
+                onTapped: Torch.set(!Torch.on)
+                fader: true                 // TorchFader.qml
+                opacity: torchFader.shown ? 0 : available ? 1 : 0.4
+                onFaderBegin: p => torchFader.begin(torchTile, p)
+                onFaderMove: p => torchFader.move(p)
+                onFaderEnd: cancelled => cancelled ? torchFader.cancel() : torchFader.end()
+            }
+        }
+        property Component bt: Component {
+            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+                id: btTile
+                kind: "white"
+                glyph: Component { BtIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: btTile.ink } }
+                label: "Bluetooth"
+                active: Status.btOn
+                onTapped: Status.setBluetooth(!Status.btOn)
+                holdable: true
+                onHeld: panel.showBluetooth(btTile)
+                Component.onCompleted: panel.btButton = btTile
+            }
+        }
+        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; available: false } }
+        property Component rotation: Component {
+            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+                id: rotTile
+                glyph: Component { RotateIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: rotTile.ink } }
+                label: "Rotación"
+                active: !Status.rotationLocked
+                onTapped: Status.setRotationLocked(!Status.rotationLocked)
+            }
+        }
+        property Component alarm: Component { QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8; icon: "alarm-bold"; label: "Alarma"; available: false } }
+        property Component record: Component {
+            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+                icon: "record-bold"; label: "Grabar"
+                active: Recorder.active
+                onTapped: {
+                    if (Recorder.active) Recorder.stop()
+                    else { panel.close(); Recorder.choose() }
+                }
+            }
+        }
+        property Component mic: Component {
+            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+                id: micTile
+                glyph: Component { MicIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: micTile.ink } }
+                label: "Micro"
+                available: Status.source !== null
+                active: !Status.micMuted
+                onTapped: Status.setMicMuted(!Status.micMuted)
+            }
+        }
+        property Component qr: Component { QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8; icon: "qr-bold"; label: "QR"; available: false } }
+        property Component awake: Component {
+            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+                id: awakeTile
+                glyph: Component { CupIcon { implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: awakeTile.ink } }
+                label: "Pantalla encendida"
+                active: KeepAwake.on
+                onTapped: KeepAwake.set(!KeepAwake.on)
+            }
+        }
+        property Component charge: Component {
+            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+                id: chargeTile
+                glyph: Component { BarGlyph { text: "\u{F0081}"; font.pixelSize: 40; color: chargeTile.ink } }
+                label: "Carga hasta el 80 %"
+                active: ChargeLimit.on
+                onTapped: ChargeLimit.set(!ChargeLimit.on)
+            }
+        }
+    }
+
+    // ── The last row, at the very bottom of the screen ──────────────────
+    Item {
+        id: lastRow
+        x: sheet.x + 14
+        width: panel.cardWidth - 28
+        height: 60
+        y: panel.height - Theme.navHeight - 14 - height + 30 * (1 - panel.p1)
+        visible: panel.shown > 0
+        opacity: panel.p1 * (1 - Math.min(1, panel.subE * 1.6)) * (panel.low ? 1 - panel.more : 1)
+        readonly property bool ready: panel.p1 >= 0.9 && !panel.subShown
+        QuickDrag { panel: panel; enabled: !panel.subShown }
+        QuickRound {
+            id: powerButton
+            opacity: Math.max(0, 1 - powerMenu.e * 4)     // it becomes its panel
+            square: true
+            radius: 18
+            anchors.right: parent.right
+            size: 60
+            ready: lastRow.ready
+            onTapped: powerMenu.open()
+            SymIcon { anchors.centerIn: parent; name: "shutdown-bold"; size: 38; color: powerButton.ink }
+        }
+        QuickRound {
+            id: photoButton
+            square: true
+            radius: 18
+            anchors { right: powerButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            size: 50
+            dark: true
+            opacity: Math.max(0, 1 - profilePanel.e * 4) * (1 - hyprPanel.e)
+            ready: lastRow.ready
+            onTapped: profilePanel.open()
+            ProfilePhoto { anchors { fill: parent; margins: 7 } radius: 4 }
+        }
+        QuickRound {
+            id: fetchBar
+            square: true
+            radius: 18
+            opacity: Math.max(0, 1 - fetchPanel.e * 4) * (1 - hyprPanel.e)
+            anchors.verticalCenter: parent.verticalCenter
+            size: 50
+            width: photoButton.x - 12
+            dark: true
+            ready: lastRow.ready
+            onTapped: fetchPanel.open()
+            BarGlyph { x: 18; anchors.verticalCenter: parent.verticalCenter
+                       text: "\u{F303}"; font.pixelSize: 23; color: fetchBar.ink }
+            Label { x: 54; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - x - 44; elide: Text.ElideRight
+                    text: fetchPanel.os || "Sistema"; font.pixelSize: 15; color: fetchBar.ink }
+            Icon { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                   text: "keyboard_arrow_up"; font.pixelSize: 24; color: fetchBar.ink }
+        }
+    }
+
+    // the bar's icons come with the panel, just above the clock card, and go
+    // back to the bar when the clock makes way for something
+    BarIcons {
+        id: barIcons
+        visible: panel.shown > 0
+        numberK: panel.p1
+        readonly property real barX: panel.width - Theme.barPad - width
+        readonly property real barY: (Theme.barHeight + Theme.barTop - height) / 2
+        readonly property real endX: sheet.x + sheet.width - 6 - width
+        readonly property real endY: sheet.y - 30 - height / 2
+        readonly property real k: panel.p1 * (1 - Math.max(0, Math.min(1, panel.drop * 1.5)))
+        x: barX + (endX - barX) * k
+        y: barY + (endY - barY) * k
+    }
+
+    WifiPanel {
+        id: wifiPanel
+        toX: sheet.x
+        toW: panel.cardWidth
+        toY: typing ? Theme.barHeight + 4 : Theme.barHeight + 4 + panel.square + panel.gap     // under the clock
+        corner: panel.corner
+        square: true
+        tileW: panel.tileW
+        tileH: wifiTile.height
+    }
+    TorchFader { id: torchFader }
+    BtPanel {
+        id: btPanel
+        toX: sheet.x
+        toW: panel.cardWidth
+        toY: typing ? Theme.barHeight + 4 : Theme.barHeight + 4 + panel.square + panel.gap
+        corner: panel.corner
+        square: true
+        tileW: panel.tileW
+        tileH: panel.tileW * panel.tileRatio
+    }
+    TailscalePanel {
+        id: tsPanel
+        toX: sheet.x
+        toW: panel.cardWidth
+        toY: Theme.barHeight + 4 + panel.square + panel.gap
+        corner: panel.corner
+        square: true
+        tileW: panel.tileW
+        tileH: tsTile.height
+    }
+    HyprMenu {
+        id: hyprPanel
+        toX: sheet.x
+        toW: panel.cardWidth
+        toBottom: lastRow.y - 12
+        toY: Theme.barHeight + 4 + panel.square + panel.gap
+        square: true
+        corner: panel.corner
+        topLimit: Theme.barHeight + 4 + panel.square + panel.gap
+    }
+
+    Timer {
+        interval: 700; repeat: true
+        running: !panel.dragging && !springAnim.running && !easeAnim.running && !arrive.running && !settle.running
+                 && panel.progress > 0 && Math.abs(panel.progress - Math.round(panel.progress)) > 0.02
+        onTriggered: panel.goTo(Math.max(0, Math.min(1, Math.round(panel.progress))) + (panel.more > 0.5 ? 1 : 0))
+    }
+    Timer {
+        interval: 2000; repeat: true
+        running: panel.expanded
+        onTriggered: Status.refreshUsb()
+    }
+
+    FetchPanel { id: fetchPanel; button: fetchBar; square: true; pass: (x, y) => panel.rowTap(x, y); boxWidth: powerButton.x - 12 }
+    ProfilePanel { id: profilePanel; button: photoButton; square: true; pass: (x, y) => panel.rowTap(x, y); boxX: lastRow.x; boxWidth: powerButton.x - 12; onLeave: panel.close() }
+    PowerMenu {
+        id: powerMenu
+        button: powerButton
+        square: true
+        pass: (x, y) => panel.rowTap(x, y)
+        onChosen: key => {
+            panel.close()
+            if (key === "lock") Status.lock()
+            else if (key === "reboot") Status.reboot()
+            else Status.poweroff()
+        }
+    }
+    FocusRing {
+        want: panel.focused
+        rectOf: it => panel.focusRect(it)
+        radius: panel.corner
+        z: 100
+        // not while it slides in
+        opacity: Math.max(0, Math.min(1, (panel.p1 - 0.9) * 10))
+        visible: panel.shown > 0
+    }
+}

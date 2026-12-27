@@ -17,6 +17,11 @@ Singleton {
     // which nx769j.lua, the keyboard and the lock screen read too.
     property string name: "negro"
     readonly property bool neo: name === "neo"
+    // "tarjeta": glass cards with neobrutalist outlines and shadows. Only
+    // while its quick settings are up, so island and bars stay as they are
+    property bool cardOpen: false
+    readonly property bool glass: name === "tarjeta" && cardOpen
+    function win(c, other) { return glass ? c : other }
     function setTheme(n) {
         if (n === name) return
         name = n
@@ -27,11 +32,13 @@ Singleton {
         path: Quickshell.env("HOME") + "/.local/state/nx769j-theme"
         blockLoading: true          // the first frame is already right
         printErrors: false
-        onLoaded: root.name = text().trim() === "neo" ? "neo" : "negro"
+        onLoaded: root.name = root.valid(text().trim())
         // Hyprland's borders and kitty's colours, once the file is there
         onSaved: Quickshell.execDetached(["sh", Quickshell.shellPath("scripts/nx769j-theme"), root.name])
     }
-    Component.onCompleted: if (themeFile.text().trim() === "neo") name = "neo"
+    Component.onCompleted: name = valid(themeFile.text().trim())
+    // "tarjeta": negro, with the quick settings of QuickPanelCard.qml
+    function valid(n) { return n === "neo" || n === "tarjeta" ? n : "negro" }
 
     // what differs between both, where it is used
     function pick(black, brutal) { return neo ? brutal : black }
@@ -55,19 +62,19 @@ Singleton {
     readonly property color recentsBack: white
     readonly property color qsAction:    mint      // power and Hyprland buttons
     readonly property color qsNone:      "#dcdcdc"      // not available
-    readonly property color qsArmed:     pick(qsMint, magenta)
+    readonly property color qsArmed:     win("#00ffb7", pick(qsMint, magenta))
     // rows, fields and quiet texts of the panels
-    readonly property color qsRow:         pick("#3a3a3c", "#ffffff")
-    readonly property color qsRowPress:    pick("#55555a", mint)
-    readonly property color qsRowInk:      pick("#ffffff", "#000000")
-    readonly property color qsRowInkDim:   pick(Qt.rgba(1, 1, 1, 0.6), Qt.rgba(0, 0, 0, 0.7))
-    readonly property color qsRowInkDim70: pick(Qt.rgba(1, 1, 1, 0.7), Qt.rgba(0, 0, 0, 0.8))
-    readonly property color qsWhitePress:  pick("#d6d6d6", mint)
-    readonly property color qsField:       pick("#1d201f", "#ffffff")
-    readonly property color qsError:       pick("#ff6b6b", magentaText)
-    readonly property color qsFaint:       pick("#666666", "#6b6b6b")
-    readonly property color qsMuted:       pick("#888888", "#404040")
-    readonly property color qsSoft:        pick("#aaaaaa", "#000000")
+    readonly property color qsRow:         win("#1fffffff", pick("#3a3a3c", "#ffffff"))
+    readonly property color qsRowPress:    win("#47ffffff", pick("#55555a", mint))
+    readonly property color qsRowInk:      win("#ffffff", pick("#ffffff", "#000000"))
+    readonly property color qsRowInkDim:   win("#b8ffffff", pick(Qt.rgba(1, 1, 1, 0.6), Qt.rgba(0, 0, 0, 0.7)))
+    readonly property color qsRowInkDim70: win("#ccffffff", pick(Qt.rgba(1, 1, 1, 0.7), Qt.rgba(0, 0, 0, 0.8)))
+    readonly property color qsWhitePress:  win("#d6d6d6", pick("#d6d6d6", mint))
+    readonly property color qsField:       win("#40000000", pick("#1d201f", "#ffffff"))
+    readonly property color qsError:       win("#ffd166", pick("#ff6b6b", magentaText))
+    readonly property color qsFaint:       win("#808086", pick("#666666", "#6b6b6b"))
+    readonly property color qsMuted:       win("#a0a0a6", pick("#888888", "#404040"))
+    readonly property color qsSoft:        win("#c8c8cc", pick("#aaaaaa", "#000000"))
     readonly property color qsMintText:    pick(qsMint, ink)     // mint as text: black, to be read on white
 
     readonly property color bg:        pick("#000000", cyan)   // OLED: black costs nothing
@@ -88,25 +95,25 @@ Singleton {
 
     // Quick settings palette, taken from the laptop's island (its M3.qml,
     // dark theme), but the panel and its cards all black, mint accent.
-    readonly property color qsPanel:        pick("#000000", white)   // all black (user request)
+    readonly property color qsPanel:        win("#000000", pick("#000000", white))   // all black (user request)
     readonly property color qsCard:         pick("#000000", white)   // cards: black too, only spacing
-    readonly property color qsButton:       pick("#242827", "#ffffff")   // buttons, rows (level 2)
-    readonly property color qsTrack:        pick("#2e3331", "#ffffff")   // slider track (level 3)
-    readonly property color qsInk:          pick("#e4e8e6", "#000000")
-    readonly property color qsInkVariant:   pick("#94a09b", "#404040")
-    readonly property color qsAccent:       pick("#00ffb7", cyan)   // the island's mint
+    readonly property color qsButton:       win("#33ffffff", pick("#242827", "#ffffff"))   // buttons, rows (level 2)
+    readonly property color qsTrack:        win("#33ffffff", pick("#2e3331", "#ffffff"))   // slider track (level 3)
+    readonly property color qsInk:          win("#ffffff", pick("#e4e8e6", "#000000"))
+    readonly property color qsInkVariant:   win("#d0d0d6", pick("#94a09b", "#404040"))
+    readonly property color qsAccent:       win("#00ffb7", pick("#00ffb7", cyan))   // the island's mint
     readonly property color qsAccentContainer: Qt.rgba(0, 1, 0.718, 0.14)
     // Buttons: the island's access pills (calendar / volume: mint with a
     // black icon; wifi: white with a #121212 icon; Tailscale: dark green
     // with a white icon and border; off: dark, grey icon, hairline border).
-    readonly property color qsMint:         pick("#00ffb7", cyan)
-    readonly property color qsMintInk:      "#000000"
-    readonly property color qsWhite:        pick("#ffffff", cyan)
-    readonly property color qsWhiteInk:     pick("#121212", "#000000")
-    readonly property color qsVpnOn:        pick("#0d1a0d", mint)
-    readonly property color qsOff:          pick("#1a1a1a", "#ffffff")
-    readonly property color qsOffInk:       pick("#666666", "#000000")
-    readonly property color qsHairline:     pick("#333333", "#000000")
+    readonly property color qsMint:         win("#00ffb7", pick("#00ffb7", cyan))
+    readonly property color qsMintInk:      win("#000000", "#000000")
+    readonly property color qsWhite:        win("#ffffff", pick("#ffffff", cyan))
+    readonly property color qsWhiteInk:     win("#000000", pick("#121212", "#000000"))
+    readonly property color qsVpnOn:        win("#00ffb7", pick("#0d1a0d", mint))
+    readonly property color qsOff:          win("#2effffff", pick("#1a1a1a", "#ffffff"))
+    readonly property color qsOffInk:       win("#ffffff", pick("#666666", "#000000"))
+    readonly property color qsHairline:     win("#24ffffff", pick("#333333", "#000000"))
     readonly property color qsShadow:       "#80000000"
     readonly property int   qsCardRadius:   20
     readonly property int   qsButtonRadius: 18
@@ -123,6 +130,7 @@ Singleton {
                                : v > 85 ? "#dc2626" : v > 60 ? "#f59e0b" : "#06b6d4" }
 
     readonly property string font:     "Roboto"
+    readonly property string textFont: glass ? font : barFont     // panel texts
     readonly property string icons:    "Material Symbols Rounded"
 
     readonly property int barHeight:   60   // tall enough for the island (48 px)
@@ -171,3 +179,9 @@ Singleton {
     readonly property int animMorph:   420   // island grow (with overshoot)
     readonly property int animShrink:  300
 }
+
+
+
+
+
+

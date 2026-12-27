@@ -22,12 +22,20 @@ import "qr.js" as QR
 
 Item {
     id: wp
+    readonly property Item boxItem: box
+    readonly property rect goal: Qt.rect(toX, toY, toW, targetH)     // where it ends up
     anchors.fill: parent
 
     // where it ends up (set by QuickPanel): left edge, width, top
     property real toX: 0
     property real toW: 300
     property real toY: 80
+    property real corner: 40      // the open card's
+    // the "tarjeta" theme: square corners, and it unrolls eased, without bounce,
+    // like the sound faders next to it
+    property bool square: false
+    readonly property int easeMs: 420
+    function rad(n) { return square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
     // size of the quick settings' buttons (QuickPanel passes the Wi-Fi tile's):
     // the bottom buttons take it
     property real tileW: 120
@@ -47,25 +55,29 @@ Item {
         fromColor = tile.bg
         showAll = false; askFor = ""; error = ""; qrMode = false; qrAsk = false
         isOpen = true
-        closeAnim.stop(); openAnim.restart()
+        closeAnim.stop(); (square ? openEase : openAnim).restart()
         refresh(); scan.running = true
     }
     function close() {
         if (!isOpen) return
         isOpen = false
         stopTyping()
-        openAnim.stop(); closeAnim.restart()
+        openAnim.stop(); openEase.stop(); closeAnim.restart()
     }
     function dismiss() {          // the quick settings closed: at once
         isOpen = false; stopTyping()
-        openAnim.stop(); closeAnim.stop(); t = 0
+        openAnim.stop(); openEase.stop(); closeAnim.stop(); t = 0
     }
     // the island's card animation (Island.qml springOpen / easeClose):
     // a spring that bounces a little past full size, closed eased
     SpringAnimation { id: openAnim; target: wp; property: "t"; to: 1
                       spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
     NumberAnimation { id: closeAnim; target: wp; property: "t"; to: 0
-                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
+                      duration: wp.square ? wp.easeMs : Theme.animShrink
+                      easing.type: wp.square ? Easing.InBack : Easing.OutCubic
+                      easing.overshoot: 1.7 }
+    NumberAnimation { id: openEase; target: wp; property: "t"; to: 1
+                      duration: wp.easeMs; easing.type: Easing.OutBack; easing.overshoot: 1.7 }
 
     // ── iwd's view ──────────────────────────────────────────────────────
     readonly property string tool: Quickshell.shellDir + "/scripts/nx769j-wifi"
@@ -186,8 +198,8 @@ Item {
     property real targetH: Math.min(maxH, body.implicitHeight + 36)
     // unfolding more networks or switching to the QR: the island's spring
     Behavior on targetH {
-        enabled: wp.isOpen && !openAnim.running
-        SpringAnimation { spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.5 }
+        enabled: wp.isOpen && !openAnim.running && !openEase.running
+        SpringAnimation { spring: 3.2; damping: wp.square ? 0.9 : 0.3; mass: 1; epsilon: 0.5 }
     }
 
     Item {
@@ -195,14 +207,14 @@ Item {
         // sideways it stops at the card (no overshoot past the screen's
         // edges); the spring's bounce shows in the height only
         x: wp.from.x + (wp.toX - wp.from.x) * wp.e
-        y: wp.from.y + (wp.toY - wp.from.y) * wp.e
+        y: wp.from.y + (wp.toY - wp.from.y) * (wp.square ? wp.t : wp.e)
         width: wp.from.width + (wp.toW - wp.from.width) * wp.e
         height: Math.max(8, wp.from.height + (wp.targetH - wp.from.height) * wp.t)
-        readonly property real radius: Theme.r(wp.fromRadius + (Theme.r(40) - wp.fromRadius) * wp.e)   // the card's 40
+        readonly property real radius: wp.square ? wp.corner : Theme.r(wp.fromRadius + (Theme.r(wp.corner) - wp.fromRadius) * wp.e)   // the card's
 
         HardShadow { off: 6; opacity: wp.e }
         RectangularShadow {
-            visible: !Theme.neo
+            visible: !Theme.neo && !wp.square
             anchors.fill: bg
             radius: box.radius
             blur: 24
@@ -212,10 +224,11 @@ Item {
         }
         Rectangle {
             id: bg
+            GlassEdge {}
             anchors.fill: parent
             radius: box.radius
-            color: Theme.qsPanel    // black, like the quick settings card
-            border { width: Theme.line(0); color: Theme.ink }
+            color: wp.square ? "#f2000000" : Theme.qsPanel    // black, like the quick settings card
+            border { width: wp.square ? 1 : Theme.line(0); color: wp.square ? "transparent" : Theme.ink }
         }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
@@ -229,7 +242,7 @@ Item {
         Item {
             anchors.fill: parent
             clip: true
-            opacity: Math.max(0, Math.min(1, (wp.e - 0.35) / 0.65))
+            opacity: Math.max(0, Math.min(1, wp.square ? wp.e * 2 - 1 : (wp.e - 0.35) / 0.65))
 
             ColumnLayout {
                 id: body
@@ -245,12 +258,12 @@ Item {
                         Layout.fillWidth: true
                         text: wp.qrMode ? "Compartir Wi‑Fi" : "Wi‑Fi"
                         color: Theme.qsInk
-                        font { family: Theme.barFont; pixelSize: 22; weight: Font.DemiBold }
+                        font { family: Theme.textFont; pixelSize: 22; weight: Font.DemiBold }
                     }
                     // scanning dot
                     Rectangle {
                         visible: !wp.qrMode && wp.info !== null && wp.info.scanning
-                        width: 8; height: 8; radius: Theme.r(4)
+                        width: 8; height: 8; radius: wp.rad(4)
                         color: Theme.qsMint
                         SequentialAnimation on opacity {
                             running: parent.visible; loops: Animation.Infinite
@@ -262,13 +275,13 @@ Item {
                     Rectangle {
                         visible: !wp.qrMode
                         readonly property bool on: wp.info ? wp.info.powered : Status.wifiPowered
-                        implicitWidth: 52; implicitHeight: 30; radius: Theme.r(15)
+                        implicitWidth: 52; implicitHeight: 30; radius: wp.rad(15)
                         color: on ? Theme.qsMint : Theme.qsOff
                         border.width: Theme.line(1)
                         border.color: Theme.edge(on ? Theme.qsMint : Theme.qsHairline)
                         Behavior on color { ColorAnimation { duration: 160 } }
                         Rectangle {
-                            width: 22; height: 22; radius: Theme.r(11)
+                            width: 22; height: 22; radius: wp.rad(11)
                             y: 4
                             x: parent.on ? parent.width - width - 4 : 4
                             color: parent.on ? Theme.qsMintInk : Theme.qsOffInk
@@ -290,7 +303,7 @@ Item {
                         Layout.topMargin: 6; Layout.bottomMargin: 6
                         text: "El Wi‑Fi está apagado"
                         color: Theme.qsInkVariant
-                        font { family: Theme.barFont; pixelSize: 14 }
+                        font { family: Theme.textFont; pixelSize: 14 }
                     }
 
                     NetRow {
@@ -305,7 +318,7 @@ Item {
                         Layout.topMargin: 4
                         text: wp.nets.length ? "Redes disponibles" : "Buscando redes…"
                         color: Theme.qsInkVariant
-                        font { family: Theme.barFont; pixelSize: 11; weight: Font.Medium
+                        font { family: Theme.textFont; pixelSize: 11; weight: Font.Medium
                                letterSpacing: 1.4; capitalization: Font.AllUppercase }
                     }
 
@@ -345,7 +358,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: wp.showAll ? "Menos" : (wp.nets.length - 3) + " más"
                                 color: Theme.qsInkVariant
-                                font { family: Theme.barFont; pixelSize: 13 }
+                                font { family: Theme.textFont; pixelSize: 13 }
                             }
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -365,7 +378,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: wp.error
                         color: Theme.qsError
-                        font { family: Theme.barFont; pixelSize: 13 }
+                        font { family: Theme.textFont; pixelSize: 13 }
                     }
                 }
 
@@ -382,7 +395,7 @@ Item {
                         readonly property real cell: wp.qrCode ? Math.floor(Math.min(220, wp.toW - 120) / (wp.qrCode.size + 4)) : 1
                         implicitWidth: wp.qrCode ? cell * (wp.qrCode.size + 4) : 0
                         implicitHeight: implicitWidth
-                        radius: Theme.r(18)
+                        radius: wp.rad(18)
                         color: "#ffffff"
                         Grid {
                             anchors.centerIn: parent
@@ -404,7 +417,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: wp.info && wp.info.connected ? wp.clean(wp.info.connected.ssid) : ""
                         color: Theme.qsInk
-                        font { family: Theme.barFont; pixelSize: 16; weight: Font.DemiBold }
+                        font { family: Theme.textFont; pixelSize: 16; weight: Font.DemiBold }
                     }
                     Text {
                         visible: wp.qrCode !== null
@@ -413,7 +426,7 @@ Item {
                         wrapMode: Text.WordWrap
                         text: "Escanéalo con la cámara de otro móvil para unirte"
                         color: Theme.qsInkVariant
-                        font { family: Theme.barFont; pixelSize: 13 }
+                        font { family: Theme.textFont; pixelSize: 13 }
                     }
 
                     // a network joined before: its password, once (only the field)
@@ -433,6 +446,7 @@ Item {
                     spacing: 10
                     PanelButton {
                         tile: true
+                        Layout.fillWidth: wp.square
                         icon: wp.qrMode ? "arrow_back" : "qr_code_2"   // icon only
                         enabled: wp.qrMode || (wp.info !== null && wp.info.connected !== null)
                         onClicked: {
@@ -442,11 +456,12 @@ Item {
                     }
                     PanelButton {
                         tile: true
+                        Layout.fillWidth: wp.square
                         primary: true          // mint
                         label: "Hecho"
                         onClicked: wp.close()
                     }
-                    Item { Layout.fillWidth: true }   // the right side stays empty
+                    Item { visible: !wp.square; Layout.fillWidth: true }   // the right side stays empty
                 }
             }
         }
@@ -465,7 +480,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 58
-            radius: Theme.r(height / 2)          // a pill
+            radius: wp.rad(height / 2)          // a pill
             color: row.current ? Theme.qsWhite
                  : rowTap.pressed ? Theme.qsRowPress : Theme.qsRow
             border.width: Theme.line(row.asking ? 1 : 0)
@@ -488,7 +503,7 @@ Item {
                         text: row.net ? wp.clean(row.net.ssid) : ""
                         elide: Text.ElideRight
                         color: row.current ? Theme.qsWhiteInk : Theme.qsRowInk
-                        font { family: Theme.barFont; pixelSize: 15; weight: Font.Medium }
+                        font { family: Theme.textFont; pixelSize: 15; weight: Font.Medium }
                     }
                     Text {
                         Layout.fillWidth: true
@@ -500,7 +515,7 @@ Item {
                             : row.net.security === "open" ? "Abierta" : ""
                         color: row.current ? Qt.rgba(0, 0, 0, 0.6)
                              : row.joining ? Theme.qsMintText : Theme.qsRowInkDim
-                        font { family: Theme.barFont; pixelSize: 12 }
+                        font { family: Theme.textFont; pixelSize: 12 }
                     }
                 }
                 SymIcon {
@@ -540,7 +555,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 48
-            radius: Theme.r(24)
+            radius: wp.rad(24)
             color: Theme.qsField
             border.width: Theme.line(1)
             border.color: Theme.edge(input.activeFocus ? Theme.qsMint : Theme.qsHairline)
@@ -548,8 +563,8 @@ Item {
                 id: input
                 anchors { fill: parent; leftMargin: 18; rightMargin: 44 }
                 verticalAlignment: TextInput.AlignVCenter
-                color: Theme.fg
-                font { family: Theme.barFont; pixelSize: 16 }
+                color: Theme.qsInk
+                font { family: Theme.textFont; pixelSize: 16 }
                 echoMode: pf.reveal ? TextInput.Normal : TextInput.Password
                 clip: true
                 selectByMouse: false
@@ -590,7 +605,7 @@ Item {
         signal clicked()
         implicitWidth: tile ? wp.tileW : 0
         implicitHeight: tile ? wp.tileH : 48
-        radius: Theme.r(tile ? Math.round(Math.min(width, height) * 0.4) : 24)
+        radius: wp.rad(tile ? Math.round(Math.min(width, height) * 0.4) : 24)
         // white with black text; the bottom "Hecho" mint
         color: mint ? (tap.pressed ? Qt.darker(Theme.qsMint, 1.2) : Theme.qsMint)
                     : (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
@@ -614,7 +629,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: pb.label
                 color: pb.mint ? Theme.qsMintInk : Theme.qsWhiteInk
-                font { family: Theme.barFont; pixelSize: pb.tile ? 17 : 15; weight: Font.DemiBold }
+                font { family: Theme.textFont; pixelSize: pb.tile ? 17 : 15; weight: Font.DemiBold }
             }
         }
         TapHandler { id: tap; enabled: pb.enabled; onTapped: pb.clicked() }

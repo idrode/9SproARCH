@@ -1,0 +1,81 @@
+From 34dec3724c0d423d74c8bae52859028befe44fd3 Mon Sep 17 00:00:00 2001
+From: idrode <312248870+idrode@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 16:49:37 +0100
+Subject: [PATCH] arm64: dts: qcom: sm8650-nubia-nx769j: Keep the Wi-Fi link
+ through suspend
+
+Hand the WCN7850's link to the ADSP while suspended (PCIe DRV), as the
+stock kernel does (qcom,drv-supported on pcie0) and as aston does on
+SM8550. The link stays in L1.2, the chip stays in D0 with MHI in M3 and
+sleeps between beacons, and WAKE# wakes the phone. The ADSP firmware of
+this phone offers the "pcie_drv" channel.
+
+The PHY GDSC is kept on through the wakeup path and the TCSR PCIe 0
+refclk gate no longer holds XO, the same changes the SM8550 got.
+
+---
+ arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts | 5 ++++-
+ drivers/clk/qcom/gcc-sm8650.c                    | 3 ++-
+ drivers/clk/qcom/tcsrcc-sm8650.c                 | 9 +++++----
+ 3 files changed, 11 insertions(+), 6 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+index bd062a668..f3e6ce8f9 100644
+--- a/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
++++ b/arch/arm64/boot/dts/qcom/sm8650-nubia-nx769j.dts
+@@ -1163,7 +1163,10 @@ &mdss_dsi0_phy {
+ };
+ 
+ &pcie0 {
+-	wake-gpios = <&tlmm 96 GPIO_ACTIVE_HIGH>;
++	/* WCN7850 WAKE# is asserted low and idles high. */
++	wake-gpios = <&tlmm 96 GPIO_ACTIVE_LOW>;
++	/* The ADSP holds the Wi-Fi link through suspend. */
++	qcom,drv-supported;
+ 	perst-gpios = <&tlmm 94 GPIO_ACTIVE_LOW>;
+ 
+ 	pinctrl-0 = <&pcie0_default_state>;
+diff --git a/drivers/clk/qcom/gcc-sm8650.c b/drivers/clk/qcom/gcc-sm8650.c
+index f7e2d7ec6..c36c16e62 100644
+--- a/drivers/clk/qcom/gcc-sm8650.c
++++ b/drivers/clk/qcom/gcc-sm8650.c
+@@ -3448,7 +3448,8 @@ static struct gdsc pcie_0_phy_gdsc = {
+ 		.name = "pcie_0_phy_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_RET_ON,
+-	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | VOTABLE,
++	/* Stays on while the ADSP holds the Wi-Fi link through suspend. */
++	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | VOTABLE | ACTIVE_WAKEUP,
+ };
+ 
+ static struct gdsc pcie_1_gdsc = {
+diff --git a/drivers/clk/qcom/tcsrcc-sm8650.c b/drivers/clk/qcom/tcsrcc-sm8650.c
+index 651e28067..3c4c14a9d 100644
+--- a/drivers/clk/qcom/tcsrcc-sm8650.c
++++ b/drivers/clk/qcom/tcsrcc-sm8650.c
+@@ -21,6 +21,11 @@ enum {
+ 	DT_BI_TCXO_PAD,
+ };
+ 
++/*
++ * No parent: through suspend the ADSP holds the PCIe 0 link (PCIe DRV) and
++ * votes XO itself, while this gate stays open. While the link is active,
++ * the PHY aux clock keeps XO on.
++ */
+ static struct clk_branch tcsr_pcie_0_clkref_en = {
+ 	.halt_reg = 0x31100,
+ 	.halt_check = BRANCH_HALT_DELAY,
+@@ -29,10 +34,6 @@ static struct clk_branch tcsr_pcie_0_clkref_en = {
+ 		.enable_mask = BIT(0),
+ 		.hw.init = &(struct clk_init_data){
+ 			.name = "tcsr_pcie_0_clkref_en",
+-			.parent_data = &(const struct clk_parent_data){
+-				.index = DT_BI_TCXO_PAD,
+-			},
+-			.num_parents = 1,
+ 			.ops = &clk_branch2_ops,
+ 		},
+ 	},
+-- 
+2.98.0
+

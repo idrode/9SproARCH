@@ -1563,7 +1563,7 @@ index 98da026..c6c89eb 100644
  
      g_unloading = true;
 diff --git a/scrollOverview.cpp b/scrollOverview.cpp
-index f0d6b22..aa92c7a 100644
+index f0d6b22..d207177 100644
 --- a/scrollOverview.cpp
 +++ b/scrollOverview.cpp
 @@ -29,6 +29,9 @@
@@ -1576,7 +1576,16 @@ index f0d6b22..aa92c7a 100644
  #include <hyprland/src/layout/LayoutManager.hpp>
  #include <hyprland/src/layout/algorithm/Algorithm.hpp>
  #include <hyprland/src/layout/space/Space.hpp>
-@@ -1702,11 +1705,106 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
+@@ -1044,6 +1047,8 @@ CScrollOverview::~CScrollOverview() {
+         MONITOR->m_blurFBDirty = true;
+ }
+ 
++static uint32_t touchNowMs(); // defined with the other touch helpers
++
+ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITOR monitor_) : startedOn(startedOn_), swipe(swipe_) {
+     const auto          PMONITOR = monitor_ ? monitor_ : (startedOn_ && startedOn_->m_monitor ? startedOn_->m_monitor.lock() : Desktop::focusState()->monitor());
+     pMonitor                     = PMONITOR;
+@@ -1702,11 +1707,126 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
      };
  
      mouseMoveHook = Event::bus()->m_events.input.mouse.move.listen(onMouseMove);
@@ -1613,6 +1622,9 @@ index f0d6b22..aa92c7a 100644
 +        touch.mode     = STouchState::PENDING;
 +        touch.start = touch.last = G;
 +        touchEmitMove(G);
++        touch.startMs     = touchNowMs();
++        lastMousePosLocal = getOverviewMousePosLocal(pMonitor.lock());
++        touch.window      = windowAtOverviewCursor();
 +
 +        touchStopHold();
 +        touch.hold = makeShared<CEventLoopTimer>(std::chrono::milliseconds(400),
@@ -1645,11 +1657,22 @@ index f0d6b22..aa92c7a 100644
 +            }
 +            touchStopHold();
 +            touch.mode = std::abs(TOTAL.y) >= std::abs(TOTAL.x) ? STouchState::SCROLL_V : STouchState::SCROLL_H;
++            // up, from a window: maybe a flick that closes it, so nothing scrolls yet
++            if (touch.mode == STouchState::SCROLL_V && TOTAL.y < 0 && touch.window && touchNowMs() - touch.startMs < 250) {
++                touch.mode = STouchState::CLOSE;
++                return;
++            }
 +            // the part of the move before the threshold scrolls too
 +            touchEmitAxis(touch.mode == STouchState::SCROLL_V, touch.mode == STouchState::SCROLL_V ? -TOTAL.y : -TOTAL.x);
 +            return;
 +        }
-+        if (touch.mode == STouchState::DRAG)
++        if (touch.mode == STouchState::CLOSE) {
++            // too slow for a flick: it was a scroll after all
++            if (touchNowMs() - touch.startMs > 350) {
++                touch.mode = STouchState::SCROLL_V;
++                touchEmitAxis(true, -(G - touch.start).y);
++            }
++        } else if (touch.mode == STouchState::DRAG)
 +            touchEmitMove(G);
 +        else if (touch.mode == STouchState::SCROLL_V)
 +            touchEmitAxis(true, -D.y);
@@ -1676,6 +1699,12 @@ index f0d6b22..aa92c7a 100644
 +                touchEmitButton(true);
 +                touchEmitButton(false);
 +                break;
++            case STouchState::CLOSE:
++                if (const auto W = touch.window.lock(); W && touch.start.y - touch.last.y > 90) {
++                    W->sendClose();
++                    damage();
++                }
++                break;
 +            case STouchState::DRAG: touchEmitButton(false); break;
 +            case STouchState::SCROLL_V: touchEmitAxis(true, 0.0); break; // finger lifted: snap
 +            case STouchState::SCROLL_H: touchEmitAxis(false, 0.0); break;
@@ -1685,7 +1714,7 @@ index f0d6b22..aa92c7a 100644
  
      windowOpenHook      = Event::bus()->m_events.window.open.listen(onWindowOpen);
      windowCloseHook     = Event::bus()->m_events.window.close.listen(onWindowClose);
-@@ -1736,18 +1834,33 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
+@@ -1736,18 +1856,33 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
      syncSelectionToViewport();
  }
  
@@ -1721,7 +1750,7 @@ index f0d6b22..aa92c7a 100644
          if (!pushedRenderHints) {
              Render::SRenderModifData modif;
              modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_SCALE, renderScale);
-@@ -4344,7 +4457,7 @@ void CScrollOverview::renderWorkspaceBackground(PHLMONITOR monitor, size_t works
+@@ -4344,7 +4479,7 @@ void CScrollOverview::renderWorkspaceBackground(PHLMONITOR monitor, size_t works
          renderWallpaperLayers(monitor, WORKSPACEBOX, renderScale, now, WORKSPACEALPHA);
  
      if (WORKSPACEALPHA >= 0.999F)
@@ -1730,7 +1759,7 @@ index f0d6b22..aa92c7a 100644
  }
  
  void CScrollOverview::renderWorkspaceLive(PHLMONITOR monitor, size_t workspaceIdx, size_t activeIdx, float workspacePitch, float renderScale, int wallpaperMode, const Time::steady_tp& now) {
-@@ -5529,7 +5642,7 @@ void CScrollOverview::render() {
+@@ -5529,7 +5664,7 @@ void CScrollOverview::render() {
              if (WALLPAPERMODE != 0)
                  renderWallpaperLayers(MONITOR, GHOSTBOX, SCALE, NOW, GHOSTALPHA);
  
@@ -1739,7 +1768,7 @@ index f0d6b22..aa92c7a 100644
          }
      }
  
-@@ -5602,6 +5715,8 @@ void CScrollOverview::releaseInputListeners() {
+@@ -5602,6 +5737,8 @@ void CScrollOverview::releaseInputListeners() {
      mouseAxisHook.reset();
      mouseButtonHook.reset();
      touchDownHook.reset();
@@ -1748,7 +1777,7 @@ index f0d6b22..aa92c7a 100644
      keyboardKeyHook.reset();
      dragKeyboardKeyHook.reset();
  }
-@@ -5702,3 +5817,43 @@ void CScrollOverview::onSwipeEnd() {
+@@ -5702,3 +5839,43 @@ void CScrollOverview::onSwipeEnd() {
      (*scale)    = ScrollOverview::Config::getScale(pMonitor.lock());
      m_isSwiping = false;
  }
@@ -1793,7 +1822,7 @@ index f0d6b22..aa92c7a 100644
 +    touch.hold.reset();
 +}
 diff --git a/scrollOverview.hpp b/scrollOverview.hpp
-index 9120414..f055f3d 100644
+index 9120414..9c1255e 100644
 --- a/scrollOverview.hpp
 +++ b/scrollOverview.hpp
 @@ -2,6 +2,8 @@
@@ -1805,7 +1834,7 @@ index 9120414..f055f3d 100644
  #include "globals.hpp"
  #include <hyprland/src/desktop/DesktopTypes.hpp>
  #include <hyprland/src/helpers/AnimatedVariable.hpp>
-@@ -312,6 +314,22 @@ class CScrollOverview : public IOverview {
+@@ -312,6 +314,24 @@ class CScrollOverview : public IOverview {
      CHyprSignalListener             mouseButtonHook;
      CHyprSignalListener             touchMoveHook;
      CHyprSignalListener             touchDownHook;
@@ -1815,10 +1844,12 @@ index 9120414..f055f3d 100644
 +    // overview already understands. Tap = click, drag = touchpad scroll
 +    // (1:1, snaps on release), hold then drag = drag the window.
 +    struct STouchState {
-+        enum eMode : uint8_t { NONE, PENDING, SCROLL_V, SCROLL_H, DRAG };
++        enum eMode : uint8_t { NONE, PENDING, SCROLL_V, SCROLL_H, DRAG, CLOSE };
 +        int32_t               id   = -1;
 +        eMode                 mode = NONE;
 +        Vector2D              start, last;
++        uint32_t              startMs = 0;
++        PHLWINDOWREF          window; // under the finger when it came down
 +        SP<CEventLoopTimer>   hold;
 +    } touch;
 +    void touchEmitMove(const Vector2D& global);

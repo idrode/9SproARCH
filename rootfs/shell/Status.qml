@@ -143,6 +143,13 @@ Singleton {
         Hyprland.dispatch('hl.dsp.focus({ workspace = "empty" })')
     }
     Timer { id: newAskedEnd; interval: 1000; onTriggered: root.newAsked = false }
+    // the workspace with apps shown most recently, -1 with none open
+    function lastAppWorkspace() {
+        const all = Hyprland.workspaces.values.filter(w => w.id > 0 && hasWindows(w))
+        const rank = w => { const i = usedWorkspaces.indexOf(w.id); return i < 0 ? 1000 + w.id : i }
+        all.sort((a, b) => rank(a) - rank(b))
+        return all.length ? all[0].id : -1
+    }
     function sawWorkspace(id) {
         if (!(id > 0)) return
         usedWorkspaces = [id].concat(usedWorkspaces.filter(i => i !== id)).slice(0, 20)

@@ -2,7 +2,9 @@
 // input mask is only the edge strips, so the rest of the screen goes to the
 // windows; the feedback (pill, back membrane) is drawn anywhere on it.
 //
-//   bottom edge, swipe up ............ workspace overview (ScrollOverview,
+//   bottom edge, short quick flick up  with an app open: minimises it (to an
+//                                      empty workspace, the app stays open)
+//   bottom edge, long or held swipe .. workspace overview (ScrollOverview,
 //                                      the laptop's plugin; touch inside it:
 //                                      drag scrolls, tap opens, hold+drag moves)
 //   bottom-left corner, swipe up ..... new workspace (first empty one)
@@ -21,6 +23,7 @@
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import Quickshell.Widgets
 import QtQuick
 import QtQuick.Shapes
 
@@ -89,6 +92,12 @@ PanelWindow {
         panel.close()
         recents.close()
         if (Status.keyboardShown) Status.setKeyboard(false)
+        // from an empty workspace (an app just minimised) it would open on
+        // nothing: go back to the apps first
+        if (!appOpen()) {
+            const id = Status.lastAppWorkspace()
+            if (id > 0) Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
+        }
         Hyprland.dispatch('hl.plugin.scrolloverview.overview("toggle all")')
     }
 
@@ -99,10 +108,68 @@ PanelWindow {
     function swipeEnd()        { bottomZone.finish() }
     function swipeCancel()     { bottomZone.swiping = false }
 
+    // ── Minimise: the app's picture shrinks away to the bottom ───────────
+    function minimise() {
+        const t = ToplevelManager.activeToplevel
+        if (!t) { home(); return }
+        const o = Hyprland.activeToplevel ? Hyprland.activeToplevel.lastIpcObject : null
+        mini.from = o && o.at && o.size ? Qt.rect(o.at[0], o.at[1], o.size[0], o.size[1])
+                    : Qt.rect(0, Theme.barHeight, width, height - Theme.barHeight - Theme.navHeight)
+        mini.p = 0
+        mini.shown = false
+        mini.source = null
+        mini.source = t
+        miniWait.restart()      // no picture: minimise all the same
+    }
+    Timer { id: miniWait; interval: 250; onTriggered: { mini.source = null; root.home() } }
+
+    ClippingRectangle {
+        id: mini
+        property var source: null
+        property bool shown: false
+        property rect from
+        property real p: 0          // 0 the window, 1 gone
+        readonly property real k: 1 - 0.82 * p
+        width: from.width * k
+        height: from.height * k
+        x: from.x + (from.width - width) / 2
+        y: from.y + (root.height - height - from.y) * p
+        radius: 40 * Math.min(1, p * 3)
+        color: "transparent"
+        visible: source !== null
+        opacity: !shown ? 0 : p < 0.65 ? 1 : (1 - p) / 0.35
+
+        ScreencopyView {
+            anchors.fill: parent
+            captureSource: mini.source
+            live: false
+            onHasContentChanged: if (hasContent && miniWait.running) {
+                miniWait.stop()
+                mini.shown = true
+                Qt.callLater(() => { root.home(); shrink.restart() })
+            }
+        }
+        NumberAnimation {
+            id: shrink
+            target: mini; property: "p"; from: 0; to: 1
+            duration: 340; easing.type: Easing.OutCubic
+            onFinished: { mini.shown = false; mini.source = null }
+        }
+    }
+
+    // an app on the shown workspace
+    function appOpen() {
+        const ws = Hyprland.focusedWorkspace
+        return !!(ws && ws.toplevels && ws.toplevels.values.length > 0)
+    }
+
     // ── Bottom edge ─────────────────────────────────────────────────────
     readonly property int homeDistance: 40      // px up to count as a swipe
     readonly property real cornerShare: 0.18    // left part = new workspace
     readonly property int scrubStep: 80         // px sideways per window
+    // a swipe up shorter than this and quicker than that only minimises
+    readonly property int longDistance: 200
+    readonly property int quickTime: 350        // ms
 
     Item {
         id: bottomZone
@@ -122,6 +189,7 @@ PanelWindow {
 
         property bool swiping: false    // a swipe going on, from here or from the dock
         property bool walked: false     // a scrub step was made
+        property double started: 0      // ms, when the swipe began
 
         DragHandler {
             id: up
@@ -145,6 +213,8 @@ PanelWindow {
             scrubbed = 0
             walked = false
             swiping = true
+            started = Date.now()
+            Hyprland.refreshToplevels()     // where the window is, for minimise()
         }
         function follow(x, y) {
             travel = y
@@ -159,7 +229,9 @@ PanelWindow {
             // reached the first step is still a swipe up.
             if (walked || travel <= root.homeDistance) return
             if (corner === -1) root.home()
-            else root.overview()   // the short swipe the dock had
+            else if (travel < root.longDistance && Date.now() - started < root.quickTime && root.appOpen())
+                root.minimise()
+            else root.overview()
         }
 
         // Up past homeDistance first, then each scrubStep px sideways moves

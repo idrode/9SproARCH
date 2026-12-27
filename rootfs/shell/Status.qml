@@ -176,6 +176,39 @@ Singleton {
         }
     }
 
+    // ── Closing apps ────────────────────────────────────────────────────
+    // The workspace shown loses its last window and others have apps: to the
+    // one used most recently. No window left anywhere: out of the overview,
+    // to the home screen. A moment's wait: some apps swap one window for
+    // another as they start
+    readonly property var shownCount: {
+        const ws = Hyprland.focusedWorkspace
+        return ws && ws.toplevels ? [ws.id, ws.toplevels.values.length] : [-1, 0]
+    }
+    property var lastShown: [-1, 0]
+    property int openCount: Hyprland.toplevels.values.length
+    property int lastOpen: 0
+    onShownCountChanged: {
+        const was = lastShown
+        lastShown = shownCount
+        if (shownCount[0] === was[0] && was[1] > 0 && shownCount[1] === 0) emptied.restart()
+    }
+    onOpenCountChanged: {
+        if (lastOpen > 0 && openCount === 0) emptied.restart()
+        lastOpen = openCount
+    }
+    Timer {
+        id: emptied; interval: 250
+        onTriggered: {
+            if (hasWindows(Hyprland.focusedWorkspace)) return
+            const id = lastAppWorkspace()
+            if (id > 0) { Hyprland.dispatch('hl.dsp.focus({ workspace = ' + id + ' })'); return }
+            Hyprland.dispatch('hl.plugin.scrolloverview.overview("off all")')
+            Hyprland.dispatch('hl.dsp.focus({ workspace = 1 })')
+            if (DockApps.home) DockApps.home.goPage(0)
+        }
+    }
+
     // ── Clock ───────────────────────────────────────────────────────────
     SystemClock { id: clock; precision: SystemClock.Minutes }
     readonly property date now: clock.date

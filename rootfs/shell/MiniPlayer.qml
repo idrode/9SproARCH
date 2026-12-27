@@ -11,6 +11,7 @@ Item {
 
     implicitHeight: 64 + 10 + 28 + 6 + 44
     signal opened()                  // the app was opened: the island closes
+    property bool canOpen: true      // false over the lock screen
 
     // the words are fetched only for a song looked at here
     readonly property string songId: Media.now.song ? Media.now.song.id : ""
@@ -25,7 +26,7 @@ Item {
         onTriggered: root.player.positionChanged()
     }
 
-    CoverArt { id: cover; size: 64; TapHandler { onTapped: { Media.open(); root.opened() } } }
+    CoverArt { id: cover; size: 64; TapHandler { enabled: root.canOpen; onTapped: { Media.open(); root.opened() } } }
 
     Column {
         anchors { left: cover.right; leftMargin: 14; right: buttons.left; rightMargin: 8
@@ -176,6 +177,7 @@ Item {
         width: 44; height: 44
         glyph: "open_in_full"; glyphSize: 22
         ink: Theme.fgDim
+        visible: root.canOpen
         onPressed: { Media.open(); root.opened() }
     }
 }

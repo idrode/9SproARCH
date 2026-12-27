@@ -24,6 +24,7 @@
 // touches anywhere else go to the windows below; open, it is the whole
 // screen, so a tap or a drag outside the card reaches it too.
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
@@ -35,6 +36,23 @@ PanelWindow {
     // ── State: 0 closed .. 1 open, past 1 stretched ─────────────────────
     property real progress: 0
     property bool dragging: false
+
+    // Over the lock screen (hypr layer rule above_lock): the notices and the
+    // song only, nothing that changes the phone or opens an app. Set by
+    // nx769j-lock (IPC "island lock"); only the compositor can unset it.
+    property bool locked: false
+    property int unlockedPage: 0
+    onLockedChanged: {
+        close()
+        if (locked) { unlockedPage = page; page = 0 } else page = unlockedPage
+    }
+    Process {
+        id: lockCheck
+        command: ["hyprctl", "locked"]
+        running: true       // also a shell (re)started while locked
+        stdout: StdioCollector { onStreamFinished: root.locked = text.trim() === "true" }
+    }
+    Timer { interval: 1000; repeat: true; running: root.locked; onTriggered: lockCheck.running = true }
     readonly property bool cardOpen: progress > 0.001 || dragging
     readonly property bool expanded: cardOpen || miniOpen      // the card or the small player
     // the small player: 0 closed .. 1 open (past 1 while it bounces)
@@ -72,6 +90,7 @@ PanelWindow {
     // pages, swiped sideways: date, system, notices, then the wallpapers 8 by 8
     property int page: 0                       // the last one seen: reopens there
     readonly property var pages: {
+        if (locked) return [{ k: "notif" }]
         const p = [{ k: "date" }, { k: "sys" }, { k: "notif" }]
         const n = Math.max(1, Math.ceil(wallFiles.count / 8))
         for (let i = 0; i < n; i++) p.push({ k: "wall", start: i * 8 })
@@ -91,7 +110,7 @@ PanelWindow {
     // The animated value lives in Status (barShow), shared with the bar.
     readonly property real showP: Status.barShow
     // the open card is never scaled
-    readonly property real showK: expanded ? 1 : Math.max(showP, bell)
+    readonly property real showK: expanded || locked ? 1 : Math.max(showP, bell)
 
     // the side switch was moved (Silence.qml): the closed capsule shows the
     // bell for a moment, also with the bar hidden
@@ -122,7 +141,7 @@ PanelWindow {
             Qt.callLater(() => { const i = pager.currentItem; if (i && i.item && i.item.showUpdates) i.item.showUpdates() })
         }
     }
-    function openPage(i) { page = i; pager.positionViewAtIndex(i, ListView.Beginning); pager.currentIndex = i; open() }
+    function openPage(i) { if (locked) i = 0; page = i; pager.positionViewAtIndex(i, ListView.Beginning); pager.currentIndex = i; open() }
     function close()  { closeMini(); springOpen.stop(); easeClose.restart() }
     function toggle() { progress > 0.5 ? close() : open() }
 
@@ -163,10 +182,11 @@ PanelWindow {
     // capsuleHit, not capsule: Region maps the item to the scene with its
     // transforms, and the capsule's show / hide Scale is not a geometry
     // change, so the region taken while it was small stayed small.
-    mask: Region { item: root.expanded ? scrim : (Status.barHidden ? noInput : capsuleHit) }
+    mask: Region { item: root.expanded ? scrim : (Status.barHidden && !root.locked ? noInput : capsuleHit) }
     Item { id: noInput; width: 0; height: 0 }
     Item { id: capsuleHit; x: capsule.x; y: capsule.y; width: capsule.width; height: capsule.height }
     onExpandedChanged: {
+        if (expanded) lockCheck.running = true
         Status.islandOpen = expanded
         if (!expanded) Events.editing = false
     }
@@ -262,7 +282,7 @@ PanelWindow {
         Behavior on color { enabled: Theme.neo; ColorAnimation { duration: 180 } }
         border { width: Theme.line(0); color: Theme.ink }
         visible: opacity > 0        // also with an app fullscreen (user request)
-        opacity: root.expanded ? 1 : Math.min(1, root.showK * 2.5) * Status.barOpacity   // quick settings coming down
+        opacity: root.expanded || root.locked ? 1 : Math.min(1, root.showK * 2.5) * Status.barOpacity   // quick settings coming down
         transform: Scale {
             origin.x: capsule.width / 2
             origin.y: 0               // grows down from the top edge
@@ -272,7 +292,7 @@ PanelWindow {
         clip: true
 
         TapHandler { enabled: !root.expanded; onTapped: Media.shown ? root.openMini() : root.open()
-                     onLongPressed: if (!Media.shown && Crypto.inIsland) Crypto.open(Crypto.inIsland) }
+                     onLongPressed: if (!root.locked && !Media.shown && Crypto.inIsland) Crypto.open(Crypto.inIsland) }
         DragHandler {
             grabPermissions: root.dragGrab
             target: null
@@ -341,6 +361,7 @@ PanelWindow {
             x: 16; y: 16
             width: root.cardWidth - 32      // fixed: no reflow while it grows
             active: root.miniOpen
+            canOpen: !root.locked
             onOpened: root.closeMini()
             enabled: root.miniOpen && !root.cardOpen
             opacity: Math.max(0, (root.m - 0.35) / 0.65) * Math.max(0, 1 - root.p * 3)
@@ -401,7 +422,7 @@ PanelWindow {
 
     Component { id: datePage; DatePage { viewWidth: card.width } }
     Component { id: sysPage; SysHtopView { sysState: sysInfo; viewWidth: card.width; viewHeight: 112 } }
-    Component { id: notifPage; NotifPage { viewWidth: card.width; maxHeight: root.height * 0.6; onLeave: root.close() } }
+    Component { id: notifPage; NotifPage { viewWidth: card.width; maxHeight: root.height * 0.6; locked: root.locked; onLeave: root.close() } }
     Component { id: wallPage; WallpaperPage { files: wallFiles; viewWidth: card.width; start: parent ? parent.wallStart : 0 } }
 
     // a drag whose "let go" got lost (touch grab taken away): never stay

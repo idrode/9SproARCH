@@ -208,3 +208,11 @@ for line, value in pairs(SETTINGS) do
         pcall(hl.config, value)
     end
 end
+
+-- The island also over the lock screen, and it takes touches there (2): the
+-- notices and the song. nx769j-lock tells it to show only those.
+hl.layer_rule({
+    name  = "nx769j-island-above-lock",
+    match = { namespace = "^nx769j-island$" },
+    above_lock = 2,
+})

@@ -7,6 +7,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Wayland
 import QtQuick
 
 Singleton {
@@ -23,8 +24,24 @@ Singleton {
     // not for a song only left loaded. The island's player open holds it.
     property bool held: false
     property bool recent: false
-    readonly property bool shown: player !== null && title !== "" && (playing || recent || held)
-    onPlayingChanged: if (playing) { recent = true; pauseTimer.stop() } else pauseTimer.restart()
+    readonly property bool shown: player !== null && title !== "" && !dismissed && (playing || recent || held)
+    // Its window closed: off the island a second later. Back with the window, or on playing again
+    // after a real pause (not the gap between two songs)
+    readonly property bool windowOpen: ToplevelManager.toplevels.values.some(t => (t.appId || "").toLowerCase() === "lemon")
+    property bool dismissed: false
+    onWindowOpenChanged: if (windowOpen) { dismissed = false; closedTimer.stop() } else closedTimer.restart()
+    // closing it also ends its service (user request: music only with the app
+    // open or minimised). It saves the queue and the place as it leaves
+    Timer {
+        id: closedTimer; interval: 1000
+        onTriggered: { root.dismissed = true; Quickshell.execDetached(["pkill", "-TERM", "-f", "lemon --daemon$"]) }
+    }
+    Timer { id: songGap; interval: 3000 }
+    onPlayingChanged: {
+        if (!playing) { pauseTimer.restart(); songGap.restart(); return }
+        if (!songGap.running) dismissed = false
+        recent = true; pauseTimer.stop()
+    }
     onPlayerChanged: if (!player) recent = false
     Timer { id: pauseTimer; interval: 60000; onTriggered: root.recent = false }
 
@@ -42,10 +59,11 @@ Singleton {
         onFileChanged: reload()
         onLoaded: { try { root.now = JSON.parse(text()) || {} } catch (e) { root.now = {} } }
     }
-    // orders: heart, lyrics, play, pause, next, previous; starts it if needed
+    // orders: heart, lyrics, play, pause, next, previous. With Lemon closed the
+    // widget's buttons open it instead: nothing plays without its window
     readonly property string app: Quickshell.env("HOME") + "/.local/bin/lemon"
-    function order(what) { Quickshell.execDetached([app, "--do", what]) }
-    function toggle() { player ? player.togglePlaying() : order("play") }
+    function order(what) { if (windowOpen) Quickshell.execDetached([app, "--do", what]); else open() }
+    function toggle() { player && windowOpen ? player.togglePlaying() : order("play") }
     function open() { Status.joinWindows(); Quickshell.execDetached([app]) }
     // the line sung at t (ms), "" without timed words
     function line(t) {

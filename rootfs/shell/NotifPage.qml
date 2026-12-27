@@ -9,6 +9,7 @@ Item {
     property real viewWidth: 500
     property real maxHeight: 560
     signal leave()                      // something was opened: close the island
+    property bool locked: false         // on the lock screen: only to read
 
     readonly property var rows: Notifs.list.values.slice().reverse().filter(n => !Notifs.isCall(n) && !(n.hints && n.hints["x-nx769j-updates"]))
     readonly property bool scrolls: flick.interactive
@@ -63,14 +64,14 @@ Item {
             id: col
             width: flick.width
             spacing: 8
-            UpdatesCard { id: updates; width: parent.width; onInstalling: page.leave() }
+            UpdatesCard { id: updates; width: parent.width; visible: !page.locked; onInstalling: page.leave() }
             Repeater {
                 model: page.rows
                 NotifRow {
                     required property var modelData
                     width: col.width
                     n: modelData
-                    onOpened: { Notifs.open(modelData); page.leave() }
+                    onOpened: if (!page.locked) { Notifs.open(modelData); page.leave() }
                 }
             }
             Text {

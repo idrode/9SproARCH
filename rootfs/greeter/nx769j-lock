@@ -20,6 +20,8 @@ export GSK_RENDERER=cairo
 export LANG=es_ES.UTF-8
 # gtk4-layer-shell must be loaded before libwayland-client.
 export LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+:$LD_PRELOAD}
+# The island stays over the lock screen: tell it to show only to read.
+env -u LD_PRELOAD timeout 2 qs ipc call island lock >/dev/null 2>&1
 /usr/local/bin/nx769j-greeter --lock
 # Unlocked: let nx769j-rotate follow the phone again.
 pkill -USR1 -x nx769j-rotate

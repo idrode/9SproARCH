@@ -23,7 +23,9 @@ pub enum Event {
     Bad,
     /// Too many wrong fingers.
     Locked,
-    /// Over: no service, busy or an error.
+    /// The service went away without a word: it is stopped while the phone sleeps.
+    Closed,
+    /// Over: busy, no finger enrolled or an error.
     Gone,
 }
 
@@ -68,7 +70,7 @@ impl Link {
             };
             if n == 0 {
                 l.watch.take(); // this source ends by returning Break
-                on(Event::Gone);
+                on(Event::Closed);
                 return glib::ControlFlow::Break;
             }
             buf.borrow_mut().extend_from_slice(&b[..n]);

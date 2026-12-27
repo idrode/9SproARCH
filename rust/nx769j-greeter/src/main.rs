@@ -86,8 +86,12 @@ const PIN_PAUSE: Duration = Duration::from_millis(1200);
 const BLUR: Duration = Duration::from_millis(200);
 /// ...and the session comes out of the blur.
 const FADE: Duration = Duration::from_millis(420);
-/// Without the fingerprint service, or busy, or with no finger enrolled.
+/// Busy, or with no finger enrolled.
 const FINGER_RETRY: Duration = Duration::from_secs(5);
+/// The service stops for each sleep and takes over 1 s to come back: how often it
+/// is looked for, and how many times before leaving it to tick().
+const FINGER_SOON: Duration = Duration::from_millis(200);
+const FINGER_LOOKS: u32 = 50;
 const SWIPE_HINT: &str = "Desliza hacia arriba para desbloquear";
 const SEARCHING: &str = "Buscando el módem…";
 const BATTERY: &str = "/sys/class/power_supply/qcom-battmgr-bat";
@@ -675,6 +679,8 @@ struct Greeter {
     finger_locked: Cell<bool>,
     /// When the last link ended by itself: not again at once.
     finger_gone: Cell<Option<Instant>>,
+    /// Looking for the service after it went away (looks left).
+    finger_looks: Cell<u32>,
     /// Counts the texts put in the hint, so an old timer does not clear a new one.
     hints: Cell<u32>,
 }
@@ -879,6 +885,7 @@ impl Greeter {
             mark: finger::Mark::new(),
             finger: RefCell::new(None),
             finger_locked: Cell::new(false),
+            finger_looks: Cell::new(0),
             finger_gone: Cell::new(None),
             hints: Cell::new(0),
         });
@@ -1264,6 +1271,21 @@ impl Greeter {
         *self.finger.borrow_mut() = finger::Link::new(move |e| if let Some(g) = w.upgrade() { g.finger_event(e) }).ok();
     }
 
+    /// The service is on its way back: looks for it often, for a while.
+    fn finger_soon(self: &Rc<Self>) {
+        if self.finger_looks.replace(FINGER_LOOKS) > 0 {
+            return; // already looking
+        }
+        let w = Rc::downgrade(self);
+        glib::timeout_add_local(FINGER_SOON, move || {
+            let Some(g) = w.upgrade() else { return glib::ControlFlow::Break };
+            g.finger_on();
+            let left = if g.finger.borrow().is_some() { 0 } else { g.finger_looks.get() - 1 };
+            g.finger_looks.set(left);
+            if left == 0 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        });
+    }
+
     fn finger_off(&self) {
         self.mark.hide();
         let link = self.finger.take();
@@ -1300,6 +1322,10 @@ impl Greeter {
                 self.finger_locked.set(true);
                 self.finger_off();
                 self.say_hint("Demasiados intentos: usa el PIN");
+            }
+            Closed => {
+                self.finger_off();
+                self.finger_soon();
             }
             Gone => {
                 self.finger_gone.set(Some(Instant::now())); // tick() tries again later

@@ -102,6 +102,9 @@ Singleton {
 
     // ── The drag ────────────────────────────────────────────────────────
     property var homeDock: null        // Dock.qml, the one that is not floating
+    // an app on its way to its icon (Minimise.qml): not drawn there meanwhile
+    property var arriving: []
+    property bool arrivingHome: false   // to the home screen, not the dock
     property bool active: false
     property bool moved: false         // false: held, still in its place
     property bool settling: false      // let go: flying to its slot, or fading away

@@ -289,7 +289,8 @@ PanelWindow {
                     // staggered entrance, like the island's cards: fade in and
                     // drop the last few px, each icon a little later
                     readonly property real inP: Math.max(0, Math.min(1, (plate.p - 0.2 - index * 0.06) / 0.35))
-                    opacity: dragged ? 0 : inP      // dragged: DockDragLayer draws it
+                    readonly property bool arriving: !DockApps.arrivingHome && DockApps.arriving.includes(modelData)
+                    opacity: dragged || arriving ? 0 : inP      // dragged: DockDragLayer draws it; arriving: Minimise.qml
                     transform: Translate { y: 10 * (1 - slot.inP) }
                     readonly property var entry: {
                         DesktopEntries.applications.values.length;

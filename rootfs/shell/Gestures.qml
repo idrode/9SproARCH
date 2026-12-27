@@ -55,12 +55,15 @@ PanelWindow {
     }
 
     // ── Actions ─────────────────────────────────────────────────────────
-    function home() {
+    function closeAll() {
         island.close()
         panel.close()
         drawer.close()
         recents.close()
         if (Status.keyboardShown) Status.setKeyboard(false)
+    }
+    function home() {
+        closeAll()
         Status.newWorkspace()
     }
     function back() {
@@ -106,109 +109,33 @@ PanelWindow {
     function swipeBegin()      { bottomZone.begin(0) }
     function swipeMove(dx, up) { bottomZone.follow(dx, up) }
     function swipeEnd()        { bottomZone.finish() }
-    function swipeCancel()     { bottomZone.swiping = false }
+    function swipeCancel()     { bottomZone.swiping = false; mini.cancel() }
 
-    // ── Minimise: the app's picture shrinks into its icon ────────────────
-    // into the dock's or the home screen's; with none, away to the bottom
+    // ── Minimise (Minimise.qml): the app's picture into its icon ─────────
+    // the dock's or the home screen's; null: it has none
     function iconOf(appId) {
         const low = appId.toLowerCase()
         const found = DesktopEntries.heuristicLookup(appId)
         const same = DesktopEntries.applications.values.filter(e => e.id.toLowerCase() === low
                                                               || (e.startupClass || "").toLowerCase() === low)
         const ids = [appId].concat(same.map(e => e.id), found ? [found.id] : [])
-        let spot = DockApps.homeDock ? DockApps.homeDock.iconSpot(ids) : null
-        if (!spot && DockApps.home) spot = DockApps.home.iconSpot(ids)
+        const dockSpot = DockApps.homeDock ? DockApps.homeDock.iconSpot(ids) : null
+        const spot = dockSpot || (DockApps.home ? DockApps.home.iconSpot(ids) : null)
         const entry = same[0] || found
-        return spot ? { x: spot.x, y: spot.y, s: spot.s, icon: entry ? entry.icon : "" } : null
+        return spot ? { x: spot.x, y: spot.y, s: spot.s, ids: ids, home: !dockSpot, icon: entry ? entry.icon : "" } : null
     }
-    function minimise() {
-        const t = ToplevelManager.activeToplevel
-        if (!t) { home(); return }
-        const o = Hyprland.activeToplevel ? Hyprland.activeToplevel.lastIpcObject : null
-        mini.from = o && o.at && o.size ? Qt.rect(o.at[0], o.at[1], o.size[0], o.size[1])
-                    : Qt.rect(0, Theme.barHeight, width, height - Theme.barHeight - Theme.navHeight)
-        const to = iconOf(t.appId || "")
-        mini.icon = to ? to.icon : ""
-        mini.to = to ? Qt.rect(to.x - to.s / 2, to.y - to.s / 2, to.s, to.s)
-                     : Qt.rect((width - mini.from.width * 0.18) / 2, height - mini.from.height * 0.18,
-                               mini.from.width * 0.18, mini.from.height * 0.18)
-        mini.p = 0
-        mini.shown = false
-        mini.source = null
-        mini.source = t
-        miniWait.restart()      // no picture: minimise all the same
+    // the home screen: an empty workspace, which is not one the user asked
+    // for (the corner): the next app opens beside the others
+    function goHome() {
+        closeAll()
+        Status.goHome()
     }
-    Timer { id: miniWait; interval: 250; onTriggered: { mini.source = null; root.home() } }
-
-    Item {
-        id: mini
-        property var source: null
-        property bool shown: false
-        property rect from
-        property rect to
-        property string icon: ""
-        property real p: 0          // time, 0 the window .. 1 on its icon, at a steady pace
-        // each measure takes its own curve from it, as the quick settings'
-        // panels do: a soft landing, a little past and back (more in the way
-        // than in the size, which would turn tiny)
-        function back(s) { const u = p - 1; return 1 + (s + 1) * u * u * u + s * u * u }
-        readonly property real way: back(0.7)
-        readonly property real size: back(0.3)
-        readonly property real near: Math.max(0, Math.min(1, size))     // how much of an icon it is
-        function mix(a, b, k) { return a + (b - a) * k }
-        readonly property real w: mix(from.width, to.width, size)
-        readonly property real h: mix(from.height, to.height, size)
-        readonly property real cx: mix(from.x + from.width / 2, to.x + to.width / 2, way)
-        readonly property real cy: mix(from.y + from.height / 2, to.y + to.height / 2, way)
-        anchors.fill: parent
-        visible: source !== null
-        // on an icon it turns into it and only fades once there
-        opacity: !shown ? 0 : icon !== "" ? Math.min(1, (1 - p) / 0.12) : p < 0.65 ? 1 : (1 - p) / 0.35
-
-        // the picture keeps its size and is only scaled: nothing is drawn
-        // again on the way
-        ClippingRectangle {
-            id: card
-            // the icon takes over: the tall picture does not show behind it
-            opacity: mini.icon !== "" ? 1 - Math.max(0, Math.min(1, (mini.near - 0.68) / 0.24)) : 1
-            readonly property real sx: mini.w / Math.max(1, width)
-            readonly property real sy: mini.h / Math.max(1, height)
-            width: mini.from.width
-            height: mini.from.height
-            x: mini.cx - width / 2
-            y: mini.cy - height / 2
-            transform: Scale { origin.x: card.width / 2; origin.y: card.height / 2; xScale: card.sx; yScale: card.sy }
-            radius: mini.near * 0.2237 * Math.min(mini.w, mini.h) / Math.max(0.05, Math.sqrt(sx * sy))
-            color: "transparent"
-            ScreencopyView {
-                anchors.fill: parent
-                captureSource: mini.source
-                live: false
-                onHasContentChanged: if (hasContent && miniWait.running) {
-                    miniWait.stop()
-                    mini.shown = true
-                    Qt.callLater(() => { root.home(); shrink.restart() })
-                }
-            }
-        }
-        AppIcon {
-            id: badge
-            implicitWidth: Math.max(1, mini.to.width)
-            icon: mini.icon
-            x: mini.cx - width / 2
-            y: mini.cy - height / 2
-            scale: Math.min(mini.w, mini.h) / width
-            visible: mini.icon !== "" && opacity > 0
-            opacity: Math.max(0, Math.min(1, (mini.near - 0.55) / 0.35))
-        }
-        NumberAnimation {
-            id: shrink
-            target: mini; property: "p"; from: 0; to: 1
-            duration: 460; easing.type: Easing.Linear
-            onFinished: { mini.shown = false; mini.source = null }
-        }
+    function minimise(vx, vy) {
+        if (!appOpen()) { goHome(); return }
+        mini.fly(vx || 0, vy || 0)
     }
-
+    readonly property real overviewScale: HyprSettings.num("plugin.scrolloverview.scale", 0.5)
+    Minimise { id: mini; gestures: root }
 
     // an app on the shown workspace
     function appOpen() {
@@ -219,7 +146,7 @@ PanelWindow {
     // ── Bottom edge ─────────────────────────────────────────────────────
     readonly property int homeDistance: 40      // px up to count as a swipe
     readonly property real cornerShare: 0.18    // left part = new workspace
-    readonly property int scrubStep: 80         // px sideways per window
+    readonly property int scrubStep: 56         // px sideways per window
     // a swipe up shorter than this and quicker than that only minimises
     readonly property int longDistance: 200
     readonly property int quickTime: 350        // ms
@@ -243,6 +170,11 @@ PanelWindow {
         property bool swiping: false    // a swipe going on, from here or from the dock
         property bool walked: false     // a scrub step was made
         property double started: 0      // ms, when the swipe began
+        property var track: []          // the last 90 ms, for the speed when it lifts
+        function speed(k) {             // px/s
+            const now = Date.now(), t = track.filter(s => now - s.t < 90)
+            return t.length > 1 ? (t[t.length - 1][k] - t[0][k]) * 1000 / Math.max(16, now - t[0].t) : 0
+        }
 
         DragHandler {
             id: up
@@ -267,24 +199,28 @@ PanelWindow {
             walked = false
             swiping = true
             started = Date.now()
+            track = []
             Hyprland.refreshToplevels()     // where the window is, for minimise()
+            if (c === 0 && root.appOpen()) mini.begin()
         }
         function follow(x, y) {
             travel = y
             dx = x
+            const now = Date.now()
+            track = track.filter(s => now - s.t < 90).concat([{ t: now, x: x, y: y }])
+            if (corner === 0 && !scrubbing) mini.follow(y, x)
             scrub()
         }
         function finish() {
             if (!swiping) return
             swiping = false
-            console.log('DBGSWIPE travel', travel, 'dx', dx, 'scrub', scrubbing, 'walked', walked, 'corner', corner, 'side', side)
             // Walked to a window: stay there. A slanted swipe that never
             // reached the first step is still a swipe up.
-            if (walked || travel <= root.homeDistance) return
+            if (walked || travel <= root.homeDistance) { mini.cancel(); return }
             if (corner === -1) root.home()
             else if (travel < root.longDistance && Date.now() - started < root.quickTime && root.appOpen())
-                root.minimise()
-            else root.overview()
+                root.minimise(speed("x"), -speed("y"))
+            else { root.overview(); mini.toOverview() }
         }
 
         // Up past homeDistance first, then each scrubStep px sideways moves
@@ -294,6 +230,7 @@ PanelWindow {
             if (!scrubbing) {
                 if (travel < root.homeDistance || Math.abs(dx) < root.scrubStep / 2) return
                 scrubbing = true
+                mini.drop()
                 anchorX = 0
                 root.dock.hide()
             }

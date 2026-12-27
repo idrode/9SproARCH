@@ -34,6 +34,15 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-27 (17:10): minimising with the finger, apps side by side, closing upwards, short swipes (on the phone)
+
+- **Minimising** (`Minimise.qml` + `scripts/minimise.frag`, new): the app's picture goes with the finger from the bottom edge and flies into its icon on springs that keep the finger's speed; cut, not squashed. A long swipe hands it over to the overview. `hyprctl homenow` (plugin) goes to an empty workspace without the old one fading behind.
+- **Where apps open** (`Status.qml`): minimising no longer counts as asking for a new workspace; only the corner swipe does. The home screen stays until the app has its window: a temporary window rule (`nx769j-join`) opens it at the right end of the last workspace used; after 2.5 s without a window, that workspace is shown.
+- **Overview** (plugin): up on a window of the middle workspace pulls it along; let go fast or past 22 % it flies off the top and is closed then; one that does not close in 1.5 s comes back. So up scrolls the workspaces only beside the windows or on another workspace.
+- **Short swipes**: overview columns and workspaces, home pages: a flick or a tenth of the way, 1:1 under the finger. Two fingers sideways: the next app at once, another workspace from 12 % (`nx769j.lua`, `gestures`). Bottom edge scrub: 56 px per app (was 80).
+- Testing the plugin without risk: Hyprland inside a headless `cage` (it needs `xdg_wm_base` 6: preload a `wlr_xdg_shell_create` that asks for 6), then `hyprctl touchtest`, which now makes up a touchscreen when there is none.
+- Checked with simulated touches, there and on the phone, and frame by frame in recordings. Tried by the user with real fingers: overview and scrolling work well. Not checked: neo, landscape, Android apps. Backups `*.bak-2026-12-27-fluido`.
+
 ### 2026-12-27 (later): moving the buttons, minimising into the icon, closing the last app (on the phone, from the laptop)
 
 - `tarjeta` theme: long press a button and drag it, also from one card to the other (`QuickOrder`, shared with the other themes; the first four are the main card).

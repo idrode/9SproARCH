@@ -1,0 +1,234 @@
+// Minimising, as on Android: the app's picture comes along with the finger
+// from the bottom edge and, let go, flies into its icon (dock, else home
+// screen), taking the finger's speed with it. Driven by Gestures.qml:
+//
+//   begin()        the swipe starts: a picture of the window is taken
+//   follow(up,dx)  px moved: the picture shrinks and goes with the finger
+//   fly(vx,vy)     let go: to the icon, and the desktop goes home meanwhile
+//   toOverview()   let go for the overview: shrinks along with it
+//   cancel()       back to its place;  drop(): gone at once
+//
+// Under the picture goes the wallpaper, over the real window, so there is
+// only one of them to be seen; as it fades the home screen comes in.
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Hyprland
+import QtQuick
+
+Item {
+    id: mini
+    required property var gestures      // Gestures.qml: iconOf(), goHome()
+
+    // "" nothing | take: waiting for the picture | follow | fly | landed | back | overview | drop
+    property string phase: ""
+    property bool flyWhenReady: false
+    property rect from                  // the window
+    property rect to                    // its icon
+    property string icon: ""
+    property var ids: []                // the icon's app, hidden there while it is on its way
+    property bool toHome: false         // on the home screen, not in the dock
+    property real up: 0
+    property real dx: 0
+    property real time: 0               // s in this phase
+
+    // the picture on the screen (its centre), and its speeds, px/s
+    property real cx: 0
+    property real cy: 0
+    property real w: 1
+    property real h: 1
+    property real vx: 0
+    property real vy: 0
+    property real vw: 0
+    property real vh: 0
+    property real cover: 0
+    property real shade: 1              // opacity of all of it
+    readonly property bool on: phase !== "" && phase !== "take"
+    // 0 the window .. 1 the icon's size
+    readonly property real near: phase !== "fly" && phase !== "landed" ? 0
+        : Math.max(0, Math.min(1, (from.width - w) / Math.max(1, from.width - to.width)))
+    function ramp(v, a, b) { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
+
+    anchors.fill: parent
+    visible: phase !== ""
+
+    Binding { target: DockApps; property: "arriving"; value: mini.phase === "fly" ? mini.ids : [] }
+    Binding { target: DockApps; property: "arrivingHome"; value: mini.toHome }
+
+    function begin() {
+        const t = ToplevelManager.activeToplevel
+        if (!t) return false
+        view.captureSource = null
+        flyWhenReady = false
+        up = 0; dx = 0
+        vx = vy = vw = vh = 0
+        phase = "take"
+        view.captureSource = t
+        return true
+    }
+    function ready() {
+        const o = Hyprland.activeToplevel ? Hyprland.activeToplevel.lastIpcObject : null
+        from = o && o.at && o.size ? Qt.rect(o.at[0], o.at[1], o.size[0], o.size[1])
+             : Qt.rect(0, Theme.barHeight, width, height - Theme.barHeight - Theme.navHeight)
+        cx = from.x + from.width / 2; cy = from.y + from.height / 2
+        w = from.width; h = from.height
+        shade = 1; cover = 1
+        time = 0
+        phase = "follow"
+        if (flyWhenReady) { flyWhenReady = false; launch(true) }
+    }
+    function follow(u, x) { up = Math.max(0, u); dx = x }
+    function fly(fingerX, fingerY) {
+        const cap = v => Math.max(-2600, Math.min(2600, v))
+        if (phase === "follow") {
+            vx = cap(fingerX * 0.5); vy = cap(fingerY * 0.8)
+            launch(false)
+        } else {
+            if (phase !== "take" && !begin()) { gestures.goHome(); return }
+            vx = cap(fingerX * 0.5); vy = cap(fingerY * 0.8)
+            flyWhenReady = true
+            noPicture.restart()
+        }
+    }
+    // no picture in time: home all the same
+    Timer { id: noPicture; interval: 250; onTriggered: if (mini.phase === "take") { mini.end(); mini.gestures.goHome() } }
+    function launch(fresh) {
+        noPicture.stop()
+        const t = view.captureSource, spot = gestures.iconOf(t ? t.appId || "" : "")
+        icon = spot ? spot.icon : ""
+        ids = spot ? spot.ids : []
+        toHome = !!spot && spot.home
+        to = spot ? Qt.rect(spot.x - spot.s / 2, spot.y - spot.s / 2, spot.s, spot.s)
+                  : Qt.rect(width / 2 - from.width * 0.09, height - from.height * 0.18, from.width * 0.18, from.height * 0.18)
+        time = 0
+        phase = "fly"
+        // just drawn: the desktop changes once the picture is on the screen
+        if (fresh) goSoon.restart(); else gestures.goHome()
+    }
+    Timer { id: goSoon; interval: 34; onTriggered: mini.gestures.goHome() }
+    function toOverview() { if (phase === "follow") { time = 0; phase = "overview" } else end() }
+    function cancel()     { if (phase === "follow") { time = 0; phase = "back" } else if (!flyWhenReady && phase === "take") end() }
+    function drop()       { if (phase === "follow") { time = 0; phase = "drop" } else if (phase === "take") end() }
+    function end() { phase = ""; flyWhenReady = false; view.captureSource = null }
+
+    // one step of a spring: k from its speed (1/s), z 1 without bounce
+    function pull(p, v, goal, f, z, dt) {
+        const n = Math.max(1, Math.ceil(dt / 0.004)), s = dt / n
+        for (let i = 0; i < n; i++) { v += (f * f * (goal - p) - 2 * z * f * v) * s; p += v * s }
+        return [p, v]
+    }
+    function toward(x, y, tw, th, fPos, zPos, fW, fH, dt) {
+        let r = pull(cx, vx, x, fPos, zPos, dt); cx = r[0]; vx = r[1]
+        r = pull(cy, vy, y, fPos, zPos, dt);     cy = r[0]; vy = r[1]
+        r = pull(w, vw, tw, fW, 1, dt);          w = Math.max(1, r[0]); vw = r[1]
+        r = pull(h, vh, th, fH, 1, dt);          h = Math.max(1, r[0]); vh = r[1]
+        return Math.abs(cx - x) < 0.6 && Math.abs(cy - y) < 0.6 && Math.abs(w - tw) < 0.6 && Math.abs(h - th) < 0.6
+               && Math.abs(vx) + Math.abs(vy) < 30
+    }
+
+    FrameAnimation {
+        running: mini.on
+        onTriggered: {
+            const dt = Math.min(0.034, frameTime), f = mini.from
+            const fx = f.x + f.width / 2, fy = f.y + f.height / 2
+            mini.time += dt
+            const t = mini.time
+            switch (mini.phase) {
+            case "follow": {
+                const s = 1 - 0.55 * (1 - Math.exp(-mini.up / (mini.height * 0.6)))
+                // its lower edge goes with the finger; a little behind, which
+                // also hides that the picture came a frame or two late
+                const x = fx + mini.dx * 0.6, y = f.y + f.height - mini.up * 0.9 - f.height * s / 2
+                const k = 1 - Math.exp(-dt * 45)
+                mini.cx += (x - mini.cx) * k; mini.cy += (y - mini.cy) * k
+                mini.w += (f.width * s - mini.w) * k; mini.h += (f.height * s - mini.h) * k
+                break
+            }
+            case "fly": {
+                const o = mini.to
+                const there = mini.toward(o.x + o.width / 2, o.y + o.height / 2, o.width, o.height, 14.5, 0.86, 16, 23, dt)
+                mini.cover = 1 - mini.ramp(t, 0.1, 0.28)
+                if (mini.icon === "") mini.shade = 1 - mini.ramp(mini.near, 0.55, 0.97)
+                if (there || t > 0.9) { mini.time = 0; mini.phase = "landed" }
+                break
+            }
+            case "landed":      // the real icon is back under it before it goes
+                if (t > 0.05) mini.end()
+                break
+            case "back":
+                if (mini.toward(fx, fy, f.width, f.height, 20, 1, 20, 20, dt) || t > 0.6) mini.end()
+                break
+            case "overview": {  // where the overview takes the window, and over to it
+                const s = mini.gestures.overviewScale
+                mini.toward(mini.width / 2 + (fx - mini.width / 2) * s, mini.height / 2 + (fy - mini.height / 2) * s,
+                            f.width * s, f.height * s, 15.4, 0.79, 15.4, 15.4, dt)
+                // first the wallpaper goes, behind the picture; then the picture,
+                // once the window under it is where it is
+                mini.cover = 1 - mini.ramp(t, 0.1, 0.24)
+                mini.shade = 1 - mini.ramp(t, 0.24, 0.34)
+                if (t > 0.34) mini.end()
+                break
+            }
+            case "drop":
+                mini.shade = 1 - mini.ramp(t, 0, 0.1)
+                if (t > 0.1) mini.end()
+                break
+            }
+        }
+    }
+
+    // the wallpaper, only where the window is
+    Item {
+        x: mini.from.x - 4; y: mini.from.y - 4
+        width: mini.from.width + 8; height: mini.from.height + 8
+        clip: true
+        visible: mini.on && opacity > 0
+        opacity: mini.cover * (mini.phase === "drop" ? mini.shade : 1)
+        // not under a picture that is there: both fading, it would darken
+        Rectangle { anchors.fill: parent; color: "#000000"; visible: paper.status !== Image.Ready && !Theme.neo }
+        Item {
+            x: -parent.x; y: -parent.y
+            width: mini.width; height: mini.height
+            NeoPattern { anchors.fill: parent; visible: Theme.neo && Status.wallpaper === "" }
+            Image {
+                id: paper
+                anchors.fill: parent
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: false
+                sourceSize: Qt.size(Math.round(mini.width * 2), Math.round(mini.height * 2))
+                source: Status.wallpaper === "" || mini.width <= 0 ? "" : "file://" + Status.wallDir + "/" + Status.wallpaper
+            }
+        }
+    }
+
+    ScreencopyView {
+        id: view
+        width: mini.from.width > 0 ? mini.from.width : 528
+        height: sourceSize.width > 0 ? width * sourceSize.height / sourceSize.width : width * 2
+        live: false
+        visible: false
+        onHasContentChanged: if (hasContent && mini.phase === "take") mini.ready()
+    }
+    ShaderEffectSource { id: shot; sourceItem: view; mipmap: true; smooth: true; visible: false; width: 1; height: 1 }
+    // the picture, cut to the shape it has on the way (scripts/minimise.frag;
+    // compiled with qsb --glsl "100 es,120,150" --hlsl 50 --msl 12)
+    ShaderEffect {
+        x: mini.cx - width / 2; y: mini.cy - height / 2
+        width: mini.w; height: mini.h
+        visible: mini.on && opacity > 0
+        opacity: mini.shade * (mini.icon !== "" ? 1 - mini.ramp(mini.near, 0.9, 0.98) : 1)
+        property var source: shot
+        property size size: Qt.size(width, height)
+        property real radius: Theme.r(Math.min(width / 2, 30 + (Math.min(width, height) * 0.2237 - 30) * mini.near))
+        property real aspect: view.height / Math.max(1, view.width)
+        fragmentShader: Qt.resolvedUrl("scripts/minimise.frag.qsb")
+    }
+    AppIcon {
+        implicitWidth: Math.max(1, mini.to.width)
+        icon: mini.icon
+        x: mini.cx - width / 2; y: mini.cy - height / 2
+        scale: mini.w / Math.max(1, width)
+        visible: mini.on && mini.icon !== "" && opacity > 0
+        opacity: mini.ramp(mini.near, 0.66, 0.92)
+    }
+}

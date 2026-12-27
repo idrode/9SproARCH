@@ -135,6 +135,7 @@ Singleton {
     property bool newAsked: false
     function hasWindows(ws) { return !!(ws && ws.toplevels && ws.toplevels.values.length > 0) }
     function newWorkspace() {
+        endJoin()
         newAsked = true
         newAskedEnd.restart()
         // already on the first empty one: no workspace event will come
@@ -143,6 +144,15 @@ Singleton {
         Hyprland.dispatch('hl.dsp.focus({ workspace = "empty" })')
     }
     Timer { id: newAskedEnd; interval: 1000; onTriggered: root.newAsked = false }
+    // Minimised: home, on an empty workspace the user did not ask for as
+    // such: the next app joins the others (joinWindows)
+    function goHome() {
+        endJoin()
+        newAsked = false
+        ownWorkspace = -1
+        // the plugin's: without the old workspace fading behind the picture
+        Quickshell.execDetached(["hyprctl", "homenow"])
+    }
     // the workspace with apps shown most recently, -1 with none open
     function lastAppWorkspace() {
         const all = Hyprland.workspaces.values.filter(w => w.id > 0 && hasWindows(w))
@@ -156,18 +166,40 @@ Singleton {
         ownWorkspace = newAsked || hasWindows(Hyprland.workspaces.values.find(w => w.id === id)) ? id : -1
         newAsked = false
     }
+    // The home screen stays until the app has its window: a rule, on only
+    // meanwhile, opens it in that workspace (which then comes into view), at
+    // the right end. An app that opens no new window, or takes long: to the
+    // workspace all the same.
+    property int joining: -1
     function joinWindows() {
         const now = Hyprland.focusedWorkspace
         if (!now || hasWindows(now) || now.id === ownWorkspace) return
-        const all = Hyprland.workspaces.values.filter(w => w.id > 0 && w.id !== now.id && hasWindows(w))
-        if (all.length === 0) return            // nothing open anywhere: here
-        const rank = w => { const i = usedWorkspaces.indexOf(w.id); return i < 0 ? 1000 + w.id : i }
-        all.sort((a, b) => rank(a) - rank(b))
-        Hyprland.dispatch('hl.dsp.focus({ workspace = ' + all[0].id + ' })')
+        const id = lastAppWorkspace()
+        if (id <= 0) return                     // nothing open anywhere: here
+        joining = id
+        Quickshell.execDetached(["hyprctl", "eval", 'nx769j_join = hl.window_rule({ name = "nx769j-join", match = { class = ".*" }, workspace = "'
+                                 + id + '" }); nx769j_join:set_enabled(true)'])
+        joinLate.restart()
+    }
+    function endJoin() {
+        if (joining < 0) return
+        joining = -1
+        joinLate.stop()
+        Quickshell.execDetached(["hyprctl", "eval", "if nx769j_join then nx769j_join:set_enabled(false) end"])
+    }
+    Timer {
+        id: joinLate; interval: 2500
+        onTriggered: {
+            const id = root.joining
+            root.endJoin()
+            if (id > 0 && !root.hasWindows(Hyprland.focusedWorkspace))
+                Hyprland.dispatch('hl.dsp.focus({ workspace = ' + id + ' })')
+        }
     }
     Connections {
         target: Hyprland
         function onRawEvent(event) {
+            if (event.name === "openwindow" || (event.name === "workspacev2" && parseInt(event.data) !== root.joining)) root.endJoin()
             if (event.name === "workspacev2") root.sawWorkspace(parseInt(event.data))
             // a window opened here: closing it does not send the next one away
             else if (event.name === "openwindow" && Hyprland.focusedWorkspace
@@ -511,3 +543,4 @@ Singleton {
         return "signal_cellular_0_bar"
     }
 }
+

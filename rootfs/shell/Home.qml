@@ -67,33 +67,49 @@ Scope {
     property real scroll: 0                                      // the page on screen, moving: 0.5, half way to the second
     readonly property int pages: items.reduce((n, it) => Math.max(n, pageOf(it) + 1), 1)
     function pageOf(it) { return it && it.page > 0 ? it.page : 0 }
-    function goPage(p) { curPage = Math.max(0, p); pageAnim.to = curPage; pageAnim.restart() }
+    function goPage(p, speed) {                                  // speed: pages per second, the finger's
+        curPage = Math.max(0, p)
+        if (speed !== undefined) pageAnim.v = speed; else if (!pageAnim.running) pageAnim.v = 0
+        pageAnim.to = curPage; pageAnim.start()
+    }
     function clampPage() { if (curPage >= pages) goPage(pages - 1) }
-    NumberAnimation { id: pageAnim; target: root; property: "scroll"; duration: 320; easing.type: Easing.OutCubic }
+    // a spring that goes on at the speed the finger had
+    FrameAnimation {
+        id: pageAnim
+        property real to: 0
+        property real v: 0
+        onTriggered: {
+            const dt = Math.min(0.034, frameTime), n = Math.max(1, Math.ceil(dt / 0.004)), f = 17
+            let p = root.scroll
+            for (let i = 0; i < n; i++) { v += (f * f * (to - p) - 2 * f * v) * dt / n; p += v * dt / n }
+            if (Math.abs(p - to) < 0.0008 && Math.abs(v) < 0.02) { p = to; v = 0; stop() }
+            root.scroll = p
+        }
+    }
     // the swipe sideways (x: screen coordinates)
     QtObject {
         id: pageSwipe
         property bool on: false
         property real x0: 0
         property real from: 0
-        property real lastX: 0
-        property real lastT: 0
-        property real v: 0                       // px per ms
-        function begin(x) { pageAnim.stop(); on = true; x0 = lastX = x; from = root.scroll; lastT = Date.now(); v = 0 }
+        property var track: []                   // the last 100 ms of the finger, for its speed
+        function begin(x) { pageAnim.stop(); on = true; x0 = x; from = root.scroll; track = [{ t: Date.now(), x: x }] }
         function move(x) {
             if (!on) return
-            const t = Date.now()
-            if (t > lastT) { v = 0.6 * (x - lastX) / (t - lastT) + 0.4 * v; lastX = x; lastT = t }
+            const now = Date.now()
+            track = track.filter(s => now - s.t < 100).concat([{ t: now, x: x }])
             const s = from - (x - x0) / root.sw, end = root.pages - 1
             root.scroll = s < 0 ? s * 0.3 : s > end ? end + (s - end) * 0.3 : s      // past the ends: it resists
         }
+        // a flick, or a tenth of the screen, is enough; back the other way: stays
         function end() {
             if (!on) return
             on = false
-            const flick = Date.now() - lastT > 100 ? 0 : v, d = root.scroll - root.curPage
-            const to = d > 0 && flick < 0.35 && (d > 0.25 || flick < -0.35) ? 1
-                     : d < 0 && flick > -0.35 && (d < -0.25 || flick > 0.35) ? -1 : 0
-            root.goPage(Math.max(0, Math.min(root.pages - 1, root.curPage + to)))
+            const now = Date.now(), t = track.filter(s => now - s.t < 100)
+            const v = t.length > 1 ? (t[0].x - t[t.length - 1].x) / Math.max(16, now - t[0].t) : 0     // px per ms, + to the next page
+            const d = root.scroll - root.curPage, dir = d > 0 ? 1 : -1, flick = Math.abs(v) > 0.15
+            const go = Math.abs(d) > 0.005 && (flick ? v * dir > 0 : Math.abs(d) > 0.1)
+            root.goPage(Math.max(0, Math.min(root.pages - 1, root.curPage + (go ? dir : 0))), v * 1000 / root.sw)
         }
     }
     // something carried, held at a side edge: the page on that side
@@ -854,6 +870,7 @@ Scope {
                 // an app
                 AppIcon {
                     visible: !cell.isFolder && !cell.isWidget
+                    opacity: DockApps.arrivingHome && DockApps.arriving.includes(cell.modelData.app) ? 0 : 1     // Minimise.qml
                     x: (parent.width - width) / 2
                     y: 10 + (root.tileSize - width) / 2
                     implicitWidth: root.iconSize

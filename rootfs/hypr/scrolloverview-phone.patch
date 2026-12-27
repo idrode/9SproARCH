@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..6fbe407
+index 0000000..4a2c362
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,1493 @@
+@@ -0,0 +1,1533 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -152,6 +152,7 @@ index 0000000..6fbe407
 +    SP<IPC::Socket1::SCommand>        g_kselClearCmd;
 +    SP<IPC::Socket1::SCommand>        g_kselTestCmd;
 +    SP<IPC::Socket1::SCommand>        g_focusColCmd;
++    SP<IPC::Socket1::SCommand>        g_homeNowCmd;
 +    SP<IPC::Socket1::SCommand>        g_textFieldCmd;
 +    SP<IPC::Socket1::SCommand>        g_tapTestCmd;
 +    SP<IPC::Socket1::SCommand>        g_lensCmd;
@@ -933,7 +934,9 @@ index 0000000..6fbe407
 +                    // fingers moving left bring the column on the right
 +                    S.columnRight = DA.x < 0;
 +                    if (columnOnSide(S.columnRight)) {
-+                        S.mode = eMode::COLUMNS;
++                        // at once, not when the fingers lift
++                        S.mode = eMode::SWAPPED;
++                        focusColumn(S.columnRight);
 +                    } else {
 +                        S.mode = eMode::SWIPE;
 +                        g_pUnifiedWorkspaceSwipe->begin(touchMonitor());
@@ -1299,6 +1302,28 @@ index 0000000..6fbe407
 +                                                                 return "ok";
 +                                                             },
 +                                                         });
++    // hyprctl homenow: to an empty workspace, the one left gone at once: the
++    // shell draws the app going to its icon, the window must not fade behind it
++    g_homeNowCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                       IPC::Socket1::SCommand{
++                                                           .name    = "homenow",
++                                                           .match   = IPC::Socket1::COMMAND_MATCH_EXACT,
++                                                           .handler = [](const IPC::Socket1::SRequest&) -> IPC::Socket1::SResponse {
++                                                               const auto MON = touchMonitor();
++                                                               if (!MON)
++                                                                   return "no monitor";
++                                                               const auto OLD = MON->m_activeWorkspace;
++                                                               (void)Config::Actions::changeWorkspace("empty");
++                                                               for (const auto& W : {OLD, MON->m_activeWorkspace}) {
++                                                                   if (!W)
++                                                                       continue;
++                                                                   W->m_alpha->warp();
++                                                                   W->m_renderOffset->warp();
++                                                               }
++                                                               g_pHyprRenderer->damageMonitor(MON);
++                                                               return "ok";
++                                                           },
++                                                       });
 +    // hyprctl focuscolumn left|right: the shell's bottom edge scrub; keeps a
 +    // fullscreen app fullscreen (focusColumn)
 +    g_focusColCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
@@ -1403,7 +1428,19 @@ index 0000000..6fbe407
 +                                                                 if (g_pSessionLockManager && g_pSessionLockManager->isSessionLocked())
 +                                                                     return "locked";
 +                                                                 const auto MON = touchMonitor();
-+                                                                 if (!MON || g_pInputManager->m_touches.empty())
++                                                                 // a nested Hyprland (tests) has no touchscreen: a pretend one
++                                                                 if (g_pInputManager->m_touches.empty()) {
++                                                                     class CNoTouch : public ITouch {
++                                                                         bool isVirtual() const override {
++                                                                             return true;
++                                                                         }
++                                                                         SP<Aquamarine::ITouch> aq() override {
++                                                                             return nullptr;
++                                                                         }
++                                                                     };
++                                                                     g_pInputManager->m_touches.emplace_back(makeShared<CNoTouch>());
++                                                                 }
++                                                                 if (!MON)
 +                                                                     return "no touchscreen";
 +                                                                 const auto DEV = g_pInputManager->m_touches.front();
 +                                                                 const auto POS = (Vector2D{x, y} - MON->m_position) / MON->m_size;
@@ -1493,6 +1530,9 @@ index 0000000..6fbe407
 +    if (g_kselTestCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_kselTestCmd);
 +    g_kselTestCmd.reset();
++    if (g_homeNowCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_homeNowCmd);
++    g_homeNowCmd.reset();
 +    if (g_focusColCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_focusColCmd);
 +    g_focusColCmd.reset();
@@ -1563,10 +1603,25 @@ index 98da026..c6c89eb 100644
  
      g_unloading = true;
 diff --git a/scrollOverview.cpp b/scrollOverview.cpp
-index f0d6b22..d207177 100644
+index f0d6b22..004e79a 100644
 --- a/scrollOverview.cpp
 +++ b/scrollOverview.cpp
-@@ -29,6 +29,9 @@
+@@ -1,3 +1,14 @@
++// first of all, with its private parts: keepSpeed() sets the speed of a spring
++#include <chrono>
++#include <functional>
++#include <string>
++#include <type_traits>
++#include <hyprutils/memory/SharedPtr.hpp>
++#include <hyprutils/memory/WeakPtr.hpp>
++#include <hyprutils/signal/Signal.hpp>
++#define private public
++#include <hyprutils/animation/AnimatedVariable.hpp>
++#undef private
+ #include "scrollOverview.hpp"
+ #include <algorithm>
+ #include <any>
+@@ -29,6 +40,9 @@
  #include <hyprland/src/managers/input/InputManager.hpp>
  #include <hyprland/src/keybinds/Manager.hpp>
  #include <hyprland/src/managers/SeatManager.hpp>
@@ -1576,16 +1631,38 @@ index f0d6b22..d207177 100644
  #include <hyprland/src/layout/LayoutManager.hpp>
  #include <hyprland/src/layout/algorithm/Algorithm.hpp>
  #include <hyprland/src/layout/space/Space.hpp>
-@@ -1044,6 +1047,8 @@ CScrollOverview::~CScrollOverview() {
+@@ -1011,6 +1025,11 @@ static void moveOverviewTargetNextToWindow(const SP<Layout::ITarget>& target, co
+ }
+ 
+ CScrollOverview::~CScrollOverview() {
++    closeFlyFinishAll();
++    for (const auto& fly : closeFlies)
++        if (fly->back)
++            g_pEventLoopManager->removeTimer(fly->back);
++    closeFlies.clear();
+     if (closeRemovalIdle)
+         wl_event_source_remove(closeRemovalIdle);
+     cancelWindowDrag();
+@@ -1044,6 +1063,10 @@ CScrollOverview::~CScrollOverview() {
          MONITOR->m_blurFBDirty = true;
  }
  
 +static uint32_t touchNowMs(); // defined with the other touch helpers
++template <typename T>
++static void keepSpeed(T& var, double share);
 +
  CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITOR monitor_) : startedOn(startedOn_), swipe(swipe_) {
      const auto          PMONITOR = monitor_ ? monitor_ : (startedOn_ && startedOn_->m_monitor ? startedOn_->m_monitor.lock() : Desktop::focusState()->monitor());
      pMonitor                     = PMONITOR;
-@@ -1702,11 +1707,126 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
+@@ -1593,6 +1616,7 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
+     };
+ 
+     auto onWindowClose = [this](PHLWINDOW window) {
++        closeFlyDrop(window);
+         if (closing)
+             return;
+ 
+@@ -1702,11 +1726,142 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
      };
  
      mouseMoveHook = Event::bus()->m_events.input.mouse.move.listen(onMouseMove);
@@ -1623,6 +1700,9 @@ index f0d6b22..d207177 100644
 +        touch.start = touch.last = G;
 +        touchEmitMove(G);
 +        touch.startMs     = touchNowMs();
++        touch.track.clear();
++        touch.tape.reset();
++        touchTrack(G);
 +        lastMousePosLocal = getOverviewMousePosLocal(pMonitor.lock());
 +        touch.window      = windowAtOverviewCursor();
 +
@@ -1647,6 +1727,7 @@ index f0d6b22..d207177 100644
 +        const auto G = TOUCHTOGLOBAL(e.pos);
 +        const auto D = G - touch.last;
 +        touch.last   = G;
++        touchTrack(G);
 +        Pointer::mgr()->warpTo(G);
 +
 +        if (touch.mode == STouchState::PENDING) {
@@ -1657,27 +1738,34 @@ index f0d6b22..d207177 100644
 +            }
 +            touchStopHold();
 +            touch.mode = std::abs(TOTAL.y) >= std::abs(TOTAL.x) ? STouchState::SCROLL_V : STouchState::SCROLL_H;
-+            // up, from a window: maybe a flick that closes it, so nothing scrolls yet
-+            if (touch.mode == STouchState::SCROLL_V && TOTAL.y < 0 && touch.window && touchNowMs() - touch.startMs < 250) {
-+                touch.mode = STouchState::CLOSE;
++            // up, from a window of the workspace in the middle: it comes along
++            // and may be closed. Beside the windows, or on another workspace,
++            // up scrolls the workspaces.
++            if (const auto W = touch.window.lock(); touch.mode == STouchState::SCROLL_V && TOTAL.y < 0 && W && viewportCurrentWorkspace < images.size() &&
++                images[viewportCurrentWorkspace] && images[viewportCurrentWorkspace]->pWorkspace == W->m_workspace) {
++                touch.mode  = STouchState::CLOSE;
++                touch.start = G; // from here, so it does not jump
 +                return;
 +            }
-+            // the part of the move before the threshold scrolls too
-+            touchEmitAxis(touch.mode == STouchState::SCROLL_V, touch.mode == STouchState::SCROLL_V ? -TOTAL.y : -TOTAL.x);
++            if (touch.mode == STouchState::SCROLL_H && touchTapeBegin()) {
++                touch.start = G;
++                return;
++            }
++            touchScroll(touch.mode == STouchState::SCROLL_V, touch.mode == STouchState::SCROLL_V ? -TOTAL.y : -TOTAL.x);
 +            return;
 +        }
-+        if (touch.mode == STouchState::CLOSE) {
-+            // too slow for a flick: it was a scroll after all
-+            if (touchNowMs() - touch.startMs > 350) {
-+                touch.mode = STouchState::SCROLL_V;
-+                touchEmitAxis(true, -(G - touch.start).y);
-+            }
-+        } else if (touch.mode == STouchState::DRAG)
++        if (touch.mode == STouchState::CLOSE)
++            closeFlyFollow(touch.window.lock(), G.y - touch.start.y);
++        else if (touch.mode == STouchState::DRAG)
 +            touchEmitMove(G);
 +        else if (touch.mode == STouchState::SCROLL_V)
-+            touchEmitAxis(true, -D.y);
-+        else if (touch.mode == STouchState::SCROLL_H)
-+            touchEmitAxis(false, -D.x);
++            touchScroll(true, -D.y);
++        else if (touch.mode == STouchState::SCROLL_H) {
++            if (touch.tape)
++                touchTapeMove(G.x - touch.start.x);
++            else
++                touchScroll(false, -D.x);
++        }
 +    });
 +
 +    touchUpHook = Event::bus()->m_events.input.touch.up.listen([this](ITouch::SUpEvent e, Event::SCallbackInfo& info) {
@@ -1699,22 +1787,27 @@ index f0d6b22..d207177 100644
 +                touchEmitButton(true);
 +                touchEmitButton(false);
 +                break;
-+            case STouchState::CLOSE:
-+                if (const auto W = touch.window.lock(); W && touch.start.y - touch.last.y > 90) {
-+                    W->sendClose();
-+                    damage();
-+                }
-+                break;
++            case STouchState::CLOSE: closeFlyRelease(touch.window.lock(), touchVelocity().y); break;
 +            case STouchState::DRAG: touchEmitButton(false); break;
-+            case STouchState::SCROLL_V: touchEmitAxis(true, 0.0); break; // finger lifted: snap
-+            case STouchState::SCROLL_H: touchEmitAxis(false, 0.0); break;
++            case STouchState::SCROLL_V: // finger lifted: snap
++                touchReleasing       = true;
++                touchReleaseVelocity = -touchVelocity().y / std::max<double>(scale->value(), 0.01);
++                touchScroll(true, 0.0);
++                touchReleasing = false;
++                break;
++            case STouchState::SCROLL_H:
++                if (touch.tape)
++                    touchTapeEnd(touchVelocity().x);
++                else
++                    touchScroll(false, 0.0);
++                break;
 +            default: break;
 +        }
 +    });
  
      windowOpenHook      = Event::bus()->m_events.window.open.listen(onWindowOpen);
      windowCloseHook     = Event::bus()->m_events.window.close.listen(onWindowClose);
-@@ -1736,18 +1856,33 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
+@@ -1736,18 +1891,33 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
      syncSelectionToViewport();
  }
  
@@ -1750,7 +1843,34 @@ index f0d6b22..d207177 100644
          if (!pushedRenderHints) {
              Render::SRenderModifData modif;
              modif.modifs.emplace_back(Render::SRenderModifData::RMOD_TYPE_SCALE, renderScale);
-@@ -4344,7 +4479,7 @@ void CScrollOverview::renderWorkspaceBackground(PHLMONITOR monitor, size_t works
+@@ -3718,6 +3888,18 @@ void CScrollOverview::finishWorkspaceScrollFollow() {
+         }
+     }
+ 
++    // a finger let go: a flick, or a tenth of the way, is enough
++    if (touchReleasing && targetIdx == viewportCurrentWorkspace) {
++        const double MOVED = axisValue(viewOffset->value(), layout);
++        const bool   FLICK = std::abs(touchReleaseVelocity) * SCALE > 150;
++        const bool   NEXT  = MOVED > 0;
++        if (std::abs(MOVED) > 1 && (FLICK ? (touchReleaseVelocity > 0) == NEXT : std::abs(MOVED) > LOGICALPITCH * 0.10)) {
++            const size_t NEAR = NEXT ? targetIdx + 1 : targetIdx - 1; // before the first: past the end too
++            if (NEAR < images.size() && images[NEAR] && images[NEAR]->pWorkspace)
++                targetIdx = NEAR;
++        }
++    }
++
+     if (targetIdx == viewportCurrentWorkspace) {
+         *viewOffset = Vector2D{};
+         return;
+@@ -3728,6 +3910,7 @@ void CScrollOverview::finishWorkspaceScrollFollow() {
+ 
+     trackpadGestureSettleOffset  = OFFSET - TARGETOFFSET;
+     trackpadGestureSettlePending = true;
++    trackpadGestureSettleSpeed   = touchReleasing ? touchReleaseVelocity : 0.0;
+ 
+     const size_t BEFORE = viewportCurrentWorkspace;
+     const bool   NEXT   = targetIdx > viewportCurrentWorkspace;
+@@ -4344,7 +4527,7 @@ void CScrollOverview::renderWorkspaceBackground(PHLMONITOR monitor, size_t works
          renderWallpaperLayers(monitor, WORKSPACEBOX, renderScale, now, WORKSPACEALPHA);
  
      if (WORKSPACEALPHA >= 0.999F)
@@ -1759,7 +1879,35 @@ index f0d6b22..d207177 100644
  }
  
  void CScrollOverview::renderWorkspaceLive(PHLMONITOR monitor, size_t workspaceIdx, size_t activeIdx, float workspacePitch, float renderScale, int wallpaperMode, const Time::steady_tp& now) {
-@@ -5529,7 +5664,7 @@ void CScrollOverview::render() {
+@@ -4376,7 +4559,9 @@ void CScrollOverview::renderWorkspaceLive(PHLMONITOR monitor, size_t workspaceId
+         if (dragActiveWindow && window == getOverviewWindowToShow(dragActiveWindow.lock()))
+             return;
+ 
+-        const auto windowBox = getOverviewWindowBox(window, monitor, renderScale, viewOffset->value(), WORKSPACEOFFSET, layout);
++        auto       windowBox = getOverviewWindowBox(window, monitor, renderScale, viewOffset->value(), WORKSPACEOFFSET, layout);
++        if (const auto* const FLY = closeFlyFor(window))
++            windowBox.y += FLY->y->value() * monitor->m_scale;
+         if (!overviewBoxIntersectsMonitor(windowBox, monitor))
+             return;
+ 
+@@ -5159,6 +5344,7 @@ void CScrollOverview::close(ECloseMode mode) {
+     if (closeApplied)
+         return;
+     closeApplied = true;
++    closeFlyFinishAll();
+ 
+     const bool PRESERVEMONITORSTATE = mode == ECloseMode::PRESERVE_MONITOR_STATE;
+     const bool ACTIVATESELECTION    = !PRESERVEMONITORSTATE && activeScrollOverview().get() == this;
+@@ -5467,6 +5653,8 @@ void CScrollOverview::onWorkspaceChange() {
+             viewOffset->setValueAndWarp(
+             axisOffsetVector(workspaceOverviewLogicalOffset(previousActiveIdx, viewportCurrentWorkspace, getWorkspaceLogicalPitch(pMonitor.lock(), scale->value(), layout)), layout));
+         *viewOffset = Vector2D{};
++        if (GESTURESETTLE && std::abs(GESTURESETTLEOFFSET) > 1)
++            keepSpeed(viewOffset, trackpadGestureSettleSpeed / -GESTURESETTLEOFFSET);
+     }
+ 
+     syncSelectionToViewport();
+@@ -5529,7 +5717,7 @@ void CScrollOverview::render() {
              if (WALLPAPERMODE != 0)
                  renderWallpaperLayers(MONITOR, GHOSTBOX, SCALE, NOW, GHOSTALPHA);
  
@@ -1768,7 +1916,7 @@ index f0d6b22..d207177 100644
          }
      }
  
-@@ -5602,6 +5737,8 @@ void CScrollOverview::releaseInputListeners() {
+@@ -5602,6 +5790,8 @@ void CScrollOverview::releaseInputListeners() {
      mouseAxisHook.reset();
      mouseButtonHook.reset();
      touchDownHook.reset();
@@ -1777,7 +1925,7 @@ index f0d6b22..d207177 100644
      keyboardKeyHook.reset();
      dragKeyboardKeyHook.reset();
  }
-@@ -5702,3 +5839,43 @@ void CScrollOverview::onSwipeEnd() {
+@@ -5702,3 +5892,270 @@ void CScrollOverview::onSwipeEnd() {
      (*scale)    = ScrollOverview::Config::getScale(pMonitor.lock());
      m_isSwiping = false;
  }
@@ -1821,8 +1969,235 @@ index f0d6b22..d207177 100644
 +        g_pEventLoopManager->removeTimer(touch.hold);
 +    touch.hold.reset();
 +}
++
++// ── one finger: speed, columns, closing ─────────────────────────────────
++void CScrollOverview::touchTrack(const Vector2D& global) {
++    const auto NOW = touchNowMs();
++    std::erase_if(touch.track, [NOW](const auto& s) { return NOW - s.ms > 100; });
++    touch.track.push_back({NOW, global});
++}
++
++Vector2D CScrollOverview::touchVelocity() const {
++    const auto NOW = touchNowMs();
++    for (const auto& s : touch.track) {
++        if (NOW - s.ms > 100)
++            continue;
++        // the oldest one still fresh: held still before lifting, there is none
++        return (touch.last - s.pos) * (1000.0 / std::max<uint32_t>(NOW - s.ms, 16));
++    }
++    return {};
++}
++
++// A spring that has just been sent to its goal goes on at the finger's speed
++// (share of the way per second), instead of starting from rest.
++template <typename T>
++static void keepSpeed(T& var, double share) {
++    if (var && var->isBeingAnimated() && var->isSpringCurve())
++        var->m_fSpringVelocity = sc<float>(std::clamp(share, 0.0, 30.0));
++}
++
++static int nearestTapeStrip(Layout::Tiled::CScrollingAlgorithm* algo, double offset) {
++    const auto& CONTROLLER = *algo->m_scrollingData->controller;
++    const auto  USABLE     = algo->usableArea();
++    const auto  VIEWPORT   = algo->primaryViewportSize();
++    int         best       = -1;
++    double      bestDist   = std::numeric_limits<double>::max();
++    for (size_t i = 0; i < CONTROLLER.stripCount(); ++i) {
++        const double CENTRED = CONTROLLER.calculateStripStart(i, USABLE) - (VIEWPORT - CONTROLLER.calculateStripSize(i, USABLE)) / 2.0;
++        if (std::abs(CENTRED - offset) < bestDist) {
++            bestDist = std::abs(CENTRED - offset);
++            best     = i;
++        }
++    }
++    return best;
++}
++
++// The columns under the finger, 1:1. False: not a tape to slide sideways.
++bool CScrollOverview::touchTapeBegin() {
++    if (layout != ScrollOverview::Config::ELayout::VERTICAL || viewportCurrentWorkspace >= images.size() || !images[viewportCurrentWorkspace])
++        return false;
++    const auto WORKSPACE = images[viewportCurrentWorkspace]->pWorkspace;
++    const auto ALGO      = overviewScrollingAlgorithmForWorkspace(WORKSPACE);
++    if (!ALGO || !ALGO->m_scrollingData || !ALGO->m_scrollingData->controller)
++        return false;
++    const auto& CONTROLLER = ALGO->m_scrollingData->controller;
++    if (!CONTROLLER->isPrimaryHorizontal() || CONTROLLER->isReversed() || CONTROLLER->stripCount() == 0 || ALGO->primaryViewportSize() <= 0)
++        return false;
++    touch.tape      = WORKSPACE;
++    touch.tapeStart = CONTROLLER->getOffset();
++    // the layout brings the focused window back into view: none meanwhile
++    // (beginScrollingPan does the same); touchTapeEnd focuses the one it lands on
++    if (const auto W = Desktop::focusState()->window(); W && W->m_workspace == WORKSPACE)
++        Desktop::focusState()->fullWindowFocus(nullptr, Desktop::FOCUS_REASON_DESKTOP_STATE_CHANGE);
++    return true;
++}
++
++void CScrollOverview::touchTapeMove(double dx) {
++    const auto ALGO = overviewScrollingAlgorithmForWorkspace(touch.tape.lock());
++    if (!ALGO || !ALGO->m_scrollingData || !ALGO->m_scrollingData->controller)
++        return;
++    const double OFFSET = clampOverviewScrollingOffset(ALGO, touch.tapeStart - dx / std::max<double>(scale->value(), 0.01));
++    ALGO->m_scrollingData->controller->setOffset(OFFSET);
++    ALGO->m_scrollingData->lockedCameraOffset = OFFSET;
++    ALGO->m_scrollingData->recalculate(true); // under the finger, not chasing it
++    markBlurDirty();
++    damage();
++}
++
++// velocity: the finger's, px per second. A flick, or a tenth of the way,
++// is enough for the next column; a hard flick goes further.
++void CScrollOverview::touchTapeEnd(double velocity) {
++    const auto WORKSPACE = touch.tape.lock();
++    const auto ALGO      = overviewScrollingAlgorithmForWorkspace(WORKSPACE);
++    touch.tape.reset();
++    if (!ALGO || !ALGO->m_scrollingData || !ALGO->m_scrollingData->controller)
++        return;
++    auto&        data     = *ALGO->m_scrollingData;
++    const double VIEWPORT = ALGO->primaryViewportSize();
++    data.lockedCameraOffset.reset();
++    if (data.controller->stripCount() == 0 || VIEWPORT <= 0)
++        return;
++
++    const double TAPESPEED = -velocity / std::max<double>(scale->value(), 0.01);
++    const double OFFSET    = data.controller->getOffset();
++    const double MOVED     = OFFSET - touch.tapeStart;
++    const int    FROM      = nearestTapeStrip(ALGO, touch.tapeStart);
++    int          to        = nearestTapeStrip(ALGO, OFFSET + TAPESPEED * 0.12);
++    const bool   FLICK     = std::abs(velocity) > 150;
++    if (to == FROM && std::abs(MOVED) > 1) {
++        const int DIR = MOVED > 0 ? 1 : -1;
++        if (FLICK ? (TAPESPEED > 0) == (DIR > 0) : std::abs(MOVED) > VIEWPORT * 0.10)
++            to = FROM + DIR;
++    }
++    to = std::clamp(to, 0, sc<int>(data.controller->stripCount()) - 1);
++
++    const auto   USABLE = ALGO->usableArea();
++    const double TARGET = data.controller->calculateStripStart(to, USABLE) - (VIEWPORT - data.controller->calculateStripSize(to, USABLE)) / 2.0;
++    ALGO->snapToProjectedOffset(TARGET / VIEWPORT);
++    focusMostVisibleScrollingWindow(WORKSPACE);
++
++    for (const auto& column : data.columns) {
++        for (const auto& target : column->targetDatas) {
++            const auto T = target->target.lock();
++            const auto W = T ? T->window() : PHLWINDOW{};
++            if (!W)
++                continue;
++            auto&        pos = W->positionAnimation();
++            const double WAY = pos->goal().x - pos->value().x;
++            if (std::abs(WAY) > 1)
++                keepSpeed(pos, -TAPESPEED / WAY);
++        }
++    }
++    damage();
++}
++
++CScrollOverview::SCloseFly* CScrollOverview::closeFlyFor(const PHLWINDOW& window) const {
++    for (const auto& fly : closeFlies)
++        if (window && fly->window.lock() == window)
++            return fly.get();
++    return nullptr;
++}
++
++void CScrollOverview::closeFlyFollow(const PHLWINDOW& window, double dy) {
++    if (!window)
++        return;
++    auto* fly = closeFlyFor(window);
++    if (!fly) {
++        fly         = closeFlies.emplace_back(makeUnique<SCloseFly>()).get();
++        fly->window = window;
++        Animation::mgr()->createAnimation(0.F, fly->y, Config::animationTree()->getAnimationPropertyConfig("windowsMove"), AVARDAMAGE_NONE);
++        fly->y->setUpdateCallback([this, fly](auto) {
++            if (fly->away && !fly->sent && fly->y->value() <= fly->out)
++                closeFlySend(fly);
++            damage();
++        });
++    }
++    fly->away = false;
++    fly->y->setValueAndWarp(sc<float>(dy < 0 ? dy : dy * 0.15)); // down: it resists
++    damage();
++}
++
++// velocity: the finger's, px per second, up is negative
++void CScrollOverview::closeFlyRelease(const PHLWINDOW& window, double velocity) {
++    auto* const FLY     = closeFlyFor(window);
++    const auto  MONITOR = pMonitor.lock();
++    if (!FLY || !MONITOR)
++        return;
++
++    size_t idx = viewportCurrentWorkspace;
++    for (size_t i = 0; i < images.size(); ++i)
++        if (images[i] && images[i]->pWorkspace == window->m_workspace)
++            idx = i;
++    const auto  OFFSET = workspaceOverviewOffset(idx, activeWorkspaceIndex(), getWorkspaceRenderedPitch(MONITOR, scale->value(), layout));
++    const auto  BOX    = getOverviewWindowBox(window, MONITOR, scale->value(), viewOffset->value(), OFFSET, layout);
++    const float HEIGHT = BOX.h / MONITOR->m_scale;
++    const float Y      = FLY->y->value();
++
++    if (velocity < 300 && ((velocity < -300 && Y < -16) || Y < -HEIGHT * 0.22F)) {
++        FLY->away        = true;
++        FLY->sent        = false;
++        FLY->out         = -sc<float>((BOX.y + BOX.h) / MONITOR->m_scale) - 12.F;
++        const float GOAL = std::min(FLY->out, Y - 1.F) * 1.3F; // past it, so it leaves at speed
++        *FLY->y          = GOAL;
++        keepSpeed(FLY->y, std::min(velocity, -900.0) / (GOAL - Y));
++        if (!FLY->y->isBeingAnimated()) // no animations
++            closeFlySend(FLY);
++    } else {
++        *FLY->y = 0.F;
++        keepSpeed(FLY->y, Y < -1 ? velocity / -Y : 0.0);
++    }
++    damage();
++}
++
++void CScrollOverview::closeFlySend(SCloseFly* fly) {
++    if (fly->sent)
++        return;
++    fly->sent = true;
++    // this runs while the animations are stepped: close it after
++    g_pEventLoopManager->doLater([ref = fly->window] {
++        if (const auto W = ref.lock(); Desktop::View::validMapped(W))
++            W->sendClose();
++    });
++    if (fly->back)
++        g_pEventLoopManager->removeTimer(fly->back);
++    fly->back = makeShared<CEventLoopTimer>(std::chrono::milliseconds(1500), [this, ref = fly->window](SP<CEventLoopTimer>, void*) {
++        if (auto* const FLY = closeFlyFor(ref.lock()); FLY && FLY->away) {
++            FLY->away = false;
++            *FLY->y   = 0.F;
++        }
++    }, nullptr);
++    g_pEventLoopManager->addTimer(fly->back);
++}
++
++void CScrollOverview::closeFlyDrop(const PHLWINDOW& window) {
++    std::erase_if(closeFlies, [&window](const auto& fly) {
++        if (fly->window && fly->window.lock() != window)
++            return false;
++        if (fly->back)
++            g_pEventLoopManager->removeTimer(fly->back);
++        return true;
++    });
++}
++
++// the overview goes away: what was on its way out is closed all the same
++void CScrollOverview::closeFlyFinishAll() {
++    for (const auto& fly : closeFlies)
++        if (fly->away)
++            closeFlySend(fly.get());
++}
++
++// The touchpad's path multiplies by its scroll factor and counts pixels of
++// the screen, not logical ones: undone here, so what is touched stays under
++// the finger.
++void CScrollOverview::touchScroll(bool vertical, double delta) {
++    const auto   MONITOR = pMonitor.lock();
++    const double FACTOR  = ScrollOverview::Config::getTouchpadScrollFactor(MONITOR);
++    const auto   ACTION  = vertical ? ScrollOverview::Config::getVerticalScrollAction(layout, MONITOR) : ScrollOverview::Config::getHorizontalScrollAction(layout, MONITOR);
++    const bool   PIXELS  = ACTION == ScrollOverview::Config::EScrollAction::WORKSPACE;
++    touchEmitAxis(vertical, delta / std::max(FACTOR, 0.01) * (PIXELS && MONITOR ? MONITOR->m_scale : 1.0));
++}
 diff --git a/scrollOverview.hpp b/scrollOverview.hpp
-index 9120414..9c1255e 100644
+index 9120414..6151306 100644
 --- a/scrollOverview.hpp
 +++ b/scrollOverview.hpp
 @@ -2,6 +2,8 @@
@@ -1834,7 +2209,7 @@ index 9120414..9c1255e 100644
  #include "globals.hpp"
  #include <hyprland/src/desktop/DesktopTypes.hpp>
  #include <hyprland/src/helpers/AnimatedVariable.hpp>
-@@ -312,6 +314,24 @@ class CScrollOverview : public IOverview {
+@@ -312,6 +314,58 @@ class CScrollOverview : public IOverview {
      CHyprSignalListener             mouseButtonHook;
      CHyprSignalListener             touchMoveHook;
      CHyprSignalListener             touchDownHook;
@@ -1851,11 +2226,55 @@ index 9120414..9c1255e 100644
 +        uint32_t              startMs = 0;
 +        PHLWINDOWREF          window; // under the finger when it came down
 +        SP<CEventLoopTimer>   hold;
++        // SCROLL_H: the finger holds the columns of this workspace
++        PHLWORKSPACEREF       tape;
++        double                tapeStart = 0;
++        // the finger's last 100 ms, for its speed when it lifts
++        struct SSample {
++            uint32_t ms = 0;
++            Vector2D pos;
++        };
++        std::vector<SSample>  track;
 +    } touch;
++    void     touchTrack(const Vector2D& global);
++    Vector2D touchVelocity() const; // logical px per second
++    bool     touchTapeBegin();
++    void     touchTapeMove(double dx);
++    void     touchTapeEnd(double velocity);
++
++    // A window pulled up out of the overview (Android's recents): it follows
++    // the finger; let go far or fast enough it flies off the top and only
++    // then is closed, else it comes back.
++    struct SCloseFly {
++        PHLWINDOWREF        window;
++        PHLANIMVAR<float>   y;            // logical px on the screen, up is negative
++        float               out  = 0.F;   // y at which it is off the screen
++        bool                away = false;
++        bool                sent = false; // asked to close
++        SP<CEventLoopTimer> back;         // still open after a while (it asks something): back
++    };
++    std::vector<UP<SCloseFly>> closeFlies;
++    SCloseFly*                 closeFlyFor(const PHLWINDOW& window) const;
++    void                       closeFlyFollow(const PHLWINDOW& window, double dy);
++    void                       closeFlyRelease(const PHLWINDOW& window, double velocity);
++    void                       closeFlySend(SCloseFly* fly);
++    void                       closeFlyDrop(const PHLWINDOW& window);
++    void                       closeFlyFinishAll();
 +    void touchEmitMove(const Vector2D& global);
 +    void touchEmitButton(bool pressed);
 +    void touchEmitAxis(bool vertical, double delta);
++    void touchScroll(bool vertical, double delta); // the same, 1:1 with the finger
 +    void touchStopHold();
      CHyprSignalListener             mouseAxisHook;
      CHyprSignalListener             windowOpenHook;
      CHyprSignalListener             windowCloseHook;
+@@ -332,6 +386,9 @@ class CScrollOverview : public IOverview {
+     bool                             trackpadTapeFollowing        = false;
+     bool                             trackpadGestureSettlePending = false;
+     double                           trackpadGestureSettleOffset  = 0.0;
++    double                           trackpadGestureSettleSpeed   = 0.0;
++    bool                             touchReleasing               = false; // finishWorkspaceScrollFollow: a finger let go, a short swipe is enough
++    double                           touchReleaseVelocity         = 0.0;   // of viewOffset, its units per second
+ 
+     friend class CScrollOverviewPassElement;
+     friend void removeOverview(IOverview* overview);

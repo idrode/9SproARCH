@@ -86,6 +86,15 @@ hl.config({
     },
 })
 
+-- Two fingers sideways (another workspace): a short swipe is enough. Hyprland
+-- asks for half the way, or 30 px between two readings.
+hl.config({
+    gestures = {
+        workspace_swipe_cancel_ratio       = 0.12,
+        workspace_swipe_min_speed_to_force = 5,
+    },
+})
+
 -- The neo theme (neobrutalism; chosen in the quick settings, Theme.qml):
 -- square windows, a thick black line and a hard shadow, with room for it.
 local NEO = (function ()

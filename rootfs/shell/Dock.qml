@@ -195,7 +195,9 @@ PanelWindow {
     NumberAnimation { id: closeAnim; target: plate; property: "p"; to: 0
                       duration: 220; easing.type: Easing.OutCubic }
     onShownChanged: {
-        if (shown) { closeAnim.stop(); openAnim.start() }
+        // an app on its way to it: whole at once, it only rises (DockApps.reveal)
+        if (shown && !floating && DockApps.reveal < 1) { closeAnim.stop(); openAnim.stop(); plate.p = 1 }
+        else if (shown) { closeAnim.stop(); openAnim.start() }
         else       { openAnim.stop(); closeAnim.start() }
     }
     Connections {
@@ -247,13 +249,14 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         y: !root.floating ? 0 : root.height - Theme.dockHeight - Theme.dockMargin
         visible: p > 0.001
-        opacity: Math.min(1, p * 2.5)
-        transform: Scale {
+        readonly property real come: root.floating ? 1 : DockApps.reveal
+        opacity: Math.min(1, p * 2.5) * Math.min(1, come * 1.6)
+        transform: [Translate { y: 36 * (1 - plate.come) }, Scale {
             origin.x: plate.width / 2
             origin.y: plate.height    // grows up from the bottom bar
             xScale: 0.35 + 0.65 * plate.p
             yScale: 0.55 + 0.45 * plate.p
-        }
+        }]
         height: Theme.dockHeight
         width: root.plateWidth(root.count)
         Behavior on width { enabled: root.hosting; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }

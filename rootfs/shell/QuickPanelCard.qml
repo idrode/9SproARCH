@@ -295,7 +295,11 @@ PanelWindow {
         height: cards.implicitHeight
         // a bit above the middle; on its side, never over the last row
         readonly property real midY: panel.restY(height)
-        readonly property real yOpen: midY + (Theme.barHeight + 4 - midY) * panel.drop
+        // a panel of the last row that needs the room pushes the cards up
+        readonly property real bottomAt: midY + height
+        readonly property real push: [fetchPanel, profilePanel, powerMenu].reduce((n, g) =>
+            g.shown ? Math.max(n, bottomAt + panel.gap * Math.min(1, g.e) - g.boxY) : n, 0)
+        readonly property real yOpen: midY + (Theme.barHeight + 4 - midY) * panel.drop - push
         // past 1 the spring pushes it a little further down and back
         y: yOpen - (1 - panel.p1) * (height + yOpen + 8) + Math.max(0, panel.shown - 1) * 70
         visible: panel.shown > 0
@@ -520,12 +524,22 @@ PanelWindow {
     property int dragFrom: -1
     property int dragTo: -1
     property bool dragOn: false         // it has moved: places show the result
+    property bool dragSlide: false      // the others slide to their places
     property point dragAt               // the ghost's centre
     property var dragPlaces: []         // centres of the places in sight, by index
     property size dragSize
 
     function slot(i) { return i < mainCount ? mainSlots.itemAt(i) : moreSlots.itemAt(i - mainCount) }
-    function tileComponent(id) { return tiles[id] ?? null }
+    // each button is made once and goes from place to place (QuickSlot.qml)
+    property var tilePool: ({})
+    function tileObject(id) {
+        if (!tilePool[id] && tiles[id]) {
+            tilePool[id] = tiles[id].createObject(tileHome)
+            tilePool[id].movable = true
+        }
+        return tilePool[id] ?? null
+    }
+    Item { id: tileHome; visible: false }
     function tileBegin(id, p) {
         dropAnim.stop(); dropped()
         dragId = id
@@ -543,6 +557,7 @@ PanelWindow {
     function tileMove(p) {
         if (dragId === "") return
         dragOn = true
+        dragSlide = true
         dragAt = p
         let best = dragFrom, near = 110      // further than this from all: back home
         dragPlaces.forEach((c, i) => {
@@ -560,6 +575,8 @@ PanelWindow {
     function dropped() {
         const from = dragFrom, to = dragTo
         const commit = dragOn && from !== to
+        // they are already drawn in their places: from here on, no movement
+        dragSlide = false
         dragOn = false; dragId = ""; dragFrom = dragTo = -1
         if (commit) QuickOrder.move(from, to)
     }
@@ -571,7 +588,7 @@ PanelWindow {
         return i
     }
     PropertyAnimation { id: dropAnim; target: panel; property: "dragAt"
-                        duration: 170; easing.type: Easing.OutCubic; onFinished: panel.dropped() }
+                        duration: 230; easing.type: Easing.OutCubic; onFinished: panel.dropped() }
 
     // ── The buttons of the second stage (as in QuickPanel.qml) ──────────
     QtObject {
@@ -801,7 +818,7 @@ PanelWindow {
         readonly property real barX: panel.width - Theme.barPad - width
         readonly property real barY: (Theme.barHeight + Theme.barTop - height) / 2
         readonly property real endX: sheet.x + sheet.width - 6 - width
-        readonly property real endY: sheet.y - 30 - height / 2
+        readonly property real endY: Math.max(barY, sheet.y - 30 - height / 2)      // pushed up, not off the screen
         readonly property real k: panel.p1 * (1 - Math.max(0, Math.min(1, panel.drop * 1.5)))
         x: barX + (endX - barX) * k
         y: barY + (endY - barY) * k
@@ -878,7 +895,8 @@ PanelWindow {
     Loader {
         id: ghost
         z: 200
-        active: panel.dragOn
+        active: panel.dragId !== ""      // ready before it is needed
+        visible: panel.dragOn
         enabled: false
         width: panel.dragSize.width; height: panel.dragSize.height
         x: panel.dragAt.x - width / 2

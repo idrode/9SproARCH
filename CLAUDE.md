@@ -34,6 +34,13 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-27 (21:40): smoother minimising, quick settings buttons that land, cards pushed up (on the phone)
+
+- **Minimising**: the picture is asked for when the finger touches the edge (`Minimise.prepare`), not when the swipe starts: with a quick flick it used to arrive after the finger was gone. The flight takes over the speeds the picture had (also of its size), is shorter (0.6 s at most, was 0.9), and the home screen and dock come in from a little further away (`DockApps.reveal`) once the window is gone; the dock no longer pops up from its pill meanwhile.
+- **Moving a button** (both quick settings): let go, all the buttons were made again and slid from the old places. Now each is made once and handed from place to place (`tileObject`, `QuickSlot.qml`).
+- **`tarjeta`**: a panel of the last row that needs the room pushes the cards up (`sheet.push`).
+- Checked with simulated touches and recordings, ~8 ms per frame. Not checked: a real finger, the other themes, landscape. Backups `*.bak-2026-12-27-noche`.
+
 ### 2026-12-27 (17:10): minimising with the finger, apps side by side, closing upwards, short swipes (on the phone)
 
 - **Minimising** (`Minimise.qml` + `scripts/minimise.frag`, new): the app's picture goes with the finger from the bottom edge and flies into its icon on springs that keep the finger's speed; cut, not squashed. A long swipe hands it over to the overview. `hyprctl homenow` (plugin) goes to an empty workspace without the old one fading behind.

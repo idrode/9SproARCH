@@ -105,6 +105,7 @@ Singleton {
     // an app on its way to its icon (Minimise.qml): not drawn there meanwhile
     property var arriving: []
     property bool arrivingHome: false   // to the home screen, not the dock
+    property real reveal: 1             // the home screen coming in behind it, 0..1
     property bool active: false
     property bool moved: false         // false: held, still in its place
     property bool settling: false      // let go: flying to its slot, or fading away

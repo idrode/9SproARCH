@@ -106,6 +106,7 @@ PanelWindow {
 
     // The same swipe started on the dock (Dock.qml hands it over): px moved
     // sideways and up since the press. No corner there.
+    function swipePrepare()    { if (appOpen()) mini.prepare() }
     function swipeBegin()      { bottomZone.begin(0) }
     function swipeMove(dx, up) { bottomZone.follow(dx, up) }
     function swipeEnd()        { bottomZone.finish() }
@@ -176,6 +177,9 @@ PanelWindow {
             return t.length > 1 ? (t[t.length - 1][k] - t[0][k]) * 1000 / Math.max(16, now - t[0].t) : 0
         }
 
+        PointHandler {      // only watches: it takes no touch from anyone
+            onActiveChanged: if (active) root.swipePrepare(); else mini.unprepare()
+        }
         DragHandler {
             id: up
             target: null

@@ -462,6 +462,7 @@ PanelWindow {
     property int dragFrom: -1
     property int dragTo: -1
     property bool dragOn: false         // it has moved: places show the result
+    property bool dragSlide: false      // the others slide to their places
     property point dragAt               // the ghost's centre
     property var dragPlaces: []         // centres of the places in sight, by index
 
@@ -484,6 +485,7 @@ PanelWindow {
     function tileMove(p) {
         if (dragId === "") return
         dragOn = true
+        dragSlide = true
         dragAt = p
         let best = dragFrom, near = 110      // further than this from all: back home
         dragPlaces.forEach((c, i) => {
@@ -501,6 +503,8 @@ PanelWindow {
     function dropped() {
         const from = dragFrom, to = dragTo
         const commit = dragOn && from !== to
+        // they are already drawn in their places: from here on, no movement
+        dragSlide = false
         dragOn = false; dragId = ""; dragFrom = dragTo = -1
         if (commit) QuickOrder.move(from, to)
     }
@@ -512,9 +516,18 @@ PanelWindow {
         return i
     }
     PropertyAnimation { id: dropAnim; target: panel; property: "dragAt"
-                        duration: 170; easing.type: Easing.OutCubic; onFinished: panel.dropped() }
+                        duration: 230; easing.type: Easing.OutCubic; onFinished: panel.dropped() }
 
-    function tileComponent(id) { return tiles[id] ?? null }
+    // each button is made once and goes from place to place (QuickSlot.qml)
+    property var tilePool: ({})
+    function tileObject(id) {
+        if (!tilePool[id] && tiles[id]) {
+            tilePool[id] = tiles[id].createObject(tileHome)
+            tilePool[id].movable = true
+        }
+        return tilePool[id] ?? null
+    }
+    Item { id: tileHome; visible: false }
 
     readonly property int cardWidth: Math.min(width - 16, 560)
 
@@ -817,7 +830,8 @@ PanelWindow {
     // ── The button under the finger ─────────────────────────────────────
     Loader {
         id: ghost
-        active: panel.dragOn
+        active: panel.dragId !== ""      // ready before it is needed
+        visible: panel.dragOn
         enabled: false
         width: panel.tileW; height: panel.tileH
         x: panel.dragAt.x - width / 2

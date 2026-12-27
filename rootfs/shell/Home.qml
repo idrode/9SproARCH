@@ -685,6 +685,9 @@ Scope {
         onWidthChanged: if (width > 0) root.sw = width
         onHeightChanged: if (height > 0) root.sh = height
 
+        // coming in after minimising (Minimise.qml): from a little further away
+        Binding { target: home.contentItem; property: "scale"; value: 0.9 + 0.1 * DockApps.reveal }
+        Binding { target: home.contentItem; property: "opacity"; value: Math.min(1, DockApps.reveal * 1.6) }
         Item { id: whole; anchors.fill: parent }
         Item { id: nothing; width: 0; height: 0 }
 

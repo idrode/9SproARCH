@@ -2,7 +2,8 @@
 // from the bottom edge and, let go, flies into its icon (dock, else home
 // screen), taking the finger's speed with it. Driven by Gestures.qml:
 //
-//   begin()        the swipe starts: a picture of the window is taken
+//   prepare()      a finger on the edge: a picture of the window is taken
+//   begin()        the swipe starts
 //   follow(up,dx)  px moved: the picture shrinks and goes with the finger
 //   fly(vx,vy)     let go: to the icon, and the desktop goes home meanwhile
 //   toOverview()   let go for the overview: shrinks along with it
@@ -22,6 +23,8 @@ Item {
     // "" nothing | take: waiting for the picture | follow | fly | landed | back | overview | drop
     property string phase: ""
     property bool flyWhenReady: false
+    property bool armed: false          // a picture asked for, the swipe not begun
+    property bool pictured: false       // and it is there
     property rect from                  // the window
     property rect to                    // its icon
     property string icon: ""
@@ -30,6 +33,7 @@ Item {
     property real up: 0
     property real dx: 0
     property real time: 0               // s in this phase
+    property real homeAt: -1            // when, in the flight, the window was gone
 
     // the picture on the screen (its centre), and its speeds, px/s
     property real cx: 0
@@ -54,18 +58,34 @@ Item {
     Binding { target: DockApps; property: "arriving"; value: mini.phase === "fly" ? mini.ids : [] }
     Binding { target: DockApps; property: "arrivingHome"; value: mini.toHome }
 
+    // the finger is down: the picture takes a few frames, and a quick swipe is
+    // over before that. Nothing shows until begin().
+    function prepare() {
+        const t = ToplevelManager.activeToplevel
+        if (!t || phase !== "") return
+        Hyprland.refreshToplevels()
+        armed = true; pictured = false
+        phase = "take"
+        view.captureSource = t
+    }
+    function unprepare() { if (armed) end() }
     function begin() {
         const t = ToplevelManager.activeToplevel
         if (!t) return false
-        view.captureSource = null
+        const early = armed && view.captureSource === t
+        armed = false
         flyWhenReady = false
         up = 0; dx = 0
         vx = vy = vw = vh = 0
+        if (early) { if (pictured) ready(); return true }
+        view.captureSource = null
         phase = "take"
+        reveal()
         view.captureSource = t
         return true
     }
     function ready() {
+        if (armed) { pictured = true; return }
         const o = Hyprland.activeToplevel ? Hyprland.activeToplevel.lastIpcObject : null
         from = o && o.at && o.size ? Qt.rect(o.at[0], o.at[1], o.size[0], o.size[1])
              : Qt.rect(0, Theme.barHeight, width, height - Theme.barHeight - Theme.navHeight)
@@ -76,11 +96,14 @@ Item {
         phase = "follow"
         if (flyWhenReady) { flyWhenReady = false; launch(true) }
     }
+    // the home screen comes in: from a little further away, with the dock
+    function reveal() { if (DockApps.reveal < 1 && !revealAnim.running) revealAnim.restart() }
+    NumberAnimation { id: revealAnim; target: DockApps; property: "reveal"; from: 0; to: 1; duration: 420; easing.type: Easing.OutCubic }
     function follow(u, x) { up = Math.max(0, u); dx = x }
     function fly(fingerX, fingerY) {
         const cap = v => Math.max(-2600, Math.min(2600, v))
-        if (phase === "follow") {
-            vx = cap(fingerX * 0.5); vy = cap(fingerY * 0.8)
+        if (phase === "follow") {      // it goes on at the speed it already has
+            vx = cap(vx); vy = cap(vy)
             launch(false)
         } else {
             if (phase !== "take" && !begin()) { gestures.goHome(); return }
@@ -100,6 +123,9 @@ Item {
         to = spot ? Qt.rect(spot.x - spot.s / 2, spot.y - spot.s / 2, spot.s, spot.s)
                   : Qt.rect(width / 2 - from.width * 0.09, height - from.height * 0.18, from.width * 0.18, from.height * 0.18)
         time = 0
+        homeAt = -1
+        revealAnim.stop()
+        DockApps.reveal = 0
         phase = "fly"
         // just drawn: the desktop changes once the picture is on the screen
         if (fresh) goSoon.restart(); else gestures.goHome()
@@ -108,7 +134,7 @@ Item {
     function toOverview() { if (phase === "follow") { time = 0; phase = "overview" } else end() }
     function cancel()     { if (phase === "follow") { time = 0; phase = "back" } else if (!flyWhenReady && phase === "take") end() }
     function drop()       { if (phase === "follow") { time = 0; phase = "drop" } else if (phase === "take") end() }
-    function end() { phase = ""; flyWhenReady = false; view.captureSource = null }
+    function end() { reveal(); armed = false; phase = ""; flyWhenReady = false; view.captureSource = null }
 
     // one step of a spring: k from its speed (1/s), z 1 without bounce
     function pull(p, v, goal, f, z, dt) {
@@ -138,17 +164,23 @@ Item {
                 // its lower edge goes with the finger; a little behind, which
                 // also hides that the picture came a frame or two late
                 const x = fx + mini.dx * 0.6, y = f.y + f.height - mini.up * 0.9 - f.height * s / 2
-                const k = 1 - Math.exp(-dt * 45)
-                mini.cx += (x - mini.cx) * k; mini.cy += (y - mini.cy) * k
-                mini.w += (f.width * s - mini.w) * k; mini.h += (f.height * s - mini.h) * k
+                const k = 1 - Math.exp(-dt * 60), d = Math.max(0.004, dt)
+                const mx = (x - mini.cx) * k, my = (y - mini.cy) * k
+                const mw = (f.width * s - mini.w) * k, mh = (f.height * s - mini.h) * k
+                mini.cx += mx; mini.cy += my; mini.w += mw; mini.h += mh
+                // its own speeds, for the flight to take over without a jolt
+                mini.vx += (mx / d - mini.vx) * 0.4; mini.vy += (my / d - mini.vy) * 0.4
+                mini.vw += (mw / d - mini.vw) * 0.4; mini.vh += (mh / d - mini.vh) * 0.4
                 break
             }
             case "fly": {
                 const o = mini.to
-                const there = mini.toward(o.x + o.width / 2, o.y + o.height / 2, o.width, o.height, 14.5, 0.86, 16, 23, dt)
-                mini.cover = 1 - mini.ramp(t, 0.1, 0.28)
+                const there = mini.toward(o.x + o.width / 2, o.y + o.height / 2, o.width, o.height, 16, 0.86, 17.5, 23, dt)
+                // the wallpaper goes once the window under it is gone
+                if (mini.homeAt < 0 && (t > 0.2 || !Status.hasWindows(Hyprland.focusedWorkspace))) { mini.homeAt = t; mini.reveal() }
+                mini.cover = mini.homeAt < 0 ? 1 : 1 - mini.ramp(t, mini.homeAt + 0.02, mini.homeAt + 0.14)
                 if (mini.icon === "") mini.shade = 1 - mini.ramp(mini.near, 0.55, 0.97)
-                if (there || t > 0.9) { mini.time = 0; mini.phase = "landed" }
+                if (there || t > 0.6) { mini.time = 0; mini.phase = "landed" }
                 break
             }
             case "landed":      // the real icon is back under it before it goes
@@ -216,7 +248,7 @@ Item {
         x: mini.cx - width / 2; y: mini.cy - height / 2
         width: mini.w; height: mini.h
         visible: mini.on && opacity > 0
-        opacity: mini.shade * (mini.icon !== "" ? 1 - mini.ramp(mini.near, 0.9, 0.98) : 1)
+        opacity: mini.shade * (mini.icon !== "" ? 1 - mini.ramp(mini.near, 0.84, 0.96) : 1)
         property var source: shot
         property size size: Qt.size(width, height)
         property real radius: Theme.r(Math.min(width / 2, 30 + (Math.min(width, height) * 0.2237 - 30) * mini.near))
@@ -229,6 +261,6 @@ Item {
         x: mini.cx - width / 2; y: mini.cy - height / 2
         scale: mini.w / Math.max(1, width)
         visible: mini.on && mini.icon !== "" && opacity > 0
-        opacity: mini.ramp(mini.near, 0.66, 0.92)
+        opacity: mini.ramp(mini.near, 0.6, 0.86)
     }
 }

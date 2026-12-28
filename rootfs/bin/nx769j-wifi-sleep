@@ -1,0 +1,44 @@
+#!/bin/sh
+# nx769j-wifi-sleep down|wait — Wi-Fi off while the phone sleeps.
+#
+# Asleep with Wi-Fi associated the phone draws ~190-210 mA, without it ~150
+# or less. Mobile data stays up and wakes the phone for messages and calls.
+#
+# down: run by systemd-suspend.service (drop-in 50-wifi-sleep.conf) before
+#   the user session is frozen, so that apps can connect again over mobile
+#   data before the sleep. Does nothing with a cable, with the screen on,
+#   with Wi-Fi already off, or without a mobile data route (Wi-Fi stays, as
+#   before). Tilegram took 12 to 24 s to move to mobile data (28 Dec), so
+#   wait that long, once: at the next wakes Wi-Fi is already off. The screen
+#   turned on meanwhile cancels the suspend (exit 1). `ip link` and not rfkill: rfkill is remembered across a reboot.
+# wait: brings Wi-Fi back when the screen turns on, not at every wake.
+IF=${IF:-wlan0}
+SETTLE=${SETTLE:-25}
+DPMS=${DPMS:-/sys/class/drm/card0-DSI-1/dpms}
+USB=${USB:-/sys/class/power_supply/qcom-battmgr-usb/online}
+LOG=${LOG:-/var/log/nx769j-wifi-sleep.log}
+export IF DPMS LOG
+say() { echo "$(date +%s) $*" >>"$LOG"; }
+
+case $1 in
+down)
+	[ "$(cat "$DPMS")" = Off ] || exit 0
+	[ "$(cat "$USB")" = 1 ] && exit 0
+	ip link show "$IF" | grep -q '[<,]UP[,>]' || exit 0
+	ip -4 route show default | grep -q 'dev qmapmux' || { say "keep: no mobile data"; exit 0; }
+	# First who brings it back, then the cut.
+	systemd-run -q --collect --unit=nx769j-wifi-back -E IF -E DPMS -E LOG "$0" wait || exit 0
+	ip link set "$IF" down && say down
+	i=0
+	while [ "$i" -lt "$SETTLE" ]; do
+		sleep 1
+		[ "$(cat "$DPMS")" = Off ] || { say "screen on: no suspend"; exit 1; }
+		i=$((i + 1))
+	done ;;
+wait)
+	while [ "$(cat "$DPMS")" = Off ]; do sleep 1; done
+	ip link set "$IF" up && say up ;;
+*)
+	echo "usage: nx769j-wifi-sleep down|wait" >&2; exit 2 ;;
+esac
+exit 0

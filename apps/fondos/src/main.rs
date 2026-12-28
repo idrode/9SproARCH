@@ -1,7 +1,7 @@
 //! Fondos: wallpapers in layers, for the lock screen's depth effect (the
 //! clock behind the picture's subject, rust/nx769j-greeter/src/depth.rs).
 //! QML on top (qml/, the "Fondos" module), Rust below: layers.rs (the
-//! picture and its layers), model.rs (finds the subject), editor.rs (what
+//! picture and its layers), model.rs (finds the subject), moving.rs (videos and GIFs), editor.rs (what
 //! QML calls). lockitem.rs draws the lock screen's clock, date and
 //! icons with the lock screen's own code (rust/nx769j-scene).
 
@@ -9,6 +9,7 @@ mod editor;
 mod layers;
 mod lockitem;
 mod model;
+mod moving;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 

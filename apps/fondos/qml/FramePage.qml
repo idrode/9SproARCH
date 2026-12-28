@@ -22,7 +22,7 @@ Item {
         }
         Image {
             id: img
-            source: page.source
+            source: (Editor.stills, Editor.still(page.source.toString()))
             autoTransform: true
             asynchronous: true
             width: implicitWidth * stage.least * stage.zoom
@@ -44,10 +44,16 @@ Item {
         spacing: 10
         Pill { icon: "arrow_back"; onClicked: stack.pop() }
         Pill {
-            icon: "layers"; text: "Separar capas"; on: true
+            readonly property bool moves: Editor.moves(page.source.toString())
+            icon: moves ? "movie" : "layers"; text: moves ? "Crear animación" : "Separar capas"; on: true
             enabled: img.status === Image.Ready
             onClicked: win.edit(page.source, -img.x / img.width, -img.y / img.height, stage.width / img.width, stage.height / img.height)
         }
     }
     T { anchors.centerIn: parent; visible: img.status === Image.Error; text: "No se pudo abrir la foto" }
+    T {
+        anchors { top: parent.top; topMargin: 16; horizontalCenter: parent.horizontalCenter }
+        visible: img.status !== Image.Ready && img.status !== Image.Error
+        text: "Abriendo…"; color: Theme.fgDim
+    }
 }

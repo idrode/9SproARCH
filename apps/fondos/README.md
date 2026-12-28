@@ -14,6 +14,16 @@ stretch, colour and movements. "Encuadre" chooses the part of the picture it sho
 `rust/nx769j-scene`. Without that file, the ordinary lock screen. / «Bloqueo» edita la pantalla
 de bloqueo sobre ese fondo (hora, fecha, iconos, animaciones) y «Encuadre» elige qué parte se ve.
 
+The home and lock screens can have different wallpapers: "Guardar y poner…" (or a long press on a
+wallpaper) asks where. `~/.local/state/nx769j-wallpaper` is the home screen's, `nx769j-wallpaper-lock`
+the lock's; without the second, the lock shows the first (`-neo` added in that theme). / Escritorio y
+bloqueo pueden tener fondos distintos: al guardar, o con una pulsación larga, pregunta dónde.
+
+Videos, and GIF / WebP that move, become moving wallpapers (`src/moving.rs`, needs `ffmpeg`): the
+first 30 s, no sound, in `.live/NAME.jpg.mp4`, with the first frame as `NAME.jpg`. Played by
+`rootfs/shell/LiveWallpaper.qml` (needs `qt6-multimedia`) and `rust/nx769j-greeter/src/live.rs`.
+No layers on those. / Los vídeos y GIF se convierten en fondos animados, sin capas.
+
 Saves `~/Pictures/wallpapers/NAME.jpg` and `~/Pictures/wallpapers/.depth/NAME.jpg.png`
 (white = in front), which `rust/nx769j-greeter/src/depth.rs` reads. `layers.rs` `place`
 repeats its search of the clock's place, and `editor.rs` `shaded` its shade: change both alike.

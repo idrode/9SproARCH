@@ -11,6 +11,8 @@ Item {
     readonly property bool see: tool === "lock"
     readonly property bool framing: tool === "view"
     readonly property bool layering: !see && !framing
+    readonly property bool moves: Editor.live !== ""      // no layers then: they would not follow it
+    onMovesChanged: if (moves && layering) tool = "lock"
 
     property alias controls: lockTools
 
@@ -70,7 +72,7 @@ Item {
         anchors { top: parent.top; topMargin: 10; horizontalCenter: parent.horizontalCenter }
         spacing: 8
         enabled: page.idle
-        Pill { icon: "layers"; text: "Capas"; on: page.layering; onClicked: page.tool = "layers" }
+        Pill { icon: "layers"; text: "Capas"; visible: !page.moves; on: page.layering; onClicked: page.tool = "layers" }
         Pill { icon: "lock_clock"; text: "Bloqueo"; on: page.see; onClicked: { page.tool = "lock"; stage.center() } }
         Pill { icon: "crop"; text: "Encuadre"; on: page.framing; onClicked: page.tool = "view" }
     }
@@ -112,6 +114,13 @@ Item {
                 x: Math.min(0, Math.max(558 - width, 279 - part.x * width))
                 y: Math.min(0, Math.max(1240 - height, 620 - part.y * height))
                 Image { id: back; anchors.fill: parent; source: Editor.picture; asynchronous: true; cache: false }
+                Loader {                       // its animation
+                    id: motion
+                    anchors.fill: parent
+                    active: page.moves
+                    source: "LiveView.qml"
+                    onLoaded: { item.file = Qt.binding(() => Editor.live); item.playing = Qt.binding(() => Qt.application.active && !page.framing) }
+                }
             }
             // editing: what stays behind, dimmed. The lock: its shade
             Rectangle {
@@ -339,7 +348,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 8
                 Pill { icon: "center_focus_strong"; text: "Centrar"; onClicked: page.changeStyle({ view: { x: 0.5, y: 0.5, zoom: 1 } }, "") }
-                Pill { icon: "crop"; text: "Recortar una copia"; onClicked: win.frame(page.source) }
+                Pill { icon: "crop"; text: "Recortar una copia"; onClicked: win.frame(page.moves ? Editor.live : page.source) }
                 Pill { icon: "undo"; enabled: page.past.length > 0; onClicked: page.undoStyle() }
             }
         }
@@ -390,8 +399,8 @@ Item {
             spacing: 8
             Pill { icon: "arrow_back"; onClicked: page.back() }
             Pill { visible: page.see; icon: "undo"; enabled: page.past.length > 0; onClicked: page.undoStyle() }
-            Pill { text: "Guardar"; enabled: page.idle; onClicked: page.save(false) }
-            Pill { text: "Guardar y poner"; on: true; enabled: page.idle; onClicked: page.save(true) }
+            Pill { text: "Guardar"; enabled: page.idle; onClicked: page.save("") }
+            Pill { text: "Guardar y poner…"; on: true; enabled: page.idle; onClicked: where.open() }
         }
     }
     // for tests: a finger at these points of the screen (558 x 1240)
@@ -401,11 +410,12 @@ Item {
         for (let i = 1; i < at.length; i++) { fingers.far = 99; fingers.moved(at[i][0], at[i][1], at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]) }
         fingers.ended(at.length === 1, at[at.length - 1][0], at[at.length - 1][1])
     }
-    function save(apply) {
-        const name = Editor.save(apply, style ? JSON.stringify(style) : "")
+    WhereSheet { id: where; onChosen: place => page.save(place) }
+    function save(place) {       // "" = only saves it
+        const name = Editor.save(place, style ? JSON.stringify(style) : "")
         if (name === "") return
         dirty = false
-        win.saved(apply ? "Puesto: " + name : "Guardado en Fondos: " + name)
+        win.saved(place !== "" ? "Puesto " + win.placeNames[place] : "Guardado en Fondos: " + name)
     }
 
     component Sheet: Popup {

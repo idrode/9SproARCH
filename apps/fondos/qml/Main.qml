@@ -1,4 +1,4 @@
-// Fondos: wallpapers in layers for the lock screen. Pages: the pictures, the
+// Fondos: the wallpapers of the home and lock screens, still (in layers) or moving. Pages: the pictures, the
 // framing, the layers. The work is Editor's (Rust, src/editor.rs).
 import QtQuick
 import QtQuick.Window
@@ -17,8 +17,11 @@ Window {
         Editor.open(url.toString(), x || 0, y || 0, w || 0, h || 0)
         stack.push(editPage, { dirty: (w || 0) > 0, source: url })
     }
+    readonly property var placeNames: ({ home: "en el escritorio", lock: "en el bloqueo", both: "en los dos" })
     function saved(text) { pick.saved++; pick.go(0); stack.pop(null); toast(text) }
     function toast(t) { toastText.text = t; toastBox.opacity = 1; toastTimer.restart() }
+    // the island changes them too
+    onActiveChanged: if (active) Editor.look()
     Connections { target: Editor; function onErrorChanged() { if (Editor.error !== "") win.toast(Editor.error) } }
 
     StackView {
@@ -41,7 +44,7 @@ Window {
 
     // for tests without a finger: --test-frame=URL, --test-edit=URL, --test-tool=NAME, --test-shot=FILE (after 12 s,
     // or --test-wait=MS before it, and quits), --test-do=JS (3 s before that, with `p` the page)
-    Component.onCompleted: { for (const a of Qt.application.arguments) {
+    Component.onCompleted: { Editor.look(); for (const a of Qt.application.arguments) {
         if (a.startsWith("--test-frame=")) frame(a.slice(13))
         else if (a.startsWith("--test-edit=")) edit(a.slice(12))
         else if (a.startsWith("--test-tool=")) stack.currentItem.tool = a.slice(12)
@@ -56,7 +59,7 @@ Window {
         p.tool = "erase"; p.testFinger([[100, 1000], [450, 1000]])
         console.log("layers", Editor.layers, "clock", Editor.clock_top)
         p.tool = "layers"
-        Editor.save(true, "")
+        Editor.save("both", "")
     } }
     Timer { id: todo; property string code; onTriggered: new Function("p", "win", "Editor", code)(stack.currentItem, win, Editor) }
     Timer { id: shot; property string file; interval: 12000; onTriggered: win.contentItem.grabToImage(r => { r.saveToFile(file); Qt.quit() }) }

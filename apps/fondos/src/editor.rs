@@ -12,6 +12,7 @@ use image::ImageEncoder;
 
 use crate::layers::{self, Doc, Place};
 use crate::model;
+use crate::moving;
 use nx769j_scene::{Item, Painter, Style};
 
 #[cxx_qt::bridge]
@@ -43,6 +44,13 @@ pub mod qobject {
         #[qproperty(i32, photo_h)]
         /// the lock screen's layout saved with it (nx769j-scene, JSON), "" = none
         #[qproperty(QString, style)]
+        /// its animation, a file:// URL, "" = a still picture
+        #[qproperty(QString, live)]
+        /// bumped when a video's still picture is ready (`still`)
+        #[qproperty(i32, stills)]
+        /// the wallpapers in use, their file names ("" = none)
+        #[qproperty(QString, home_wall)]
+        #[qproperty(QString, lock_wall)]
         type Editor = super::EditorRust;
 
         /// opens a picture: the part to keep, in fractions (w 0 = all)
@@ -59,10 +67,26 @@ pub mod qobject {
         fn stroke(self: Pin<&mut Editor>, points: &QString, radius: f64, add: bool);
         #[qinvokable]
         fn undo(self: Pin<&mut Editor>);
-        /// `apply`: also makes it the wallpaper in use. `style`: the lock
+        /// `place`: also puts it there (`put`), "" = only saves it. `style`: the lock
         /// screen's layout, "" = the ordinary one. The file's name, "" if it failed.
         #[qinvokable]
-        fn save(self: Pin<&mut Editor>, apply: bool, style: &QString) -> QString;
+        fn save(self: Pin<&mut Editor>, place: &QString, style: &QString) -> QString;
+        /// puts a wallpaper on "home", "lock" or "both"; false if it failed
+        #[qinvokable]
+        fn put(self: Pin<&mut Editor>, name: &QString, place: &QString) -> bool;
+        /// reads again which ones are in use
+        #[qinvokable]
+        fn look(self: Pin<&mut Editor>);
+        /// does this file move? (a video, or a GIF or WebP with several frames)
+        #[qinvokable]
+        fn moves(self: &Editor, url: &QString) -> bool;
+        /// has this wallpaper an animation?
+        #[qinvokable]
+        fn has_live(self: &Editor, name: &QString) -> bool;
+        /// a picture to show for a file: itself, or a video's first frame ("" until
+        /// it is made: `stills` changes then; ask again)
+        #[qinvokable]
+        fn still(self: Pin<&mut Editor>, url: &QString) -> QString;
         /// the ordinary lock screen as a layout, to start from
         #[qinvokable]
         fn ordinary(self: &Editor) -> QString;
@@ -109,6 +133,14 @@ pub struct EditorRust {
     photo_w: i32,
     photo_h: i32,
     style: QString,
+    live: QString,
+    stills: i32,
+    home_wall: QString,
+    lock_wall: QString,
+    /// the animation just made, to be kept when saving
+    made: Option<PathBuf>,
+    /// videos whose still picture was already asked for
+    asked: std::collections::HashSet<PathBuf>,
     doc: Option<Doc>,
     /// where it came from, and its name among the wallpapers if it is one
     source: PathBuf,
@@ -130,8 +162,49 @@ fn walls() -> PathBuf {
 fn state(name: &str) -> PathBuf {
     std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/state")).join(name)
 }
+/// The files that say which wallpaper is in use; each theme has its own. Without
+/// the lock's, the lock screen shows the home screen's (nx769j-greeter's main.rs).
+fn uses() -> (PathBuf, PathBuf) {
+    let neo = if is_neo() { "-neo" } else { "" };
+    (state(&format!("nx769j-wallpaper{neo}")), state(&format!("nx769j-wallpaper-lock{neo}")))
+}
+fn used(file: &Path) -> String {
+    std::fs::read_to_string(file).unwrap_or_default().trim().to_string()
+}
+fn local(u: &QString) -> PathBuf {
+    PathBuf::from(cxx_qt_lib::QUrl::from(u).to_local_file().map(|p| p.to_string()).unwrap_or_default())
+}
+/// Written apart and renamed.
+fn write(file: &Path, text: &str) -> Result<(), String> {
+    let part = file.with_extension("part");
+    std::fs::write(&part, text).and_then(|_| std::fs::rename(&part, file)).map_err(|e| e.to_string())
+}
+/// Puts a wallpaper on "home", "lock" or "both". A lock screen that followed the
+/// home screen keeps what it showed when only the home screen changes.
+fn put(name: &str, place: &str, (home, lock): (&Path, &Path)) -> Result<(), String> {
+    let before = used(home);
+    match place {
+        "lock" => write(lock, &format!("{name}\n")),
+        "home" => {
+            if used(lock).is_empty() && !before.is_empty() {
+                write(lock, &format!("{before}\n"))?;
+            }
+            write(home, &format!("{name}\n"))
+        }
+        "both" => {
+            write(home, &format!("{name}\n"))?;
+            if lock.exists() { std::fs::remove_file(lock).map_err(|e| e.to_string())?; }
+            Ok(())
+        }
+        _ => Err("sitio desconocido".into()),
+    }
+}
 fn is_neo() -> bool {
     std::fs::read_to_string(state("nx769j-theme")).is_ok_and(|t| t.trim() == "neo")
+}
+/// The animation of a wallpaper, if it has one.
+fn live_file(name: &str) -> PathBuf {
+    walls().join(format!(".live/{name}.mp4"))
 }
 /// In memory (tmpfs), only for this run.
 fn tmp() -> PathBuf {
@@ -173,8 +246,9 @@ pub fn mask_file(picture: &str, out: &str) -> Result<(), String> {
 
 impl qobject::Editor {
     fn open(mut self: Pin<&mut Self>, from: &QString, x: f64, y: f64, w: f64, h: f64) {
-        let path = PathBuf::from(cxx_qt_lib::QUrl::from(from).to_local_file().map(|p| p.to_string()).unwrap_or_default());
+        let path = local(from);
         self.as_mut().set_error(QString::default());
+        self.as_mut().set_live(QString::default());
         self.as_mut().set_front(QString::default());
         self.as_mut().set_picture(QString::default());
         self.as_mut().set_layers(QString::from("[]"));
@@ -187,6 +261,7 @@ impl qobject::Editor {
             r.turn += 1;
             r.doc = None;
             r.name = None;
+            r.made = None;
             r.source = path.clone();
             r.turn
         };
@@ -197,6 +272,18 @@ impl qobject::Editor {
                 old.flatten().for_each(|f| { let _ = std::fs::remove_file(f.path()); });
             }
             let made = (|| {
+                // one that moves: its animation first, then its first frame as the picture
+                let mut live = None;
+                let (path, whole) = if moving::moves(&path) {
+                    let (out, first) = (tmp().join(format!("anima-{turn}.mp4")), tmp().join(format!("primera-{turn}.png")));
+                    let say = |p: f64| {
+                        let text = format!("Preparando la animación… {:.0} %", p * 100.0);
+                        let _ = ui.queue(move |e| if e.rust().turn == turn { e.set_busy(QString::from(&text)) });
+                    };
+                    moving::make(&path, if whole { (0.0, 0.0, 0.0, 0.0) } else { (x, y, w, h) }, &out, &first, &say)?;
+                    live = Some((out, true));
+                    (first, true)
+                } else { (path, whole) };
                 let (img, rotated) = layers::open(&path)?;
                 // one of the wallpapers, untouched: it keeps its file
                 let name = if whole && !rotated && path.parent() == Some(walls().as_path()) {
@@ -207,15 +294,18 @@ impl qobject::Editor {
                     let at = |v: f64, max: f64| (v.clamp(0.0, 1.0) * max) as u32;
                     image::imageops::crop_imm(&img, at(x, iw), at(y, ih), at(w, iw).max(1), at(h, ih).max(1)).to_image()
                 };
+                if let Some(f) = name.as_ref().map(|n| live_file(n)).filter(|f| f.exists()) {
+                    live = Some((f, false));
+                }
                 let size = img.dimensions();
                 let style = name.as_ref().and_then(|n| Style::load(&walls(), n)).and_then(|s| serde_json::to_string(&s).ok());
                 let mut doc = Doc::new(layers::cover(&img));
-                if let Some(m) = name.as_ref().and_then(|n| image::open(walls().join(format!(".depth/{n}.png"))).ok()) {
+                if let Some(m) = name.as_ref().filter(|_| live.is_none()).and_then(|n| image::open(walls().join(format!(".depth/{n}.png"))).ok()) {
                     doc.set_saved(&m.to_luma8());
                 }
                 let shown = tmp().join(format!("foto-{turn}.png"));
                 png(&shown, doc.img.as_raw(), doc.img.dimensions(), image::ExtendedColorType::Rgb8, false)?;
-                Ok::<_, String>((doc, name, shown, size, style))
+                Ok::<_, String>((doc, name, shown, size, style, live))
             })();
             let _ = ui.queue(move |mut e| {
                 if e.rust().turn != turn {
@@ -223,11 +313,14 @@ impl qobject::Editor {
                 }
                 e.as_mut().set_busy(QString::default());
                 match made {
-                    Ok((doc, name, shown, size, style)) => {
-                        let empty = doc.on().is_empty();
+                    Ok((doc, name, shown, size, style, live)) => {
+                        // no layers on one that moves: they would not follow it
+                        let empty = doc.on().is_empty() && live.is_none();
                         let mut r = e.as_mut().rust_mut();
                         r.doc = Some(doc);
                         r.name = name;
+                        r.made = live.as_ref().filter(|l| l.1).map(|l| l.0.clone());
+                        e.as_mut().set_live(live.map(|l| url(&l.0)).unwrap_or_default());
                         e.as_mut().set_photo_w(size.0 as i32);
                         e.as_mut().set_photo_h(size.1 as i32);
                         e.as_mut().set_style(QString::from(&style.unwrap_or_default()));
@@ -331,7 +424,7 @@ impl qobject::Editor {
         self.edit(|d| d.undo())
     }
 
-    fn save(mut self: Pin<&mut Self>, apply: bool, style: &QString) -> QString {
+    fn save(mut self: Pin<&mut Self>, place: &QString, style: &QString) -> QString {
         self.as_mut().set_error(QString::default());
         let done = (|| {
             let r = self.rust();
@@ -344,7 +437,10 @@ impl qobject::Editor {
                         .chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '-' }).take(60).collect();
                     let stem = if stem.is_empty() { "fondo".to_string() } else { stem };
                     let name = (1..).map(|i| if i == 1 { format!("{stem}.jpg") } else { format!("{stem}-{i}.jpg") })
-                        .find(|n| !walls().join(n).exists()).expect("a free name");
+                        .find(|n| {
+                            // nor one whose picture was deleted: it would take over its animation or its layers
+                            !walls().join(n).exists() && !live_file(n).exists() && !walls().join(format!(".depth/{n}.png")).exists()
+                        }).expect("a free name");
                     let part = walls().join(format!(".{name}.part"));
                     let out = std::io::BufWriter::new(std::fs::File::create(&part).map_err(|e| e.to_string())?);
                     d.img.write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(out, 95)).map_err(|e| e.to_string())?;
@@ -352,10 +448,19 @@ impl qobject::Editor {
                     name
                 }
             };
-            let depth = walls().join(".depth");
-            std::fs::create_dir_all(&depth).map_err(|e| e.to_string())?;
-            let mask = d.mask();
-            png(&depth.join(format!("{name}.png")), mask.as_raw(), mask.dimensions(), image::ExtendedColorType::L8, true)?;
+            if r.live.is_empty() {
+                let depth = walls().join(".depth");
+                std::fs::create_dir_all(&depth).map_err(|e| e.to_string())?;
+                let mask = d.mask();
+                png(&depth.join(format!("{name}.png")), mask.as_raw(), mask.dimensions(), image::ExtendedColorType::L8, true)?;
+            }
+            if let Some(made) = &r.made {
+                // from memory to the disk: copied apart and renamed
+                let file = live_file(&name);
+                std::fs::create_dir_all(walls().join(".live")).map_err(|e| e.to_string())?;
+                let part = file.with_extension("part");
+                std::fs::copy(made, &part).and_then(|_| std::fs::rename(&part, &file)).map_err(|e| e.to_string())?;
+            }
             // the lock screen's layout: written apart and renamed, as the lock may be reading it
             let lock = walls().join(".lock");
             let file = lock.join(format!("{name}.json"));
@@ -374,15 +479,21 @@ impl qobject::Editor {
             if r.name.is_none() {
                 std::fs::rename(walls().join(format!(".{name}.part")), walls().join(&name)).map_err(|e| e.to_string())?;
             }
-            if apply {
-                let file = state(if is_neo() { "nx769j-wallpaper-neo" } else { "nx769j-wallpaper" });
-                std::fs::write(file, format!("{name}\n")).map_err(|e| e.to_string())?;
+            let place = place.to_string();
+            if !place.is_empty() {
+                let (home, lock) = uses();
+                put(&name, &place, (&home, &lock))?;
             }
             Ok::<_, String>(name)
         })();
         match done {
             Ok(name) => {
-                self.as_mut().rust_mut().name = Some(name.clone());
+                {
+                    let mut r = self.as_mut().rust_mut();
+                    r.name = Some(name.clone());
+                    r.made = None;
+                }
+                self.look();
                 QString::from(&name)
             }
             Err(m) => {
@@ -390,6 +501,49 @@ impl qobject::Editor {
                 QString::default()
             }
         }
+    }
+
+    fn put(mut self: Pin<&mut Self>, name: &QString, place: &QString) -> bool {
+        self.as_mut().set_error(QString::default());
+        let (home, lock) = uses();
+        let done = put(&name.to_string(), &place.to_string(), (&home, &lock));
+        self.as_mut().look();
+        if let Err(m) = &done {
+            self.set_error(QString::from(&format!("No se pudo poner: {m}")));
+        }
+        done.is_ok()
+    }
+    fn look(mut self: Pin<&mut Self>) {
+        let (home, lock) = uses();
+        let home = used(&home);
+        // as the lock screen does: gone or none, the home screen's
+        let lock = Some(used(&lock)).filter(|n| !n.is_empty() && walls().join(n).is_file()).unwrap_or_else(|| home.clone());
+        self.as_mut().set_home_wall(QString::from(&home));
+        self.set_lock_wall(QString::from(&lock));
+    }
+    fn moves(&self, from: &QString) -> bool {
+        moving::moves(&local(from))
+    }
+    fn has_live(&self, name: &QString) -> bool {
+        live_file(&name.to_string()).exists()
+    }
+    fn still(mut self: Pin<&mut Self>, from: &QString) -> QString {
+        let path = local(from);
+        if !moving::is_video(&path) {
+            return from.clone();
+        }
+        let file = moving::still_path(&path);
+        if file.exists() {
+            return url(&file);
+        }
+        if self.as_mut().rust_mut().asked.insert(path.clone()) {
+            let ui = self.qt_thread();
+            std::thread::spawn(move || {
+                let _ = moving::still(&path);
+                let _ = ui.queue(|mut e| { let n = e.rust().stills + 1; e.as_mut().set_stills(n) });
+            });
+        }
+        QString::default()
     }
 
     fn has_layers(&self, name: &QString) -> bool {
@@ -401,6 +555,10 @@ impl qobject::Editor {
     }
     fn info(&self, from: &QString) -> QString {
         let path = cxx_qt_lib::QUrl::from(from).to_local_file().map(|p| p.to_string()).unwrap_or_default();
+        if moving::is_video(Path::new(&path)) {
+            let mb = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) as f64 / 1e6;
+            return QString::from(&format!("vídeo · {mb:.1} MB").replace('.', ","));
+        }
         let size = image::ImageReader::open(&path).and_then(|r| r.with_guessed_format()).ok().and_then(|r| r.into_dimensions().ok());
         let mb = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) as f64 / 1e6;
         QString::from(&size.map(|(w, h)| format!("{w} × {h} · {mb:.1} MB").replace('.', ",")).unwrap_or_default())
@@ -463,5 +621,27 @@ impl qobject::Editor {
     }
     fn folder(&self) -> QString {
         url(&walls())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn home_and_lock_apart() {
+        let d = std::env::temp_dir().join(format!("fondos-put-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (home, lock) = (d.join("w"), d.join("w-lock"));
+        let go = |n: &str, p: &str| { put(n, p, (&home, &lock)).unwrap(); (used(&home), used(&lock)) };
+        let is = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(go("a", "both"), is("a", ""));
+        // the lock followed: it keeps what it showed
+        assert_eq!(go("b", "home"), is("b", "a"));
+        assert_eq!(go("c", "home"), is("c", "a"));
+        assert_eq!(go("d", "lock"), is("c", "d"));
+        assert_eq!(go("e", "both"), is("e", ""));
+        assert!(put("a", "nowhere", (&home, &lock)).is_err());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

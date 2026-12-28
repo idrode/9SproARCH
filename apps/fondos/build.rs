@@ -8,6 +8,8 @@ fn main() {
         QmlFile::from("qml/EditPage.qml"),
         QmlFile::from("qml/LockTools.qml"),
         QmlFile::from("qml/ViewTool.qml"),
+        QmlFile::from("qml/LiveView.qml"),
+        QmlFile::from("qml/WhereSheet.qml"),
         QmlFile::from("qml/IconPage.qml"),
         QmlFile::from("qml/Bar.qml"),
         QmlFile::from("qml/Fingers.qml"),

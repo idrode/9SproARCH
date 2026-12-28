@@ -34,6 +34,27 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-28 (19:00): GitHub in the island (on the phone, from the laptop)
+
+- `GitHubPage.qml`, the island's fourth page (hidden while locked), and `GitHub.qml` (singleton): contributions, repositories, open pull requests / issues / reviews, unread notices; a repository shows commits, Actions, pull requests, issues and release. The rest opens in the browser. User request.
+- Everything goes through `gh` and its own session: no token read, nothing on disk. Asked only with the page open, again after 2 min. The only thing it writes is "read" on a notice, by a tap.
+- `qs ipc call island github`; the icon runs `bin/nx769j-github` (terminal if the shell does not answer). Wallpapers are now pages 4...
+- Checked with the real account: every tab and a repository in a headless cage; the page opened by the icon's script on the phone. Not checked: a finger, a notice (there were none), a repository with Actions. Backups `*.bak-2026-12-28-github` (the .desktop's in `~/.local/share/nx769j/`).
+
+### 2026-12-28: different wallpapers for home and lock, moving wallpapers, new Fondos icon (on the phone, from the laptop)
+
+- The lock screen has its own wallpaper: `~/.local/state/nx769j-wallpaper-lock` (`-neo`); without it, the home screen's. Fondos asks where ("Guardar y poner…", or a long press on a wallpaper) and shows the two in use. Setting only the home screen from Fondos leaves the lock as it was; the island's picker changes the home screen's file only.
+- Moving ones: a video, GIF or WebP becomes a still `NAME.jpg` + `.live/NAME.jpg.mp4` (`apps/fondos/src/moving.rs`, 30 s at most, no sound), so whatever only knows the still picture keeps working. No layers on them.
+- Home: `LiveWallpaper.qml` (new, needs `qt6-multimedia`, installed) in `Wallpaper.qml`; paused under an app and while locked (`locked` from `shell.qml`). Lock: `nx769j-greeter/src/live.rs` (new), ffmpeg in its own process, frames converted in Rust (2.9 ms each), stops with the keypad open or nothing drawn.
+- Measured in a headless cage at 1116x2480: lock 30 frames/s with about 1.7 cores (5 % of one with a still picture); home under 0.4 of a core, 0 when locked. A broken video leaves the still picture.
+- Icon: three sheets, the upper one blue, after the user's picture.
+- Backups `*.bak-2026-12-28-fondos`. Build folder on the phone: `~/.cache/fondos-build`. After the hot reload `qs ipc` answered "Not ready to accept queries yet", and again after a second one: restart qs. Not checked: a finger, the real lock, the real home screen moving, battery.
+
+### 2026-12-28 (17:30): Wi-Fi off while asleep, only the word on the keyboard's panel (on the phone, from the laptop)
+
+- `bin/nx769j-wifi-sleep` + `systemd/systemd-suspend.service.d/50-wifi-sleep.conf`: without a cable and with mobile data up, Wi-Fi goes down before each sleep and comes back when the screen turns on. Asleep the phone drew 190-210 mA with it, about 150 without. Log: `/var/log/nx769j-wifi-sleep.log`. Tried with pretend cases; not measured over a night yet.
+- `wvkbd`: the panel over the keys shows only the word being typed, empty after a space (user request). Not typed on yet.
+
 ### 2026-12-27 (21:40): smoother minimising, quick settings buttons that land, cards pushed up (on the phone)
 
 - **Minimising**: the picture is asked for when the finger touches the edge (`Minimise.prepare`), not when the swipe starts: with a quick flick it used to arrive after the finger was gone. The flight takes over the speeds the picture had (also of its size), is shorter (0.6 s at most, was 0.9), and the home screen and dock come in from a little further away (`DockApps.reveal`) once the window is gone; the dock no longer pops up from its pill meanwhile.

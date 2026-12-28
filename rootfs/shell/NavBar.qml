@@ -1,6 +1,7 @@
 // Bottom bar: reserves a thin strip under the windows, as Android's gesture
 // navigation does, so the bottom gesture never covers an app. The pill is
-// drawn by Gestures.qml (it moves with the finger).
+// drawn by Gestures.qml (it moves with the finger). It stays with an app
+// fullscreen, which ends above it.
 import Quickshell
 import Quickshell.Wayland
 import QtQuick
@@ -14,7 +15,6 @@ PanelWindow {
     color: Theme.bg
     WlrLayershell.namespace: "nx769j-navbar"
     TouchLog { name: "nx769j-navbar" }   // press log (TouchLog.qml)
-    visible: !Theme.appFullscreen
     Rectangle { visible: Theme.neo; width: parent.width; height: 3; color: Theme.ink }
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 }

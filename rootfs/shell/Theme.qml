@@ -13,7 +13,7 @@ Singleton {
     // ── The theme ───────────────────────────────────────────────────────
     // "negro" (black, round, mint) or "neo" (neobrutalism: square corners,
     // thick black lines, hard shadows, flat cyan and white). Chosen in the
-    // Hyprland menu (HyprMenu.qml), kept in ~/.local/state/nx769j-theme,
+    // settings (SettingsPanel.qml), kept in ~/.local/state/nx769j-theme,
     // which nx769j.lua, the keyboard and the lock screen read too.
     property string name: "negro"
     readonly property bool neo: name === "neo"
@@ -150,8 +150,8 @@ Singleton {
     readonly property int barGlyph:    19
     readonly property int barPad:      14   // side margins, away from the rounded corners
 
-    // An app fullscreen (three fingers up) on the shown workspace: the
-    // bottom bars step aside (the status bar and the island stay).
+    // An app fullscreen (three fingers up) on the shown workspace: all
+    // the bars stay, the bottom one too: its gestures work there as well.
     readonly property bool appFullscreen: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.hasFullscreen : false
     // Status bar hidden: the quick settings pull from a strip
     // this tall at the top edge (10 px was too thin to catch a finger).

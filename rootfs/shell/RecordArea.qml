@@ -75,6 +75,14 @@ PanelWindow {
     }
     Pill {
         visible: !win.drawn
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 176 }
+        text: Recorder.touches ? "Los dedos se ven en el vídeo" : "Los dedos no se ven en el vídeo"
+        border.color: Recorder.touches ? Theme.qsAccent : Theme.islandEdge
+        opacity: Recorder.touches ? 1 : 0.75
+        MouseArea { anchors.fill: parent; onClicked: Recorder.setTouches(!Recorder.touches) }
+    }
+    Pill {
+        visible: !win.drawn
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 110 }
         text: "Cancelar"
         MouseArea { anchors.fill: parent; onClicked: Recorder.choosing = false }

@@ -1,0 +1,5 @@
+#!/bin/sh
+# The GitHub icon: opens the island's GitHub page (GitHubPage.qml). If the
+# shell does not answer, the terminal with gh (nx769j-gh), as before.
+said=$(timeout 3 qs ipc call island github 2>&1) && [ -z "$said" ] && exit 0
+exec "$HOME/.local/bin/nx769j-gh"

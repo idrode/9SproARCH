@@ -87,11 +87,11 @@ PanelWindow {
                       spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
     NumberAnimation { id: easeClose; target: root; property: "progress"; to: 0
                       duration: Theme.animShrink; easing.type: Easing.OutCubic }
-    // pages, swiped sideways: date, system, notices, then the wallpapers 8 by 8
+    // pages, swiped sideways: date, system, notices, GitHub, then the wallpapers 8 by 8
     property int page: 0                       // the last one seen: reopens there
     readonly property var pages: {
         if (locked) return [{ k: "notif" }]
-        const p = [{ k: "date" }, { k: "sys" }, { k: "notif" }]
+        const p = [{ k: "date" }, { k: "sys" }, { k: "notif" }, { k: "github" }]
         const n = Math.max(1, Math.ceil(wallFiles.count / 8))
         for (let i = 0; i < n; i++) p.push({ k: "wall", start: i * 8 })
         return p
@@ -127,6 +127,7 @@ PanelWindow {
     function pageOf(k) { return pages.findIndex(x => x.k === k) }
     function openWallpapers() { openPage(pageOf("wall")) }
     function openNotices() { openPage(pageOf("notif")) }
+    function openGitHub() { openPage(pageOf("github")) }
     // a page with a list that scrolls: the card's drag must not take the
     // finger away from it (the dots and the dimmed screen still close)
     readonly property bool scrolls: !!(pager.currentItem && pager.currentItem.item && pager.currentItem.item.scrolls)
@@ -400,7 +401,8 @@ PanelWindow {
                     height: item ? item.implicitHeight : 0
                     sourceComponent: modelData.k === "date" ? datePage
                                    : modelData.k === "sys" ? sysPage
-                                   : modelData.k === "notif" ? notifPage : wallPage
+                                   : modelData.k === "notif" ? notifPage
+                                   : modelData.k === "github" ? githubPage : wallPage
                     property int wallStart: modelData.start || 0
                 }
             }
@@ -424,6 +426,8 @@ PanelWindow {
     Component { id: datePage; DatePage { viewWidth: card.width } }
     Component { id: sysPage; SysHtopView { sysState: sysInfo; viewWidth: card.width; viewHeight: 112 } }
     Component { id: notifPage; NotifPage { viewWidth: card.width; maxHeight: root.height * 0.6; locked: root.locked; onLeave: root.close() } }
+    Component { id: githubPage; GitHubPage { viewWidth: card.width; maxHeight: root.height * 0.75; onLeave: root.close()
+                                             active: root.cardOpen && !root.locked && !!root.pages[root.page] && root.pages[root.page].k === "github" } }
     Component { id: wallPage; WallpaperPage { files: wallFiles; viewWidth: card.width; start: parent ? parent.wallStart : 0 } }
 
     // a drag whose "let go" got lost (touch grab taken away): never stay

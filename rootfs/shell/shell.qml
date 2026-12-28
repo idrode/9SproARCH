@@ -21,7 +21,7 @@ ShellRoot {
             id: perScreen
             required property var modelData
             StatusBar { screen: perScreen.modelData }
-            Wallpaper { screen: perScreen.modelData }   // at the bottom, under everything
+            Wallpaper { screen: perScreen.modelData; locked: island.locked }   // at the bottom, under everything
             Home { id: homeScreen; screen: perScreen.modelData; drawer: drawer; panel: perScreen.quickPanel }   // apps and folders over the wallpaper
             Island { id: island; screen: perScreen.modelData }
             // one quick settings per look; the one not in use takes no input

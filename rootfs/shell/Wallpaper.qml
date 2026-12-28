@@ -12,9 +12,16 @@
 // black frame, a stale wallpaper never shows through, and a rotation
 // cross-fades from the old crop (stretched for a moment) to the new one
 // instead of jumping.
+//
+// One with an animation, .live/<its file name>.mp4 there (made by Fondos),
+// moves: LiveWallpaper.qml over the still picture. Only while the home
+// screen shows: not under an app, nor locked (the screen is never off
+// for long without the lock).
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import QtQuick
+import Qt.labs.folderlistmodel
 
 PanelWindow {
     id: root
@@ -31,6 +38,18 @@ PanelWindow {
     readonly property string source: Status.wallpaper === "" ? ""
                                    : "file://" + Status.wallDir + "/" + Status.wallpaper
     readonly property real dpr: (screen && screen.devicePixelRatio) ? screen.devicePixelRatio : 2
+
+    property bool locked: false     // shell.qml: the island knows
+    FolderListModel {
+        id: lives
+        folder: "file://" + Status.wallDir + "/.live"
+        nameFilters: ["*.mp4"]
+        showDirs: false
+    }
+    readonly property url live: {
+        const f = Status.wallpaper === "" ? "" : "file://" + Status.wallDir + "/.live/" + encodeURIComponent(Status.wallpaper) + ".mp4"
+        return f !== "" && lives.count > 0 && lives.indexOf(f) >= 0 ? f : ""
+    }
 
     property int front: 0           // which Image is on screen
     readonly property Image shown: front === 0 ? a : b
@@ -91,6 +110,16 @@ PanelWindow {
         cache: false
         opacity: 0
         onStatusChanged: root.ready(b)
+    }
+    Loader {
+        anchors.fill: parent
+        z: 2
+        active: root.live.toString() !== ""
+        source: "LiveWallpaper.qml"
+        onLoaded: {
+            item.playing = Qt.binding(() => !root.locked && !Status.hasWindows(Hyprland.focusedWorkspace))
+            item.file = Qt.binding(() => root.live)
+        }
     }
     NumberAnimation {
         id: fadeIn

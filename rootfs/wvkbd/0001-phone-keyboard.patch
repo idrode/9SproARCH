@@ -405,7 +405,7 @@ index 060cb00..8b27e54 100644
  
  #endif
 diff --git a/keyboard.c b/keyboard.c
-index ea3be7e..69a0ba1 100644
+index ea3be7e..4f4d6a1 100644
 --- a/keyboard.c
 +++ b/keyboard.c
 @@ -1,9 +1,13 @@
@@ -1564,7 +1564,7 @@ index ea3be7e..69a0ba1 100644
          if (kb->mods & Shift) {
              if (kb->debug)
                      fprintf(stderr, "Pressing copy key (with shift)\n");
-@@ -640,63 +1617,238 @@ kbd_clear_last_popup(struct kbd *kb)
+@@ -640,63 +1617,250 @@ kbd_clear_last_popup(struct kbd *kb)
      }
  }
  
@@ -1679,6 +1679,18 @@ index ea3be7e..69a0ba1 100644
 +                  tile_font);
 +}
 +
++/* What the panel shows of the text typed: only the word under way, nothing
++ * after a space. The rest stays in kb->preview, for a backspace into it. */
++static const char *
++kbd_preview_word(struct kbd *kb)
++{
++    const char *w = kb->preview;
++    for (const char *c = kb->preview; *c; c++)
++        if (*c == ' ' || *c == '\t' || *c == '\n')
++            w = c + 1;
++    return w;
++}
++
 +/* The suggestions on the preview panel k, with opacity a. */
 +static void
 +kbd_draw_suggestions(struct kbd *kb, struct key *k, double a)
@@ -1783,7 +1795,7 @@ index ea3be7e..69a0ba1 100644
 +            return;
 +        }
 +        drw_draw_text_left(kb->surf, pt, k->x + B + r, k->y, k->w - 2 * (B + r), k->h,
-+                           kb->preview, pf);
++                           kbd_preview_word(kb), pf);
 +        return;
 +    }
  
@@ -1849,7 +1861,7 @@ index ea3be7e..69a0ba1 100644
      }
  }
  
-@@ -708,15 +1860,17 @@ kbd_draw_layout(struct kbd *kb)
+@@ -708,15 +1872,17 @@ kbd_draw_layout(struct kbd *kb)
      if (kb->debug)
          fprintf(stderr, "Draw layout\n");
  

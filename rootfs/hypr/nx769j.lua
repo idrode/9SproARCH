@@ -133,7 +133,8 @@ hl.env("QT_QUICK_CONTROLS_MOBILE", "1")
 hl.bind("XF86PowerOff", hl.dsp.exec_cmd("nx769j-power-key"), { locked = true })
 
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("hypridle")
+    -- hypridle, with the screen timeout chosen in the settings
+    hl.exec_cmd("s=~/.config/quickshell/scripts/nx769j-idle; [ -x $s ] && exec $s; exec hypridle")
     -- Back to sleep when woken without the user (screen still off). 15 s
     -- awake after each wake (default 30): enough for a push message.
     hl.exec_cmd("GRACE=15 nx769j-autosleep")
@@ -171,7 +172,7 @@ end
 
 -- An app fullscreen with three fingers is "maximized" for Hyprland (so it keeps
 -- clear of the keyboard): no gaps, border or rounding on that workspace, so it
--- covers the whole screen. The shell hides its bars meanwhile.
+-- fills all the room between the shell's bars (the bottom one stays, for its gestures).
 hl.workspace_rule({ workspace = "f[1]", gaps_out = 0, gaps_in = 0 })
 hl.window_rule({
     name        = "nx769j-fullscreen-app",

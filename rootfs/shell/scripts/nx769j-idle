@@ -1,0 +1,41 @@
+#!/bin/sh
+# nx769j-idle [SECONDS] — hypridle with the screen timeout chosen in the
+# settings (SettingsPanel.qml, ScreenTimeout.qml).
+#
+# ~/.config/hypr/hypridle.conf is written for 60 s (its lock listener); here
+# every timeout moves by the same amount, so the dim (-10 s), the screen off
+# (+5 s) and the suspend (+10 s) keep their distance. hypridle reads its file
+# only when it starts, so a new choice starts it again.
+# Without SECONDS: the start of the session (nx769j.lua), with the kept choice.
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}
+KEPT=$STATE/nx769j-screen-timeout
+BASE=$HOME/.config/hypr/hypridle.conf
+CONF=$STATE/nx769j-hypridle.conf
+
+if [ $# -gt 0 ]; then
+	case $1 in ''|*[!0-9]*) echo "usage: nx769j-idle [seconds]" >&2; exit 2 ;; esac
+	[ "$1" -ge 20 ] && [ "$1" -le 3600 ] || { echo "nx769j-idle: 20 to 3600 seconds" >&2; exit 2; }
+	mkdir -p "$STATE" && echo "$1" >"$KEPT.new" && mv "$KEPT.new" "$KEPT" || exit 1
+fi
+t=$(cat "$KEPT" 2>/dev/null)
+case $t in ''|*[!0-9]*) t=60 ;; esac
+
+# never without it: the file as it is if ours cannot be written
+if awk -v d=$((t - 60)) '
+	/^[ \t]*timeout[ \t]*=/ { sub(/[0-9]+/, $3 + d); n++ }
+	{ print } END { exit n ? 0 : 1 }' "$BASE" >"$CONF.new" && mv "$CONF.new" "$CONF"; then
+	set -- -c "$CONF"
+else
+	set --
+fi
+
+me=$(id -u)
+pkill -x -U "$me" hypridle
+i=0
+while pgrep -x -U "$me" hypridle >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+setsid -f hypridle "$@" >/dev/null 2>&1
+sleep 1
+pgrep -x -U "$me" hypridle >/dev/null && exit 0
+echo "nx769j-idle: hypridle did not start with $CONF, using $BASE" >&2
+setsid -f hypridle >/dev/null 2>&1
+exit 1

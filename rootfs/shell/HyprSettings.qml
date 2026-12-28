@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Hyprland's options changed from the phone (HyprMenu.qml). Only what
+// Hyprland's options changed from the phone (SettingsPanel.qml). Only what
 // differs from the config is kept, one "option = Lua value" per line, in
 // ~/.local/state/nx769j-hypr.conf; nx769j.lua applies that file at the end of
 // every load, so it survives reloads (rotation) and restarts. "hz" is the

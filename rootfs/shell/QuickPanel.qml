@@ -11,7 +11,7 @@
 //               Alarma · Grabar · Micro · QR
 //               Pantalla siempre encendida · Carga hasta el 80 %
 //     and at the very bottom of the screen a row of its own, with
-//     a bar that opens what fastfetch says (FetchPanel.qml) and round buttons: the profile picture, Hyprland (its options, HyprMenu.qml) and
+//     a bar that opens what fastfetch says (FetchPanel.qml) and round buttons: the profile picture, the settings (SettingsPanel.qml) and
 //     power: Bloquear, Reiniciar, Apagar (PowerMenu.qml)
 //     A long press and a drag move any button but those two
 //     (QuickOrder.qml)
@@ -97,10 +97,10 @@ PanelWindow {
     Timer { id: btLater; interval: 450; onTriggered: btPanel.openFrom(panel.tileOf("bt")) }
     function openTailscale() { openWith("tailscale"); tsLater.restart() }
     Timer { id: tsLater; interval: 450; onTriggered: tsPanel.openFrom(panel.tileOf("tailscale")) }
-    property int hyprPage: -1           // a page of it to open at once, by IPC
-    function openHyprland(page = -1) { hyprPage = page; openFull(); hyprLater.restart() }
+    property string setPage: "home"     // the page of the settings to open at once, by IPC
+    function openSettings(page = "home") { setPage = page; openFull(); hyprLater.restart() }
     Timer { id: hyprLater; interval: 600; onTriggered: { hyprPanel.openFrom(hyprButton)
-                                                         if (panel.hyprPage >= 0) hyprPanel.showPage(panel.hyprPage) } }
+                                                         hyprPanel.showPage(panel.setPage) } }
     // a button's own panel is up; the card gives way (subE) only to those of its own buttons
     readonly property bool subShown: wifiPanel.shown || btPanel.shown || tsPanel.shown || hyprPanel.shown || powerMenu.shown || fetchPanel.shown || profilePanel.shown || torchFader.shown
     readonly property real subE: Math.max(wifiPanel.e, btPanel.e, tsPanel.e)
@@ -112,10 +112,10 @@ PanelWindow {
         else if (powerMenu.isOpen) powerMenu.close()
         else if (fetchPanel.isOpen) fetchPanel.close()
         else if (profilePanel.isOpen) profilePanel.back()
-        else if (hyprPanel.isOpen) hyprPanel.back()
         else if (wifiPanel.isOpen) wifiPanel.close()
         else if (btPanel.isOpen) btPanel.close()
         else if (tsPanel.isOpen) tsPanel.close()
+        else if (hyprPanel.isOpen) hyprPanel.back()      // under them: they open from it too
         else close()
     }
 
@@ -694,7 +694,7 @@ PanelWindow {
             onTapped: powerMenu.open()
             SymIcon { anchors.centerIn: parent; name: "shutdown-bold"; size: 38; color: powerButton.ink }
         }
-        QuickRound {     // Hyprland's options: a menu grown out of it
+        QuickRound {     // the phone's settings, grown out of it
             id: hyprButton
             opacity: hyprPanel.shown ? 0 : 1 - Math.max(fetchPanel.e, profilePanel.e)       // under its panel
             anchors { right: powerButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
@@ -702,12 +702,7 @@ PanelWindow {
             dark: true
             ready: panel.e >= 0.9 && !panel.subShown
             onTapped: hyprPanel.openFrom(hyprButton)
-            BarGlyph {
-                anchors.centerIn: parent
-                text: "\u{F359}"        // nf-linux-hyprland
-                font.pixelSize: 27
-                color: hyprButton.ink
-            }
+            Icon { anchors.centerIn: parent; text: "settings"; font.pixelSize: 28; color: hyprButton.ink }
         }
         QuickRound {     // the profile picture, in a ring of the button's colour: the user's own panel (ProfilePanel.qml)
             id: photoButton
@@ -846,6 +841,7 @@ PanelWindow {
 
     // ── Long press on Wi-Fi: its own panel, grown out of the button ─────
     WifiPanel {
+        z: 1        // over the settings, which open it too
         id: wifiPanel
         // it becomes the card itself
         toX: sheet.x
@@ -856,6 +852,7 @@ PanelWindow {
     }
     // ── and on Bluetooth ────────────────────────────────────────────────
     BtPanel {
+        z: 1
         id: btPanel
         toX: sheet.x
         toW: panel.cardWidth
@@ -865,6 +862,7 @@ PanelWindow {
     }
     // ── and on Tailscale ────────────────────────────────────────────────
     TailscalePanel {
+        z: 1
         id: tsPanel
         toX: sheet.x
         toW: panel.cardWidth
@@ -872,14 +870,29 @@ PanelWindow {
         tileW: panel.tileW
         tileH: panel.tileH
     }
-    // ── a tap on Hyprland: its options ──────────────────────────────────
-    HyprMenu {
+    // ── a tap on the cog: the phone's settings ──────────────────────────────────
+    SettingsPanel {
         id: hyprPanel
         toX: lastRow.x
         toW: powerButton.x - 12        // the power button stays in sight
         toBottom: lastRow.y + hyprButton.y + hyprButton.height
         topLimit: sheet.y
+        facts: fetchPanel.rows
+        cover: Math.max(wifiPanel.e, btPanel.e, tsPanel.e, profilePanel.e)
+        onAsk: (what, from) => {
+            if (what === "wifi") wifiPanel.openFrom(from)
+            else if (what === "bt") btPanel.openFrom(from)
+            else if (what === "tailscale") tsPanel.openFrom(from)
+            else if (what === "profile") profilePanel.open()
+            else {
+                panel.close()
+                if (what === "lock") Status.lock()
+                else if (what === "updates") Updates.install()
+                else if (what === "wallpapers") wallLater.restart()
+            }
+        }
     }
+    Timer { id: wallLater; interval: 350; onTriggered: Status.wallpapersAsked() }
 
     // a pull that ended without its "let go" (the touch grab lost): never
     // stay between stages, invisible or covering the screen and gestures

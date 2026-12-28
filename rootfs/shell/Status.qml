@@ -151,7 +151,20 @@ Singleton {
         newAsked = false
         ownWorkspace = -1
         // the plugin's: without the old workspace fading behind the picture
-        Quickshell.execDetached(["hyprctl", "homenow"])
+        askHyprland("homenow")
+    }
+    // What hyprctl does, without starting a process: that took the shell
+    // some frames, right in the middle of a gesture.
+    function askHyprland(command) {
+        hyprSocket.connected = false
+        hyprSocket.request = command
+        hyprSocket.connected = true
+    }
+    Socket {
+        id: hyprSocket
+        property string request: ""
+        path: Hyprland.requestSocketPath
+        onConnectedChanged: if (connected && request !== "") { write(request); flush(); request = "" }
     }
     // the workspace with apps shown most recently, -1 with none open
     function lastAppWorkspace() {
@@ -471,6 +484,7 @@ Singleton {
     // ── Wallpaper (Wallpaper.qml, picker in the island) ─────────────────
     // A file name in ~/Pictures/wallpapers, "" = none (black); kept across
     // reboots. Drawn by Quickshell itself, no hyprpaper.
+    signal wallpapersAsked()        // the settings: show the picker (Island.qml)
     readonly property string wallDir: Quickshell.env("HOME") + "/Pictures/wallpapers"
     property string wallpaper: ""
     FileView {

@@ -134,6 +134,7 @@ PanelWindow {
         ? PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
         : PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
           | PointerHandler.ApprovesTakeOverByAnything
+    Connections { target: Status; function onWallpapersAsked() { root.openWallpapers() } }
     Connections {       // the updates' banner was tapped
         target: Updates
         function onAsked() {

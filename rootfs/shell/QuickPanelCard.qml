@@ -104,12 +104,12 @@ PanelWindow {
     }
     function openTailscale() { open(); tsLater.restart() }
     Timer { id: tsLater; interval: 450; onTriggered: panel.showTailscale() }
-    property Item leftArrow: null       // the clock card.s: Hyprland.s menu grows from it
+    property Item leftArrow: null       // the clock card.s: the settings grow from it
     function showHypr() { soundPanel.close(); hyprPanel.openFrom(leftArrow) }
-    property int hyprPage: -1
-    function openHyprland(page = -1) { hyprPage = page; open(); hyprLater.restart() }
+    property string setPage: "home"
+    function openSettings(page = "home") { setPage = page; open(); hyprLater.restart() }
     Timer { id: hyprLater; interval: 600; onTriggered: { hyprPanel.openFrom(panel.leftArrow)
-                                                         if (panel.hyprPage >= 0) hyprPanel.showPage(panel.hyprPage) } }
+                                                         hyprPanel.showPage(panel.setPage) } }
 
     readonly property bool subShown: btPanel.shown || torchFader.shown || wifiPanel.shown || tsPanel.shown || hyprPanel.shown || powerMenu.shown || fetchPanel.shown || profilePanel.shown
     readonly property real subE: Math.max(wifiPanel.e, tsPanel.e, btPanel.e, hyprPanel.e)
@@ -122,10 +122,10 @@ PanelWindow {
         else if (powerMenu.isOpen) powerMenu.close()
         else if (fetchPanel.isOpen) fetchPanel.close()
         else if (profilePanel.isOpen) profilePanel.back()
-        else if (hyprPanel.isOpen) hyprPanel.back()
         else if (wifiPanel.isOpen) wifiPanel.close()
         else if (tsPanel.isOpen) tsPanel.close()
         else if (btPanel.isOpen) btPanel.close()
+        else if (hyprPanel.isOpen) hyprPanel.back()      // under them: they open from it too
         else close()
     }
 
@@ -267,12 +267,12 @@ PanelWindow {
     }
     // an open panel has the focus; if not, the last card touched
     readonly property Item focused: powerMenu.isOpen ? powerMenu
-        : hyprPanel.isOpen ? hyprPanel
         : wifiPanel.isOpen ? wifiPanel
         : tsPanel.isOpen ? tsPanel
         : btPanel.isOpen ? btPanel
         : fetchPanel.isOpen ? fetchPanel
         : profilePanel.isOpen ? profilePanel
+        : hyprPanel.isOpen ? hyprPanel
         : soundPanel.isOpen ? soundPanel
         : focusCard && focusCard.visible ? focusCard : clockCard
     readonly property bool low: height < 700       // on its side
@@ -299,11 +299,11 @@ PanelWindow {
         readonly property real bottomAt: midY + height
         readonly property real push: [fetchPanel, profilePanel, powerMenu].reduce((n, g) =>
             g.shown ? Math.max(n, bottomAt + panel.gap * Math.min(1, g.e) - g.boxY) : n, 0)
-        readonly property real yOpen: midY + (Theme.barHeight + 4 - midY) * panel.drop - push
+        readonly property real yOpen: midY + (Theme.barHeight + 4 - midY) * panel.drop - push * (1 - Math.min(1, panel.drop))
         // past 1 the spring pushes it a little further down and back
         y: yOpen - (1 - panel.p1) * (height + yOpen + 8) + Math.max(0, panel.shown - 1) * 70
         visible: panel.shown > 0
-        opacity: Math.min(1, panel.p1 / 0.4)
+        opacity: Math.min(1, panel.p1 / 0.4) * (panel.low ? 1 - hyprPanel.e : 1)     // the settings go over it
         scale: 0.94 + 0.06 * Math.min(1, panel.p1 / 0.4)
         transformOrigin: Item.Top
 
@@ -825,6 +825,7 @@ PanelWindow {
     }
 
     WifiPanel {
+        z: 1        // over the settings, which open it too
         id: wifiPanel
         toX: sheet.x
         toW: panel.cardWidth
@@ -836,6 +837,7 @@ PanelWindow {
     }
     TorchFader { id: torchFader }
     BtPanel {
+        z: 1
         id: btPanel
         toX: sheet.x
         toW: panel.cardWidth
@@ -846,6 +848,7 @@ PanelWindow {
         tileH: panel.tileW * panel.tileRatio
     }
     TailscalePanel {
+        z: 1
         id: tsPanel
         toX: sheet.x
         toW: panel.cardWidth
@@ -855,16 +858,32 @@ PanelWindow {
         tileW: panel.tileW
         tileH: panel.tileW * panel.tileRatio
     }
-    HyprMenu {
+    SettingsPanel {
         id: hyprPanel
         toX: sheet.x
         toW: panel.cardWidth
-        toBottom: lastRow.y - 12
-        toY: Theme.barHeight + 4 + panel.square + panel.gap
+        // under the clock; on its side there is no height for both: over it
+        toBottom: panel.low ? panel.height - 14 : lastRow.y - 12
+        toY: topLimit
         square: true
         corner: panel.corner
-        topLimit: Theme.barHeight + 4 + panel.square + panel.gap
+        topLimit: Theme.barHeight + 4 + (panel.low ? 0 : panel.square + panel.gap)
+        facts: fetchPanel.rows
+        cover: Math.max(wifiPanel.e, btPanel.e, tsPanel.e, profilePanel.e)
+        onAsk: (what, from) => {
+            if (what === "wifi") wifiPanel.openFrom(from)
+            else if (what === "bt") btPanel.openFrom(from)
+            else if (what === "tailscale") tsPanel.openFrom(from)
+            else if (what === "profile") profilePanel.open()
+            else {
+                panel.close()
+                if (what === "lock") Status.lock()
+                else if (what === "updates") Updates.install()
+                else if (what === "wallpapers") wallLater.restart()
+            }
+        }
     }
+    Timer { id: wallLater; interval: 350; onTriggered: Status.wallpapersAsked() }
 
     Timer {
         interval: 700; repeat: true

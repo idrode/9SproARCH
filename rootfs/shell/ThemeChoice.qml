@@ -1,4 +1,4 @@
-// (a button of the theme page, HyprMenu.qml)
+// (a button of the theme page, SettingsPanel.qml)
 // A theme to choose: a small phone drawn in its own looks, whatever the
 // one in use.
 import QtQuick

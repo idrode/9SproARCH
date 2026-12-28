@@ -1,16 +1,25 @@
-// Hyprland menu of the quick settings (QuickPanel.qml): a tap on the
-// Hyprland button grows it into this panel (the Wi-Fi panel's spring).
+// The phone's settings, opened from the quick settings (QuickPanelCard.qml,
+// QuickPanel.qml): the button grows into this panel (the Wi-Fi panel's spring).
+//
+// A home page with the categories, in groups, as Android's; a page for each,
+// and Hyprland's own options in one of them, with pages of their own: up to
+// three levels. The white arrow at the bottom and the back gesture go up one.
+// Nothing is done here: each row uses what the shell already has (Status,
+// Sounds, ChargeLimit, Updates...); Wi-Fi, Bluetooth, Tailscale and the
+// profile open their panels over this one (signal ask).
 //
 // In the style of Dank Material Shell's settings window when it is narrow
 // (https://github.com/AvengeMedia/DankMaterialShell, MIT; its look and
 // sizes, drawn again here): Material 3 expressive, tonal surfaces, lists of
-// rows joined in groups. A home page with the categories (round icon, title,
-// hint) and a page for each. The white arrow at the bottom goes back. Its colours: neutral
-// greys, white buttons, the shell's mint for sliders and switches; Roboto.
+// rows joined in groups. Its colours: neutral greys, white buttons, the
+// shell's mint for sliders and switches; Roboto.
 //
-// Options apply at once and are kept (HyprSettings.qml). The quick settings
-// hide the windows behind a still picture, so the pages about their looks
-// begin with a small preview.
+// Hyprland's options apply at once and are kept (HyprSettings.qml). The quick
+// settings hide the windows behind a still picture, so the pages about their
+// looks begin with a small preview.
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.UPower
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -23,6 +32,10 @@ Item {
 
     // where it ends up (set by QuickPanel): left edge, width, lower side (the
     // last row: it grows upwards, as GrowPanel.qml) and how high it may reach
+    signal ask(string what, Item from)     // wifi, bt, tailscale, profile, wallpapers, updates
+    property real cover: 0          // 0..1: another panel is open over this one
+    property var facts: []          // what fastfetch says, [{ k, v }]  (FetchPanel.qml)
+
     property real toX: 0
     property real toW: 300
     property real toBottom: 600
@@ -61,23 +74,100 @@ Item {
     component Fade: ColorAnimation { duration: 200; easing.type: Easing.BezierSpline; easing.bezierCurve: m3.effects }
 
     // ── the pages ───────────────────────────────────────────────────────
-    readonly property var pages: [
-        { icon: "palette",       title: "Tema",            hint: "Negro o neobrutalista",             page: themePage },
-        { icon: "view_column",   title: "Ventanas",        hint: "Distribución, espacios y esquinas", page: windowsPage },
-        { icon: "border_style",  title: "Borde",           hint: "Grosor y color",                    page: borderPage },
-        { icon: "animation",     title: "Efectos",         hint: "Animaciones, desenfoque, opacidad", page: effectsPage },
-        { icon: "overview_key",  title: "Vista general",   hint: "Tamaño, espacio y fondo",           page: overviewPage },
-        { icon: "smartphone",    title: "Pantalla",        hint: "Frecuencia de refresco",            page: screenPage },
-        { icon: "keyboard",      title: "Teclado y ratón", hint: "Los que conectes por USB o Bluetooth", page: inputPage },
-    ]
-    property int current: 0         // the page shown, or the last one
-    property bool onPage: false
-    property real pageT: onPage ? 1 : 0     // 0 home .. 1 page (Material's shared axis)
-    Behavior on pageT { enabled: hp.isOpen; NumberAnimation { duration: 320; easing.type: Easing.BezierSpline
+    readonly property var pages: ({
+        home:      { title: "Ajustes",               icon: "settings",       page: homePage },
+        net:       { title: "Red e internet",        icon: "wifi",           page: netPage },
+        devices:   { title: "Dispositivos",          icon: "devices",        page: devicesPage },
+        screen:    { title: "Pantalla",              icon: "brightness_6",   page: screenPage },
+        sound:     { title: "Sonido",                icon: "volume_up",      page: soundPage },
+        style:     { title: "Fondo y tema",          icon: "palette",        page: themePage },
+        battery:   { title: "Batería",               icon: "battery_full",   page: batteryPage },
+        storage:   { title: "Almacenamiento",        icon: "hard_drive",     page: storagePage },
+        security:  { title: "Seguridad",             icon: "lock",           page: securityPage },
+        updates:   { title: "Actualizaciones",       icon: "system_update",  page: updatesPage },
+        about:     { title: "Información del teléfono", icon: "info",        page: aboutPage },
+        hyprland:  { title: "Hyprland",              icon: "",               page: hyprPage },
+        windows:   { title: "Ventanas",       hint: "Distribución, espacios y esquinas",     icon: "view_column",  parent: "hyprland", page: windowsPage },
+        border:    { title: "Borde",          hint: "Grosor y color",                        icon: "border_style", parent: "hyprland", page: borderPage },
+        effects:   { title: "Efectos",        hint: "Animaciones, desenfoque, opacidad",     icon: "animation",    parent: "hyprland", page: effectsPage },
+        overview:  { title: "Vista general",  hint: "Tamaño, espacio y fondo",               icon: "overview_key", parent: "hyprland", page: overviewPage },
+        input:     { title: "Teclado y ratón", hint: "Los que conectes por USB o Bluetooth", icon: "keyboard",     parent: "hyprland", page: inputPage },
+    })
+    // the way to the page shown: one key for each level. The keys past `level`
+    // stay, so what goes away is still drawn while it does
+    property var keys: ["home", "net", "windows"]
+    property int level: 0
+    readonly property string current: keys[level]
+    property real depth: level      // 0 home .. 2 (Material's shared axis)
+    Behavior on depth { enabled: hp.isOpen; NumberAnimation { duration: 320; easing.type: Easing.BezierSpline
                                                               easing.bezierCurve: [0.2, 0, 0, 1, 1, 1] } }
-    function showPage(i) { current = i; pageFlick.contentY = 0; armed = false; editing = ""; onPage = true }
+    function showPage(key) {
+        const p = pages[key]
+        if (!p) return
+        armed = false; editing = ""
+        if (key === "home") { level = 0; return }
+        keys = p.parent ? ["home", p.parent, key] : ["home", key, keys[2]]
+        level = p.parent ? 2 : 1
+        ;(p.parent ? level2 : level1).contentY = 0
+        if (key === "storage" || key === "battery" || key === "security") probe.running = true
+    }
     // the arrow at the bottom and the back gesture
-    function back() { if (onPage) onPage = false; else close() }
+    function back() { armed = false; editing = ""; if (level > 0) level--; else close() }
+
+    // ── what the shell does not have yet: asked for as it opens ─────────
+    property var disk: null         // bytes: { size, used, free, photos, videos, downloads, music, packages }
+    property var cell: null         // the battery: { temp, cycles, full, design }
+    property int fingers: -1        // fingerprints kept; -1 = not known
+    Process {
+        id: probe
+        command: ["sh", "-c",
+            'cd /sys/class/power_supply/qcom-battmgr-bat && echo "cell $(cat temp) $(cat cycle_count) $(cat charge_full) $(cat charge_full_design)"; '
+            + 'echo "disk $(df -B1 --output=size,used,avail / | tail -n 1)"; '
+            + 'echo "fp $(timeout 3 nx769j-fp status 2>/dev/null)"; '
+            + 'for d in photos=PICTURES videos=VIDEOS downloads=DOWNLOAD music=MUSIC; do p=$(xdg-user-dir ${d#*=}); '
+            + '[ "$p" = "$HOME" ] || echo "dir ${d%%=*} $(du -xsk "$p" 2>/dev/null | cut -f1)"; done; '
+            + 'echo "dir packages $(du -xsk /var/cache/pacman/pkg 2>/dev/null | cut -f1)"']
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const d = {}
+                for (const line of text.split("\n")) {
+                    const f = line.trim().split(/\s+/)
+                    if (f[0] === "cell" && f.length === 5) hp.cell = { temp: f[1] / 10, cycles: +f[2], full: f[3] / 1000, design: f[4] / 1000 }
+                    else if (f[0] === "disk" && f.length === 4) { d.size = +f[1]; d.used = +f[2]; d.free = +f[3] }
+                    else if (f[0] === "dir" && f.length === 3) d[f[1]] = f[2] * 1024
+                    else if (f[0] === "fp") { const m = line.match(/fingers=(\d+)/); hp.fingers = m ? +m[1] : -1 }
+                }
+                if (d.size) hp.disk = d
+            }
+        }
+    }
+    function size(b) {
+        const g = b / 1073741824
+        return (g >= 10 ? Math.round(g) + " GB" : g >= 1 ? g.toFixed(1) + " GB" : Math.round(b / 1048576) + " MB").replace(".", ",")
+    }
+    function ssid(s) { return s.replace(/\\x20/g, " ").trim() }      // iwd writes a space at its end so
+    function lasts(s) {
+        const m = Math.round(s / 60), h = Math.floor(m / 60)
+        return h > 0 ? h + " h " + m % 60 + " min" : m + " min"
+    }
+    // the line under each category: how things are now
+    function hintOf(key) {
+        switch (key) {
+        case "net":      return Status.wifi ? ssid(Status.wifi.ssid) : Status.wifiPowered ? "Sin conectar a una Wi‑Fi" : Status.dataOn ? "Datos móviles" : "Wi‑Fi apagado"
+        case "devices":  return Status.btDevice ? Status.btDevice.name : Status.btOn ? "Bluetooth activado" : "Bluetooth apagado"
+        case "screen":   return "Brillo al " + Math.round(Status.brightness * 100) + " % · " + Math.round(HyprSettings.num("hz", 120)) + " Hz"
+        case "sound":    return Silence.on ? "En silencio por el interruptor lateral" : "Multimedia al " + Math.round(Sounds.level("media") * 100) + " %"
+        case "style":    return Theme.name === "neo" ? "Neobrutalista" : Theme.name === "tarjeta" ? "Tarjetas" : "Negro"
+        case "battery":  return Status.batteryPct + " %" + (Status.charging ? " · cargando" : "")
+        case "storage":  return disk ? size(disk.used) + " usados de " + size(disk.size) : "Espacio usado y libre"
+        case "security": return fingers > 0 ? "Bloqueo y " + (fingers === 1 ? "1 huella" : fingers + " huellas") : "Bloqueo del teléfono"
+        case "updates":  return Updates.count > 0 ? Updates.title(Updates.count) : "Nada por actualizar"
+        case "about":    return fact("Host") || "Modelo, sistema y núcleo"
+        case "hyprland": return "Ventanas, bordes, efectos y vista general"
+        }
+        return pages[key].hint ?? ""
+    }
+    function fact(k) { const r = facts.find(r => r.k === k); return r ? r.v : "" }
 
     // ── open / close: t 0 (the button) .. 1 (the panel) ─────────────────
     property real t: 0
@@ -94,10 +184,11 @@ Item {
         fromRadius = tile.radius
         fromColor = tile.bg
         armed = false
-        onPage = false
+        level = 0
         editing = ""
-        homeFlick.contentY = 0
+        level0.contentY = 0
         isOpen = true
+        if (!probe.running) probe.running = true
         HyprSettings.refresh()
         closeAnim.stop(); (square ? openEase : openAnim).restart()
     }
@@ -134,7 +225,7 @@ Item {
     visible: shown
 
     // a tap outside closes this panel only (back to the quick settings)
-    MouseArea { anchors.fill: parent; enabled: hp.shown; onClicked: hp.close() }
+    MouseArea { anchors.fill: parent; enabled: hp.shown && hp.cover === 0; onClicked: hp.close() }
     Rectangle { anchors.fill: parent; color: "#000000"; opacity: hp.square ? 0 : 0.45 * hp.e }
 
     readonly property real e: Math.max(0, Math.min(1, t))   // no overshoot for colours / fades
@@ -142,12 +233,15 @@ Item {
     // as tall as the home page, or as the open one; they scroll past maxH
     readonly property real pad: 16
     readonly property real frameH: topBar.height + bottomBar.height + 2 * pad + 24
-    readonly property real homeH: home.implicitHeight + frameH
-    readonly property real pageH: pageLoader.implicitHeight + frameH
-    readonly property real targetH: Math.min(maxH, homeH + (pageH - homeH) * pageT)
+    function levelH(i) { return (i === 0 ? level0 : i === 1 ? level1 : level2).fullH + frameH }
+    readonly property real targetH: {
+        const i = Math.floor(depth), a = Math.min(maxH, levelH(i))
+        return depth === i ? a : a + (Math.min(maxH, levelH(i + 1)) - a) * (depth - i)
+    }
 
     Item {
         id: box
+        opacity: 1 - Math.min(1, hp.cover * 1.6)
         x: hp.from.x + (hp.toX - hp.from.x) * hp.e
         y: hp.square ? hp.from.y + (hp.toY - hp.from.y) * hp.t : hp.toBottom - height       // the bounce goes up only
         width: hp.from.width + (hp.toW - hp.from.width) * hp.e
@@ -197,63 +291,28 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     color: m3.badge
                     border { width: Theme.line(0); color: Theme.ink }
-                    BarGlyph {
-                        anchors.centerIn: parent
-                        text: "\u{F359}"; font.pixelSize: 25; color: m3.text
-                    }
+                    PageIcon { anchors.centerIn: parent; key: hp.current; font.pixelSize: 25 }
                 }
                 Item {
                     anchors { left: lead.right; leftMargin: 14; right: parent.right; top: parent.top; bottom: parent.bottom }
-                    Title { text: "Hyprland"; x: -24 * hp.pageT; opacity: 1 - Math.min(1, hp.pageT * 2) }
-                    Title { text: hp.pages[hp.current].title; x: 24 * (1 - hp.pageT); opacity: Math.max(0, hp.pageT * 2 - 1) }
-                }
-            }
-
-            // ── home: the categories ────────────────────────────────────
-            Flickable {
-                id: homeFlick
-                x: hp.pad - 30 * hp.pageT; y: content.midY
-                width: content.innerW; height: content.midH
-                opacity: 1 - Math.min(1, hp.pageT * 2)
-                visible: opacity > 0
-                enabled: !hp.onPage
-                contentHeight: home.implicitHeight
-                interactive: contentHeight > height + 1
-                boundsBehavior: Flickable.StopAtBounds
-                clip: true
-                Group {
-                    id: home
-                    width: homeFlick.width
                     Repeater {
-                        model: hp.pages
-                        delegate: NavRow {
-                            required property var modelData
+                        model: 3
+                        Title {
                             required property int index
-                            icon: modelData.icon; title: modelData.title; hint: modelData.hint
-                            onClicked: hp.showPage(index)
+                            readonly property real off: index - hp.depth
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: hp.pages[hp.keys[index]].title
+                            x: 24 * Math.max(-1, Math.min(1, off))
+                            opacity: Math.max(0, 1 - 2 * Math.abs(off))
                         }
                     }
                 }
             }
 
-            // ── the open category ───────────────────────────────────────
-            Flickable {
-                id: pageFlick
-                x: hp.pad + 30 * (1 - hp.pageT); y: content.midY
-                width: content.innerW; height: content.midH
-                opacity: Math.max(0, hp.pageT * 2 - 1)
-                visible: opacity > 0
-                enabled: hp.onPage
-                contentHeight: pageLoader.implicitHeight
-                interactive: contentHeight > height + 1
-                boundsBehavior: Flickable.StopAtBounds
-                clip: true
-                Loader {
-                    id: pageLoader
-                    width: pageFlick.width
-                    sourceComponent: hp.pages[hp.current].page
-                }
-            }
+            Level { id: level0; index: 0 }
+            Level { id: level1; index: 1 }
+            Level { id: level2; index: 2 }
 
             // ── bottom ──────────────────────────────────────────────────
             RowLayout {
@@ -262,6 +321,7 @@ Item {
                 width: content.innerW; height: 52
                 spacing: 8
                 PillButton {
+                    visible: hp.keys[1] === "hyprland" && hp.level > 0      // only these can be put back
                     icon: "restart_alt"
                     label: hp.armed ? "¿Seguro?" : "Restablecer"
                     filled: hp.armed
@@ -279,9 +339,264 @@ Item {
 
     // ── what is on each page ────────────────────────────────────────────
     component Page: ColumnLayout { width: parent ? parent.width : 0; spacing: 0 }
+    component Gap: Item { implicitHeight: 12 }
+    component Level: Flickable {
+        id: lv
+        property int index: 0
+        readonly property real off: index - hp.depth
+        readonly property real fullH: loader.implicitHeight
+        x: hp.pad + 30 * Math.max(-1, Math.min(1, off)); y: content.midY
+        width: content.innerW; height: content.midH
+        opacity: Math.max(0, 1 - 2 * Math.abs(off))
+        visible: opacity > 0
+        enabled: hp.level === index
+        contentHeight: fullH
+        interactive: contentHeight > height + 1
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        Loader {
+            id: loader
+            width: lv.width
+            sourceComponent: hp.pages[hp.keys[lv.index]].page
+        }
+    }
+    component PageRow: NavRow {
+        title: hp.pages[key].title
+        hint: hp.hintOf(key)
+        onClicked: hp.showPage(key)
+    }
+
+    Component { id: homePage; Page {
+        Group {
+            NavRow {
+                id: me
+                title: Profile.shownName; hint: "Tu perfil"
+                photo: true
+                onClicked: hp.ask("profile", me)
+            }
+        }
+        Gap {}
+        Group { PageRow { key: "net" } PageRow { key: "devices" } }
+        Gap {}
+        Group { PageRow { key: "screen" } PageRow { key: "sound" } PageRow { key: "style" } PageRow { key: "hyprland" } }
+        Gap {}
+        Group { PageRow { key: "battery" } PageRow { key: "storage" } PageRow { key: "security" } }
+        Gap {}
+        Group { PageRow { key: "updates" } PageRow { key: "about" } }
+    } }
+    Component { id: hyprPage; Page {
+        Group { PageRow { key: "windows" } PageRow { key: "border" } PageRow { key: "effects" } PageRow { key: "overview" } PageRow { key: "input" } }
+    } }
+    Component { id: netPage; Page {
+        Group {
+            SwitchRow {
+                id: wifiRow
+                title: "Wi‑Fi"
+                hint: !on ? "Apagado" : Status.wifi ? hp.ssid(Status.wifi.ssid) : "Sin conectar"
+                on: Status.wifiPowered
+                more: true
+                onToggled: v => Status.setWifi(v)
+                onOpened: hp.ask("wifi", wifiRow)
+            }
+            SwitchRow {
+                visible: Status.dataSwitch
+                title: "Datos móviles"
+                hint: Status.cell && Status.cell.operator ? Status.cell.operator + (Status.cell.tech ? " · " + String(Status.cell.tech).toUpperCase() : "") : "Cuando no hay Wi‑Fi"
+                on: Status.dataOn
+                onToggled: v => Status.setData(v)
+            }
+        }
+        Section { visible: Status.tailscaleInstalled; text: "Red privada" }
+        Group {
+            visible: Status.tailscaleInstalled
+            SwitchRow {
+                id: tsRow
+                title: "Tailscale"
+                hint: Status.tailscaleConnecting ? "Conectando…" : on ? "Conectado" : "Desconectado"
+                on: Status.tailscaleUp || Status.tailscaleConnecting
+                more: true
+                onToggled: v => Status.setTailscale(v)
+                onOpened: hp.ask("tailscale", tsRow)
+            }
+        }
+        Item { implicitHeight: 1 }
+    } }
+    Component { id: devicesPage; Page {
+        Group {
+            SwitchRow {
+                id: btRow
+                title: "Bluetooth"
+                hint: !on ? "Apagado" : Status.btDevice ? Status.btDevice.name : "Sin dispositivos conectados"
+                on: Status.btOn
+                more: true
+                onToggled: v => Status.setBluetooth(v)
+                onOpened: hp.ask("bt", btRow)
+            }
+        }
+        Section { text: "Cable USB" }
+        Group {
+            NavRow {
+                id: usbRow
+                property bool copied: false
+                Timer { id: copiedOff; interval: 2000; onTriggered: usbRow.copied = false }
+                icon: "usb"; title: Status.usbLinked ? "Conectado a un ordenador" : "Sin conectar a un ordenador"
+                hint: copied ? "Copiada" : Status.usbLinked ? "Toca para copiar la orden de SSH" : "Con el cable, el teléfono se abre por SSH"
+                enabled: Status.usbLinked
+                plain: true
+                onClicked: { Status.copyUsbSsh(); copied = true; copiedOff.restart() }
+            }
+        }
+    } }
+    Component { id: soundPage; Page {
+        Section { text: "Volumen" }
+        Group {
+            VolumeRow { title: "Multimedia"; kind: "media" }
+            VolumeRow { title: "Llamadas"; kind: "call" }
+            VolumeRow { title: "Tono de llamada"; kind: "ring" }
+            VolumeRow { title: "Avisos"; kind: "notif" }
+            VolumeRow { title: "Alarma"; kind: "alarm" }
+        }
+        Section { text: "Silencio y micrófono" }
+        Group {
+            InfoRow { title: "Interruptor lateral"; hint: Silence.on ? "En silencio: llamadas y avisos no suenan" : "Con sonido" }
+            SwitchRow {
+                visible: Status.source !== null
+                title: "Micrófono"; hint: on ? "Las apps pueden oír" : "Silenciado para todas las apps"
+                on: !Status.micMuted
+                onToggled: v => Status.setMicMuted(!v)
+            }
+        }
+    } }
+    Component { id: batteryPage; Page {
+        Group {
+            Row_ {
+                implicitHeight: 118
+                Text {
+                    x: 20; y: 14
+                    text: Status.batteryPct + " %"
+                    color: m3.text
+                    font { family: m3.font; pixelSize: 38; weight: Font.Medium }
+                }
+                Text {
+                    anchors { right: parent.right; rightMargin: 20 }
+                    y: 34
+                    readonly property var b: Status.battery
+                    text: !b ? "" : b.state === UPowerDeviceState.FullyCharged ? "Cargada"
+                        : Status.charging ? (b.timeToFull > 0 ? "Llena en " + hp.lasts(b.timeToFull) : "Cargando")
+                        : b.timeToEmpty > 0 ? "Quedan " + hp.lasts(b.timeToEmpty) : ""
+                    color: m3.textDim
+                    font { family: m3.font; pixelSize: 15 }
+                }
+                Bar { frac: Status.batteryPct / 100 }
+            }
+        }
+        Section { text: "Carga" }
+        Group {
+            SwitchRow {
+                title: "Cargar solo hasta el 80 %"; hint: "Cuida la batería si pasa mucho tiempo enchufado"
+                on: ChargeLimit.on
+                onToggled: v => ChargeLimit.set(v)
+            }
+        }
+        Section { text: "Estado" }
+        Group {
+            InfoRow {
+                title: Status.charging ? "Entra" : "Consumo"
+                value: Status.battery ? Math.abs(Status.battery.changeRate).toFixed(1).replace(".", ",") + " W" : ""
+            }
+            InfoRow { visible: hp.cell !== null; title: "Temperatura"; value: hp.cell ? hp.cell.temp.toFixed(1).replace(".", ",") + " °C" : "" }
+            InfoRow { visible: hp.cell !== null; title: "Capacidad"
+                      hint: hp.cell ? Math.round(hp.cell.full) + " de " + Math.round(hp.cell.design) + " mAh de fábrica" : ""
+                      value: hp.cell && hp.cell.design > 0 ? Math.round(100 * hp.cell.full / hp.cell.design) + " %" : "" }
+            InfoRow { visible: hp.cell !== null; title: "Ciclos de carga"; value: hp.cell ? hp.cell.cycles : "" }
+        }
+    } }
+    Component { id: storagePage; Page {
+        Group {
+            Row_ {
+                implicitHeight: 118
+                Text {
+                    x: 20; y: 14
+                    text: hp.disk ? hp.size(hp.disk.free) : "…"
+                    color: m3.text
+                    font { family: m3.font; pixelSize: 38; weight: Font.Medium }
+                }
+                Text {
+                    anchors { right: parent.right; rightMargin: 20 }
+                    y: 34
+                    text: hp.disk ? "libres de " + hp.size(hp.disk.size) : ""
+                    color: m3.textDim
+                    font { family: m3.font; pixelSize: 15 }
+                }
+                Bar { frac: hp.disk ? hp.disk.used / hp.disk.size : 0 }
+            }
+        }
+        Section { text: "Qué ocupa" }
+        Group {
+            Repeater {
+                model: [["photos", "Imágenes"], ["videos", "Vídeos"], ["downloads", "Descargas"], ["music", "Música"], ["packages", "Paquetes descargados"]]
+                InfoRow {
+                    required property var modelData
+                    title: modelData[1]
+                    value: hp.disk && hp.disk[modelData[0]] !== undefined ? hp.size(hp.disk[modelData[0]]) : "…"
+                }
+            }
+        }
+    } }
+    Component { id: securityPage; Page {
+        Group {
+            NavRow { icon: "lock"; title: "Bloquear ahora"; hint: "Se abre con la huella o el PIN"; plain: true
+                     onClicked: hp.ask("lock", null) }
+            InfoRow { visible: hp.fingers >= 0; title: "Huellas guardadas"; value: hp.fingers }
+        }
+    } }
+    Component { id: updatesPage; Page {
+        Group {
+            NavRow {
+                icon: "refresh"; plain: true
+                title: Updates.checking ? "Buscando…" : "Buscar ahora"
+                enabled: !Updates.checking
+                hint: Updates.error || (Updates.checked > 0 ? "Última vez: " + Qt.formatDateTime(new Date(Updates.checked * 1000), "d/M/yyyy, HH:mm") : "Aún no se ha buscado")
+                onClicked: Updates.check(true)
+            }
+            NavRow {
+                visible: Updates.count > 0
+                icon: "system_update"; title: "Instalar"; hint: Updates.title(Updates.count)
+                onClicked: hp.ask("updates", null)
+            }
+        }
+        Section { visible: Updates.count > 0; text: "Paquetes" }
+        Group {
+            visible: Updates.count > 0
+            Repeater {
+                model: Updates.packages
+                InfoRow { required property var modelData; title: modelData.name; hint: modelData.old + " → " + modelData.new }
+            }
+        }
+    } }
+    Component { id: aboutPage; Page {
+        Group {
+            Repeater {
+                model: hp.facts
+                InfoRow {
+                    required property var modelData
+                    title: ({ OS: "Sistema", Host: "Teléfono", Kernel: "Núcleo", Uptime: "Encendido desde hace", Packages: "Paquetes",
+                              Shell: "Intérprete de órdenes", Display: "Pantalla", WM: "Escritorio", CPU: "Procesador", GPU: "Gráfica",
+                              Memory: "Memoria", Swap: "Intercambio", Battery: "Batería", Locale: "Idioma del sistema" })[modelData.k]
+                        ?? modelData.k.replace(/^Disk/, "Disco").replace(/^Display/, "Pantalla").replace(/^Local IP/, "Dirección local")
+                    hint: modelData.v
+                    wrap: true
+                }
+            }
+        }
+    } }
 
     Component { id: themePage; Page {
         spacing: 14
+        Group {
+            NavRow { icon: "wallpaper"; title: "Fondo de pantalla"; hint: "Elegir entre tus imágenes"
+                     onClicked: hp.ask("wallpapers", null) }
+        }
         ThemeChoice { key: "negro"; title: "Negro"; hint: "Negro OLED, esquinas redondas y menta" }
         ThemeChoice { key: "neo"; title: "Neobrutalista"; hint: "Esquinas cuadradas, sombras duras, cian, blanco y negro" }
         ThemeChoice { key: "tarjeta"; title: "Tarjetas"; hint: "Negro, con el panel rápido nuevo (en pruebas)" }
@@ -346,10 +661,39 @@ Item {
     } }
     Component { id: screenPage; Page {
         Group {
+            SliderRow {
+                title: "Brillo"; min: 0.01; max: 1; step: 0.01; percent: true
+                value: Status.brightness
+                onMoved: v => Status.setBrightness(v)
+            }
             ChoiceRow {
                 title: "Frecuencia de refresco"; hint: "Más fluida, o más batería"
-                option: "hz"
+                current: HyprSettings.values.hz
                 choices: [{ v: 60, t: "60 Hz" }, { v: 90, t: "90 Hz" }, { v: 120, t: "120 Hz" }]
+                onPicked: v => HyprSettings.setHz(v)
+            }
+        }
+        Gap {}
+        Group {
+            ChoiceRow {
+                title: "Apagar la pantalla"
+                hint: KeepAwake.on ? "Ahora no se apaga: está siempre encendida" : "Tras este tiempo sin tocarla; también se bloquea"
+                current: ScreenTimeout.seconds
+                choices: [{ v: 30, t: "30 s" }, { v: 60, t: "1 min" }, { v: 120, t: "2 min" }, { v: 300, t: "5 min" }, { v: 600, t: "10 min" }]
+                onPicked: v => ScreenTimeout.set(v)
+            }
+            SwitchRow {
+                title: "Pantalla siempre encendida"; hint: "No se apaga ni se bloquea sola"
+                on: KeepAwake.on
+                onToggled: v => KeepAwake.set(v)
+            }
+        }
+        Gap {}
+        Group {
+            SwitchRow {
+                title: "Girar la pantalla"; hint: on ? "Sigue la posición del teléfono" : "Siempre en vertical"
+                on: !Status.rotationLocked
+                onToggled: v => Status.setRotationLocked(!v)
             }
         }
     } }
@@ -401,7 +745,9 @@ Item {
         readonly property var mates: parent && parent.rows ? parent.rows : []
         readonly property bool first: mates.length === 0 || mates[0] === row
         readonly property bool last: mates.length === 0 || mates[mates.length - 1] === row
+        readonly property color bg: color       // a panel can grow out of it
         Layout.fillWidth: true
+        radius: m3.outer
         topLeftRadius: first || pressed ? m3.outer : m3.inner
         topRightRadius: topLeftRadius
         bottomLeftRadius: last || pressed ? m3.outer : m3.inner
@@ -412,7 +758,51 @@ Item {
         border { width: Theme.line(0); color: Theme.ink }
         Behavior on color { Fade {} }
     }
+    component PageIcon: Icon {      // Hyprland's own is not in Material Symbols
+        property string key
+        readonly property string name: hp.pages[key].icon
+        text: name || "\u{F359}"
+        font.family: name ? Theme.icons : bar.font.family
+        color: m3.text
+        BarGlyph { id: bar; visible: false }
+    }
+    component Bar: Rectangle {
+        property real frac: 0
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 20; rightMargin: 20; bottomMargin: 20 }
+        height: 14; radius: hp.rad(7)
+        color: m3.secondary
+        border { width: Theme.line(0); color: Theme.ink }
+        Rectangle { width: Math.max(parent.height, parent.width * Math.min(1, parent.frac)); height: parent.height; radius: parent.radius
+                    color: m3.slide; border { width: Theme.line(0); color: Theme.ink } }
+    }
+    // Nothing to touch: a name with its value at the right, or under it
+    component InfoRow: Row_ {
+        id: inf
+        property var value: ""
+        property bool wrap: false
+        implicitHeight: Math.max(52, infTexts.implicitHeight + 24)
+        Texts {
+            id: infTexts
+            anchors { left: parent.left; leftMargin: 20; right: infValue.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            title: inf.title; hint: inf.hint; wrap: inf.wrap
+        }
+        Text {
+            id: infValue
+            anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+            text: String(inf.value)
+            color: m3.textDim
+            font { family: m3.font; pixelSize: 15; weight: Font.Medium }
+        }
+    }
+    component VolumeRow: SliderRow {
+        property string kind
+        max: 1; step: 0.01; percent: true
+        value: Sounds.level(kind)
+        onMoved: v => Sounds.set(kind, v)
+        onReleased: Sounds.toAndroid(kind)
+    }
     component Texts: Column {
+        property bool wrap: false
         property string title
         property string hint
         spacing: 2
@@ -428,7 +818,8 @@ Item {
             visible: text !== ""
             text: parent.hint
             color: m3.textDim
-            elide: Text.ElideRight
+            wrapMode: parent.wrap ? Text.Wrap : Text.NoWrap
+            elide: parent.wrap ? Text.ElideNone : Text.ElideRight
             font { family: m3.font; pixelSize: 13 }
         }
     }
@@ -436,8 +827,12 @@ Item {
     component NavRow: Row_ {
         id: nav
         property string icon
+        property string key: ""         // its page's icon
+        property bool photo: false      // the user's picture instead
+        property bool plain: false      // it does something, no page behind
         signal clicked()
         implicitHeight: 72
+        opacity: enabled || !plain ? 1 : 0.55
         pressed: navTap.pressed
         Rectangle {
             id: badge
@@ -445,7 +840,9 @@ Item {
             width: 42; height: 42; radius: hp.rad(21)
             color: m3.badge
             border { width: Theme.line(0); color: Theme.ink }
-            Icon { anchors.centerIn: parent; text: nav.icon; font.pixelSize: 23; color: m3.text }
+            Icon { visible: nav.icon !== ""; anchors.centerIn: parent; text: nav.icon; font.pixelSize: 23; color: m3.text }
+            Loader { active: nav.key !== ""; anchors.centerIn: parent; sourceComponent: PageIcon { key: nav.key; font.pixelSize: 23 } }
+            Loader { active: nav.photo; anchors.fill: parent; sourceComponent: ProfilePhoto { radius: badge.radius } }
         }
         Texts {
             anchors { left: badge.right; leftMargin: 14; right: arrow.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
@@ -453,6 +850,7 @@ Item {
         }
         Icon {
             id: arrow
+            visible: !nav.plain
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             text: "chevron_right"; font.pixelSize: 24; color: m3.textDim
         }
@@ -463,11 +861,15 @@ Item {
     component SwitchRow: Row_ {
         id: sw
         property string option
-        readonly property bool on: HyprSettings.values[option] === true
+        property bool on: HyprSettings.values[option] === true
+        property bool more: false       // a tap on its name opens something; only the switch switches
+        signal toggled(bool v)
+        signal opened()
+        onToggled: v => { if (option !== "") HyprSettings.set(option, v) }
         implicitHeight: hint === "" ? 60 : 72
         pressed: swTap.pressed
         Texts {
-            anchors { left: parent.left; leftMargin: 20; right: swTrack.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: 20; right: swTrack.left; rightMargin: sw.more ? 28 : 16; verticalCenter: parent.verticalCenter }
             title: sw.title; hint: sw.hint
         }
         Rectangle {
@@ -498,7 +900,13 @@ Item {
                 }
             }
         }
-        MouseArea { id: swTap; anchors.fill: parent; onClicked: HyprSettings.set(sw.option, !sw.on) }
+        Rectangle {
+            visible: sw.more
+            anchors { right: swTrack.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            width: Theme.line(1); height: 32; color: Theme.edge(m3.track)
+        }
+        MouseArea { id: swTap; anchors.fill: parent
+                    onClicked: m => { if (sw.more && m.x < swTrack.x - 16) sw.opened(); else sw.toggled(!sw.on) } }
     }
 
     // Joined buttons; the chosen one is a pill with a check.
@@ -506,6 +914,9 @@ Item {
         id: ch
         property string option
         property var choices: []
+        property var current: HyprSettings.values[option]
+        signal picked(var v)
+        onPicked: v => { if (option !== "") HyprSettings.set(option, v) }
         implicitHeight: chText.implicitHeight + 44 + 12 + 32
         Texts {
             id: chText
@@ -521,7 +932,7 @@ Item {
                     id: seg
                     required property var modelData
                     required property int index
-                    readonly property bool current: HyprSettings.values[ch.option] === modelData.v
+                    readonly property bool current: ch.current === modelData.v
                     width: (parent.width - m3.gap * (ch.choices.length - 1)) / ch.choices.length
                     height: 44
                     topLeftRadius: current || index === 0 ? hp.rad(22) : segTap.pressed ? hp.rad(12) : m3.inner
@@ -548,8 +959,7 @@ Item {
                     MouseArea {
                         id: segTap
                         anchors.fill: parent
-                        onClicked: ch.option === "hz" ? HyprSettings.setHz(seg.modelData.v)
-                                                      : HyprSettings.set(ch.option, seg.modelData.v)
+                        onClicked: ch.picked(seg.modelData.v)
                     }
                 }
             }
@@ -593,8 +1003,8 @@ Item {
         Behavior on implicitHeight { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         // keep the keypad in sight as it opens
         onHeightChanged: if (open) {
-            const end = mapToItem(pageFlick.contentItem, 0, height).y
-            if (end > pageFlick.contentY + pageFlick.height) pageFlick.contentY = end - pageFlick.height
+            const end = mapToItem(level2.contentItem, 0, height).y
+            if (end > level2.contentY + level2.height) level2.contentY = end - level2.height
         }
         clip: true
 
@@ -710,7 +1120,10 @@ Item {
         property real step: 1
         property bool percent: false
         property string unit: ""
-        readonly property real value: HyprSettings.num(option, min)
+        property real value: HyprSettings.num(option, min)
+        signal moved(real v)
+        signal released()
+        onMoved: v => { if (option !== "") HyprSettings.set(option, v) }
         readonly property real frac: Math.max(0, Math.min(1, (value - min) / (max - min)))
         implicitHeight: 92
 
@@ -774,7 +1187,7 @@ Item {
             function put(mx) {
                 const f = Math.max(0, Math.min(1, (mx - track.x - 2) / (track.width - 4)))
                 const n = Math.round((sl.min + f * (sl.max - sl.min)) / sl.step) * sl.step
-                HyprSettings.set(sl.option, Math.round(n * 100) / 100)
+                sl.moved(Math.round(n * 100) / 100)
             }
             onPressed: mouse => { x0 = mouse.x; y0 = mouse.y; sliding = false; tap = true }
             onPositionChanged: mouse => {
@@ -782,7 +1195,7 @@ Item {
                 if (tap && Math.max(dx, dy) > 8) { tap = false; sliding = dx > dy }
                 if (sliding) put(mouse.x)
             }
-            onReleased: mouse => { if (tap) put(mouse.x); tap = sliding = false }
+            onReleased: mouse => { if (tap) put(mouse.x); if (tap || sliding) sl.released(); tap = sliding = false }
             onCanceled: tap = sliding = false
         }
     }

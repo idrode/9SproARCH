@@ -67,7 +67,7 @@ ShellRoot {
                 function downLow() { Status.dockStep(false, true) }  // two fingers down, lower half: no dock
             }
 
-            // qs ipc call panel toggle|open|close|wifi|bluetooth|tailscale|hyprland  (quick settings)
+            // qs ipc call panel toggle|open|close|wifi|bluetooth|tailscale|settings|hyprland|page <name>  (quick settings)
             IpcHandler {
                 target: "panel"
                 function toggle() { perScreen.quickPanel.toggle() }
@@ -79,8 +79,9 @@ ShellRoot {
                 function power()  { if (perScreen.quickPanel === cardPanel) cardPanel.openPower() }
                 function bluetooth() { perScreen.quickPanel.openBluetooth() }
                 function tailscale() { perScreen.quickPanel.openTailscale() }
-                function hyprland() { perScreen.quickPanel.openHyprland() }
-                function page(i: int) { perScreen.quickPanel.openHyprland(i) }     // its page i; 0: themes
+                function settings() { perScreen.quickPanel.openSettings() }
+                function hyprland() { perScreen.quickPanel.openSettings("hyprland") }
+                function page(name: string) { perScreen.quickPanel.openSettings(name) }     // SettingsPanel.qml, pages: screen, sound, windows...
             }
 
             // qs ipc call drawer toggle|open|close  (app drawer)

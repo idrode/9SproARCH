@@ -1,4 +1,4 @@
-// A round colour button of the Hyprland menu's border page (HyprMenu.qml).
+// A round colour button of the Hyprland menu's border page (SettingsPanel.qml).
 import QtQuick
 
 Rectangle {

@@ -14,3 +14,7 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# the lock's animation: every pixel of every frame (live.rs)
+[profile.release.package.nx769j-greeter]
+opt-level = 3

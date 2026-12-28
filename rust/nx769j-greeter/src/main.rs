@@ -37,6 +37,8 @@
 //! Under the date, Arch's logo glitches into Hyprland's and back (logos.rs).
 //! With a mask for the wallpaper, its subject stands in front of the clock,
 //! which moves down to it, date and logo above (depth.rs).
+//! The lock's own wallpaper is ~/.local/state/nx769j-wallpaper-lock; without
+//! it, the home screen's. One with an animation (Fondos) moves (live.rs).
 //! A wallpaper with a layout of its own, made in the Fondos app, shows that
 //! instead (scene.rs); with a call or an alarm, the ordinary clock.
 //!
@@ -53,6 +55,7 @@ mod depth;
 mod finger;
 mod greetd;
 mod icons;
+mod live;
 mod logos;
 mod modem;
 mod scene;
@@ -524,25 +527,29 @@ impl Photo {
 
     /// Fills `area` with it, centred.
     fn show(self, area: &gtk::DrawingArea) {
-        let (iw, ih) = (self.width as f64, self.height as f64);
         let Ok(surface) = gtk::cairo::ImageSurface::create_for_data(
             self.bytes, gtk::cairo::Format::Rgb24, self.width, self.height, self.width * 4) else { return };
-        area.set_draw_func(move |area, cr, w, h| {
-            let px = area.scale_factor() as f64;
-            let (w, h) = (w as f64 * px, h as f64 * px);
-            let s = (w / iw).max(h / ih);
-            // already of the screen's size: pixel by pixel
-            let exact = s <= 1.0 && s > 0.998;
-            let s = if exact { 1.0 } else { s };
-            cr.scale(1.0 / px, 1.0 / px);
-            cr.translate(((w - iw * s) / 2.0).round(), ((h - ih * s) / 2.0).round());
-            cr.scale(s, s);
-            if cr.set_source_surface(&surface, 0.0, 0.0).is_ok() {
-                cr.source().set_filter(if exact { gtk::cairo::Filter::Nearest } else { gtk::cairo::Filter::Bilinear });
-                let _ = cr.paint();
-            }
-        });
+        let size = (self.width, self.height);
+        area.set_draw_func(move |area, cr, w, h| paint_cover(&surface, size, area, cr, (w, h)));
         area.queue_draw();
+    }
+}
+
+/// Fills `area` (`w` x `h`) with the picture, centred.
+fn paint_cover(surface: &gtk::cairo::ImageSurface, (iw, ih): (i32, i32), area: &gtk::DrawingArea, cr: &gtk::cairo::Context, (w, h): (i32, i32)) {
+    let (iw, ih) = (iw as f64, ih as f64);
+    let px = area.scale_factor() as f64;
+    let (w, h) = (w as f64 * px, h as f64 * px);
+    let s = (w / iw).max(h / ih);
+    // already of the screen's size: pixel by pixel
+    let exact = s <= 1.0 && s > 0.998;
+    let s = if exact { 1.0 } else { s };
+    cr.scale(1.0 / px, 1.0 / px);
+    cr.translate(((w - iw * s) / 2.0).round(), ((h - ih * s) / 2.0).round());
+    cr.scale(s, s);
+    if cr.set_source_surface(surface, 0.0, 0.0).is_ok() {
+        cr.source().set_filter(if exact { gtk::cairo::Filter::Nearest } else { gtk::cairo::Filter::Bilinear });
+        let _ = cr.paint();
     }
 }
 
@@ -550,19 +557,31 @@ impl Photo {
 fn wallpaper() -> Option<(std::path::PathBuf, String)> {
     let home = std::env::var("HOME").ok()?;
     let suffix = if neo_theme() { "-neo" } else { "" };
-    let name = read(&format!("{home}/.local/state/nx769j-wallpaper{suffix}"));
-    (!name.is_empty() && !name.contains('/')).then(|| (std::path::Path::new(&home).join("Pictures/wallpapers"), name))
+    let dir = std::path::Path::new(&home).join("Pictures/wallpapers");
+    // the lock's own; without one, or gone, the home screen's
+    ["-lock", ""].iter().map(|which| read(&format!("{home}/.local/state/nx769j-wallpaper{which}{suffix}")))
+        .find(|name| !name.is_empty() && !name.contains('/') && dir.join(name).is_file())
+        .map(|name| (dir, name))
 }
 
 /// The shell's wallpaper, scaled to cover `w` x `h` pixels, and a small
 /// blurred copy of it (the backdrop of the keypad).
 /// And its subject, when it has a mask (depth.rs).
-fn load_wallpaper(w: i32, h: i32, scale: i32, style: Option<Style>) -> Option<(Photo, Raw, Option<depth::Cut>)> {
+fn load_wallpaper(w: i32, h: i32, scale: i32, style: Option<Style>) -> Option<(Photo, Raw, Option<depth::Cut>, Option<live::Spec>)> {
     let (dir, name) = wallpaper()?;
     let path = dir.join(&name);
     let mask = dir.join(format!(".depth/{name}.png"));
     // as .shade, in CSS and CSS_NEO
     let (grey, opacity) = if neo_theme() { (1.0, 0.45) } else { (0.0, 0.22) };
+    // one that moves: no subject in front, it would not follow the picture
+    let file = dir.join(format!(".live/{name}.mp4"));
+    let spec = file.is_file().then(|| Pixbuf::file_info(&path)).flatten().map(|(_, iw, ih)| {
+        let (x, y, pw, ph) = style.as_ref().map(|s| s.view).unwrap_or_default().part((iw, ih), (w, h));
+        let (iw, ih) = (iw as f64, ih as f64);
+        let part = (x as f64 / iw, y as f64 / ih, pw as f64 / iw, ph as f64 / ih);
+        live::Spec { fps: live::fps(&file), file, part, size: (w, h),
+                     shade: (grey, style.as_ref().and_then(|s| s.shade).unwrap_or(opacity)) }
+    });
     let small = |pb: &Pixbuf| pb.scale_simple((pb.width() / 14).max(8), (pb.height() / 14).max(8), InterpType::Tiles);
     if let Some(style) = style {
         // the part of the picture chosen by the user
@@ -572,9 +591,9 @@ fn load_wallpaper(w: i32, h: i32, scale: i32, style: Option<Style>) -> Option<(P
         };
         let sharp = part(&Pixbuf::from_file(&path).ok()?)?;
         let small = small(&sharp)?;
-        let cut = style.items.iter().any(|i| i.behind).then(|| Pixbuf::from_file(&mask).ok()).flatten()
+        let cut = (spec.is_none() && style.items.iter().any(|i| i.behind)).then(|| Pixbuf::from_file(&mask).ok()).flatten()
             .and_then(|m| part(&m)).map(|m| depth::whole(&m, &sharp, scale, (grey, style.shade.unwrap_or(opacity))));
-        return Some((Photo::of(&sharp), Raw::of(&blurred(&small)), cut));
+        return Some((Photo::of(&sharp), Raw::of(&blurred(&small)), cut, spec));
     }
     let (_, iw, ih) = Pixbuf::file_info(&path)?;
     let s = (w as f64 / iw as f64).max(h as f64 / ih as f64);
@@ -582,8 +601,10 @@ fn load_wallpaper(w: i32, h: i32, scale: i32, style: Option<Style>) -> Option<(P
     let sharp = Pixbuf::from_file_at_scale(&path, sw, sh, false).ok()?;
     let small = small(&sharp)?;
     // from right under the date to the middle of the screen
-    let cut = depth::cut(&mask, &sharp, (w, h, scale), (grey, opacity), (120, h / scale / 2 - clock::HEIGHT));
-    Some((Photo::of(&sharp), Raw::of(&blurred(&small)), cut))
+    let cut = if spec.is_some() { None } else {
+        depth::cut(&mask, &sharp, (w, h, scale), (grey, opacity), (120, h / scale / 2 - clock::HEIGHT))
+    };
+    Some((Photo::of(&sharp), Raw::of(&blurred(&small)), cut, spec))
 }
 
 /// Three box blur passes (radius 2) each way: close to a gaussian.
@@ -627,6 +648,8 @@ struct Greeter {
     clock: Rc<clock::Clock>,
     /// The user's own layout, in place of clock, date and logos.
     scene: Option<Rc<scene::Scene>>,
+    /// The wallpaper's animation, if it has one.
+    live: RefCell<Option<Rc<live::Live>>>,
     minute: RefCell<String>,
     /// Top of the clock among the wallpaper's subject (None: no depth), and
     /// how much it is there: 1, or 0 with a card.
@@ -697,7 +720,8 @@ impl Greeter {
         let frost = gtk::Overlay::builder().child(&soft).css_classes(["frost"]).can_target(false).build();
         frost.add_overlay(&gtk::Box::builder().css_classes(["frost-dim"]).build());
         let layers = gtk::Overlay::builder().child(&sharp).build();
-        layers.add_overlay(&gtk::Box::builder().css_classes(["shade"]).can_target(false).build());
+        let dim = gtk::Box::builder().css_classes(["shade"]).can_target(false).build();
+        layers.add_overlay(&dim);
         if lock_mode {
             layers.add_css_class("lock");
         }
@@ -725,14 +749,13 @@ impl Greeter {
                 .and_then(|d| d.monitors().item(0).and_downcast::<gdk::Monitor>())
                 .map(|m| (m.geometry().width() * m.scale_factor(), m.geometry().height() * m.scale_factor(), m.scale_factor()))
                 .unwrap_or((1116, 2480, 2));
-            let (sharp, soft) = (sharp.downgrade(), soft.downgrade());
+            let (sharp, soft, dim) = (sharp.downgrade(), soft.downgrade(), dim.downgrade());
             wallpaper = Some(async move {
-                let (a, b, cut) = gio::spawn_blocking(move || load_wallpaper(w, h, scale, style)).await.ok().flatten()?;
-                if let (Some(sharp), Some(soft)) = (sharp.upgrade(), soft.upgrade()) {
-                    a.show(&sharp);
-                    soft.set_paintable(Some(&b.texture()));
-                }
-                cut
+                let (a, b, cut, spec) = gio::spawn_blocking(move || load_wallpaper(w, h, scale, style)).await.ok().flatten()?;
+                let (sharp, soft, dim) = (sharp.upgrade()?, soft.upgrade()?, dim.upgrade()?);
+                a.show(&sharp);
+                soft.set_paintable(Some(&b.texture()));
+                Some((cut, spec.and_then(|s| live::Live::play(s, &sharp, &dim))))
             });
         }
 
@@ -868,7 +891,7 @@ impl Greeter {
         }
 
         let g = Rc::new(Greeter {
-            ctx, win, layers, clock, scene, minute: RefCell::default(), date, logos,
+            ctx, win, layers, clock, scene, live: RefCell::default(), minute: RefCell::default(), date, logos,
             depth_top: Cell::new(None), depth: Cell::new(0.0), depth_to: Cell::new(0.0),
             sb_operator, sb_wifi, sb_tech, sb_cell, sb_roaming, sb_battery, sb_bolt,
             hint, hint_text, panel, pad_open: Cell::new(!lock_mode), last_touch: Cell::new(Instant::now()),
@@ -893,8 +916,12 @@ impl Greeter {
         if let Some(wallpaper) = wallpaper {
             let w = Rc::downgrade(&g);
             glib::spawn_future_local(async move {
-                let cut = wallpaper.await;
-                if let (Some(g), Some(cut)) = (w.upgrade(), cut) {
+                let (Some((cut, live)), Some(g)) = (wallpaper.await, w.upgrade()) else { return };
+                if let Some(l) = &live {
+                    l.hold(g.pad_open.get());
+                }
+                *g.live.borrow_mut() = live;
+                if let Some(cut) = cut {
                     match &g.scene {
                         Some(s) => s.set_front(depth::Layer::new(cut)),
                         None => g.start_depth(cut),
@@ -1200,6 +1227,13 @@ impl Greeter {
         self.sb_battery.set(level);
     }
 
+    /// Covered by the blurred copy, the animation waits.
+    fn hold_live(&self, held: bool) {
+        if let Some(l) = self.live.borrow().as_ref() {
+            l.hold(held);
+        }
+    }
+
     /// Shows or hides the keypad (lock mode; at login it is always shown).
     /// Each time it opens the PIN keys are shuffled again; hiding drops
     /// what was typed.
@@ -1209,6 +1243,7 @@ impl Greeter {
             return;
         }
         self.pad_open.set(open);
+        self.hold_live(open);
         if open {
             self.finger_off(); // the keys are over the sensor
         } else {
@@ -1346,6 +1381,7 @@ impl Greeter {
         if self.ctx.lock.borrow().is_some() {
             show_session_below(true);
         }
+        self.hold_live(true);
         self.layers.add_css_class("leaving");
         // hyprctl has this long to show the session below
         let (g, start) = (self.clone(), Instant::now() + BLUR);

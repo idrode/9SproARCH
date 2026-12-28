@@ -87,6 +87,78 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 Newest first. What changed, where, and why: what the laptop needs to know.
 
+### 2026-12-28 (night): the fingers in the screen recordings
+
+- User request: a white circle under each finger, a mint trail behind it and a wave as it lifts, so that the video shows the gestures. The plugin draws them (`PhoneTouch.cpp`, "The fingers, drawn while the screen is recorded"; `hyprctl touchshow on|off|state`): it already sees every finger, they are over everything and in the capture, and no program needs to read the touchscreen. The recording's zoom keeps them under the finger and of the same size. Never on the lock screen.
+- `RecordArea.qml`: a button over "Cancelar" turns them on or off for the video, kept in `~/.local/state/nx769j-record-touches` (on at first). `nx769j-record start GEOMETRY [touches]`; `qs ipc call record touches true|false`.
+- What is typed on the on-screen keyboard can be read from the video, passwords too: turn them off for that.
+- Checked with a uinput touchscreen and the videos: tap, swipes, two fingers with the zoom, off, nothing left on the screen after. Not checked: a real finger, landscape.
+
+### 2026-12-28 (night, later): an open app comes back out of its icon
+
+- `Dock.qml`: pinned, the dock stays while an app comes out of its icon or
+  goes into it (it went with the home screen and came back late).
+- `Gestures.qml: overview()`: with no app open it does nothing. The empty
+  overview hid the home screen's icons until it was closed.
+- User request: the reverse of minimising. `Minimise.qml: open()`: the
+  window's picture grows out of the icon touched (dock, home screen, folder,
+  drawer) to its place, the home screen fades, and the workspace changes
+  under it. A swipe up on the way turns it back (`turnBack()`).
+- `DockApps.raise(entry, spot, fresh)` now takes any app that is open, not
+  only the Android ones: the icon brings its last used window. Not kitty,
+  which always opens another one (`alwaysNew`, user request); another window
+  of the rest: "Abrir" in the home screen's app sheet.
+- Plugin: `hyprctl appnow 0x..` (window and workspace at once, no animation)
+  and `appnow ready 0x..` (its tape centred out of sight: Hyprland gives no
+  picture of a window that is off the screen).
+- Tested with simulated touches and recordings, not yet with a finger.
+
+### 2026-12-28 (night): how long until the screen goes off
+
+- Settings > Pantalla > "Apagar la pantalla": 30 s, 1, 2, 5 or 10 min (user request). `ScreenTimeout.qml` (new) asks `scripts/nx769j-idle SECONDS` (new), which keeps the choice in `~/.local/state/nx769j-screen-timeout`, writes hypridle's file from `hypridle.conf` (the template, for 60 s) with every timeout moved alike (dim -10 s, lock, screen off +5 s, suspend +10 s) and starts hypridle again: it reads its file only then.
+- `nx769j.lua` starts the session's hypridle through the same script, or plain hypridle without it.
+- hypridle started again still respects "Pantalla siempre encendida" (it asks logind at start). An app's own inhibitor over D-Bus (ScreenSaver) is forgotten until it asks again.
+- Checked: 30 s dims at 20.2 s and a touch brings the brightness back; kept on, nothing in 27 s; three choices in a row leave one hypridle, with the last. Not checked: the lock and the screen off themselves with a new time, a reboot. IPC: `qs ipc call screentimeout set <seconds> | get`.
+
+### 2026-12-28 (night): quicker minimise, still edges, Android apps back from their icon
+
+- `Minimise.qml`: the flight into the icon takes about a third less (0.32 s
+  instead of 0.45 to get there), user request; same path.
+- Bottom bar, sideways, user request: with no other app on that side nothing
+  moves. `PhoneTouch.cpp` stops the tape at the first / last window (no
+  stiff pull, no bounce), and the app's picture stays with its window
+  (`Gestures.qml: appBeside()`). It was the picture that slid like a shadow.
+- `Gestures.qml`: up a little and then sideways also walks the apps. Below
+  40 px it only moved the picture and changed nothing.
+- `DockApps.raise()`, used by `Dock`, `Home` and `AppDrawer`: the icon of an
+  Android app that is already open focuses its window. Launched again,
+  Droidloom only asks for the focus and Hyprland does not give it.
+- Tested with simulated touches, not yet with a finger.
+
+### 2026-12-28 (evening): the phone's settings, with Hyprland's inside
+
+- `SettingsPanel.qml` (new, takes the place of `HyprMenu.qml`), user request: the panel that opened Hyprland's options is now the whole phone's settings, laid out as Android's: profile; network, devices; screen, sound, wallpaper and theme, Hyprland; battery, storage, security; updates, about. Hyprland's old pages are one level further in (`pages`, each with its `parent`; `keys` + `level` = the way to the one shown). "Restablecer" is only on Hyprland's pages.
+- Every row uses what the shell already had (`Status`, `Sounds`, `ChargeLimit`, `KeepAwake`, `Updates`, `HyprSettings.setHz`). Only storage, the battery's health and the number of fingerprints are asked for here (`probe`).
+- Wi-Fi, Bluetooth, Tailscale and the profile open their own panels over it (`signal ask`, `cover`), growing out of the row, and going back returns to it. In both quick settings `back()` and the focus ring look at the settings last, for that reason.
+- `SwitchRow`, `SliderRow`, `ChoiceRow` take a Hyprland `option`, or a value (`on`, `value`, `current`) and a signal (`toggled`, `moved`, `picked`).
+- IPC: `qs ipc call panel settings | hyprland | page <name>` (names in `pages`; it was a number).
+- `Status.wallpapersAsked()`: the island shows its wallpaper picker.
+- Checked with a uinput touchscreen and screenshots, the three themes and landscape. Not checked: a real finger; "Bloquear ahora", "Instalar" and the USB row were not pressed. Not there yet: adding a fingerprint, the PIN, apps.
+
+### 2026-12-28 (later): the apps go with the finger; the whole way when minimising
+
+- Walking the apps from the bottom edge: sideways at once, or up and then sideways. The plugin moves the scrolling layout's tape itself (`PhoneTouch.cpp`, "The tape under the finger"; the shell only says `tape start DX`), reading the finger frame by frame (1.5 px per px); let go, a spring takes it to the next window with the finger's speed. **The direction is now that of the finger** (left brings the app on the right; it was the other way round).
+- Fullscreen flicker: each step left fullscreen, moved the focus and went back, and Hyprland faded the windows with the wallpaper behind. Now the others in the workspace are made fullscreen too when the walk begins and stay so (three fingers down takes them all out), their fade is skipped, and a workspace rule without gaps, border nor corners holds meanwhile. `focuscolumn` and the two finger column swipe use the same.
+- A frame placed in `render.pre` takes its damage with it: ask for the next one in `doLater`, or the tape stops halfway (it does not show while recording the screen).
+- `Minimise.qml`: the picture is seen all the way to the icon (slower spring, the icon only at the end); a fullscreen app's corners grow as it lifts off. `Status.askHyprland()`: requests over Hyprland's socket, no `hyprctl` process in the middle of a gesture.
+- Checked with a uinput touchscreen, screen recordings and window positions. Not checked: a real finger, landscape.
+
+### 2026-12-28: the bottom bar stays with an app fullscreen
+
+- User request: `NavBar.qml` no longer hides and `Gestures.qml` keeps its bottom strip and pill while `Theme.appFullscreen` (replaces the choice of 2026-12-13). A three-finger fullscreen app is maximized, so it ends above the bar (18 px less) and nothing of it is covered.
+- Plugin (`PhoneTouch.cpp`, patch regenerated): two fingers up / down also pin / unpin the dock over such an app (it loses its own two finger vertical scroll). Only real fullscreen (`FSMODE_FULLSCREEN`) still keeps it.
+- Checked with a uinput touchscreen on two fullscreen kitty windows: scrub both ways, dock in and out, flick to minimise, long swipe to the overview. Not checked: a real finger, an app in real fullscreen.
+
 ### 2026-12-26 (18:20): the lock screen finds the fingerprint again sooner after a sleep (on the phone)
 
 - `rust/nx769j-greeter` (`finger.rs`, `main.rs`): the sensor's service is stopped for each sleep (`nx769j-fp-sleep`); the lock screen took that for an error and waited 5 s before asking again, so people met the PIN. Now it looks every 0.2 s, for 10 s.

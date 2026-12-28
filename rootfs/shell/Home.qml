@@ -453,8 +453,10 @@ Scope {
         list[i] = Object.assign({}, it, { folder: { title: it.folder.title, apps: apps } })
         commit(list)
     }
-    function launch(entry) {
+    // spot: where its icon is, fresh: another window (DockApps.raise)
+    function launch(entry, spot, fresh) {
         if (!entry) return
+        if (DockApps.raise(entry, spot, fresh)) return
         Status.joinWindows()
         if (entry.runInTerminal)
             Quickshell.execDetached({
@@ -1020,7 +1022,10 @@ Scope {
                         if (cell.isWidget && widgetLoader.music) widgetLoader.item.tapped(m.x - 8, m.y - 7)
                         else if (cell.isWidget) Crypto.open(widgetLoader.item ? widgetLoader.item.symbolAt(m.x - 8, m.y - 7) : "")
                         else if (cell.isFolder) root.openFolder(cell.index)
-                        else root.launch(cell.entry)
+                        else {
+                            const at = root.centreOf(root.placeOf(cell.modelData).col, root.placeOf(cell.modelData).row)
+                            root.launch(cell.entry, { x: at.x, y: at.y, s: root.iconSize, home: true })
+                        }
                     }
                 }
             }
@@ -1213,7 +1218,7 @@ Scope {
                     onClicked: {
                         if (held) return
                         if (root.menu) { root.menu = null; return }
-                        root.launch(fi.entry)
+                        root.launch(fi.entry, { x: fi.ex, y: fi.ey, s: Theme.homeIcon })
                         root.closeFolder()
                     }
                 }
@@ -1354,7 +1359,7 @@ Scope {
                                 onClicked: {
                                     const e = root.info
                                     root.info = null
-                                    if (btn.modelData.act === "open") { root.launch(e); if (root.opened >= 0) root.closeFolder() }
+                                    if (btn.modelData.act === "open") { root.launch(e, null, true); if (root.opened >= 0) root.closeFolder() }
                                 }
                             }
                         }

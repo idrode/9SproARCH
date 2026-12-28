@@ -1,6 +1,7 @@
 pragma Singleton
 
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import QtQuick
 
@@ -17,6 +18,29 @@ Singleton {
     id: root
 
     readonly property int max: 4
+
+    // An app that is already open comes back: out of its icon (Minimise.qml),
+    // spot: {x, y, s, home, dock}, where that is. False: it has to be launched.
+    // fresh: another window, if the app can (an Android one cannot). The
+    // terminal always opens another one.
+    readonly property var alwaysNew: ["kitty"]
+    property var riser: null
+    function raise(entry, spot, fresh) {
+        if (!entry || alwaysNew.includes(entry.id) || (fresh && !entry.id.startsWith("droidloom-"))) return false
+        const id = entry.id.toLowerCase(), cls = (entry.startupClass || "").toLowerCase()
+        const age = t => { const f = t.lastIpcObject ? t.lastIpcObject.focusHistoryID : undefined; return f === undefined ? 999 : f }
+        const t = Hyprland.toplevels.values.filter(t => {
+            const app = t.wayland ? t.wayland.appId || "" : ""
+            if (app === "") return false
+            if (app.toLowerCase() === id || app.toLowerCase() === cls) return true
+            const found = DesktopEntries.heuristicLookup(app)
+            return !!found && found.id === entry.id
+        }).sort((a, b) => age(a) - age(b))[0]
+        if (!t) return false
+        if (riser) riser.open(t, spot || null, entry)
+        else Hyprland.dispatch('hl.dsp.focus({ window = "address:0x' + t.address.replace(/^0x/, "") + '" })')
+        return true
+    }
 
     // ── The list ────────────────────────────────────────────────────────
     // The name goes along: Droidloom gives an Android app another id when

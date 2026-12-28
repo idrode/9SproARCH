@@ -13,10 +13,10 @@ index 346d4b2..9a9e704 100644
  	sh $(VERSION_SCRIPT) $@ .
 diff --git a/PhoneTouch.cpp b/PhoneTouch.cpp
 new file mode 100644
-index 0000000..4a2c362
+index 0000000..751d5b9
 --- /dev/null
 +++ b/PhoneTouch.cpp
-@@ -0,0 +1,1533 @@
+@@ -0,0 +1,2101 @@
 +// Phone touch gestures on the windows (RedMagic 9S Pro, 9SproARCH).
 +//
 +// Hyprland only gives touch to the client under the finger. This adds what
@@ -68,8 +68,9 @@ index 0000000..4a2c362
 +//                                         phonetouch>>dock,down|up,low|high
 +//                                         (low: started in the lower half) and
 +//                                         reserves the dock's room, so the
-+//                                         windows shrink above it (not on a
-+//                                         fullscreen app).
++//                                         windows shrink above it (also a
++//                                         fullscreen app, unless it is real
++//                                         fullscreen: a video, a game).
 +//
 +//   two fingers pinched while the screen
 +//   is being recorded ................... zoom of the whole screen, as in a
@@ -81,6 +82,10 @@ index 0000000..4a2c362
 +//                                         to 1x. hyprctl reclens on|off|state,
 +//                                         from the shell (Recorder.qml). Needs
 +//                                         cursor:zoom_detached_camera = false.
++//
++//   * While the screen is recorded, if asked: a circle under each finger, with
++//     a trail behind and a wave as it lifts (hyprctl touchshow on|off|state,
++//     from scripts/nx769j-record).
 +//
 +// While the overview is open it handles touch itself (scrollOverview.cpp).
 +// A touch is passed to the app until a gesture is recognised; then the app
@@ -111,6 +116,12 @@ index 0000000..4a2c362
 +#include <hyprland/src/desktop/view/window/Window.hpp>
 +#include <hyprland/src/layout/LayoutManager.hpp>
 +#include <hyprland/src/layout/target/Target.hpp>
++#include <hyprland/src/layout/space/Space.hpp>
++#include <hyprland/src/layout/algorithm/Algorithm.hpp>
++#include <hyprland/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp>
++#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
++#include <hyprland/src/workspace/HLWorkspace.hpp>
++#include <hyprland/src/config/shared/workspace/WorkspaceRuleManager.hpp>
 +#include <hyprland/src/managers/SeatManager.hpp>
 +#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 +#include <hyprland/src/protocols/core/Seat.hpp>
@@ -127,11 +138,13 @@ index 0000000..4a2c362
 +#include <hyprland/src/pointer/PointerManager.hpp>
 +#include <hyprland/src/output/Monitor.hpp>
 +#include <hyprland/src/render/Renderer.hpp>
++#include <hyprland/src/render/pass/RectPassElement.hpp>
 +#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 +#include <hyprland/protocols/wlr-layer-shell-unstable-v1.hpp>
 +#include <hyprland/src/desktop/view/LayerSurface.hpp>
 +#include <hyprland/src/protocols/LayerShell.hpp>
 +#include <hyprland/src/protocols/core/Compositor.hpp>
++#include <deque>
 +#include <map>
 +#include <ranges>
 +
@@ -152,10 +165,13 @@ index 0000000..4a2c362
 +    SP<IPC::Socket1::SCommand>        g_kselClearCmd;
 +    SP<IPC::Socket1::SCommand>        g_kselTestCmd;
 +    SP<IPC::Socket1::SCommand>        g_focusColCmd;
++    SP<IPC::Socket1::SCommand>        g_tapeCmd;
 +    SP<IPC::Socket1::SCommand>        g_homeNowCmd;
++    SP<IPC::Socket1::SCommand>        g_appNowCmd;
 +    SP<IPC::Socket1::SCommand>        g_textFieldCmd;
 +    SP<IPC::Socket1::SCommand>        g_tapTestCmd;
 +    SP<IPC::Socket1::SCommand>        g_lensCmd;
++    SP<IPC::Socket1::SCommand>        g_showCmd;
 +    SP<IPC::Socket1::SCommand>        g_touchTestCmd;
 +    constexpr double CORNER_PX      = 28.0;  // logical px around a window corner = resize
 +    constexpr double SLOP_PX        = 10.0;  // movement that still counts as "held still"
@@ -432,6 +448,146 @@ index 0000000..4a2c362
 +        return D0 > ZOOM_MIN_PX && D1 > D0 * (1.0 + ZOOM_START);
 +    }
 +
++    // ── The fingers, drawn while the screen is recorded (hyprctl touchshow) ──
++    // Drawn over everything at the end of the frame, so the captures have them.
++    // Positions are "raw" as in the zoom above: under the finger, zoomed or not.
++    constexpr double SHOW_R     = 21;  // px, the circle
++    constexpr int    SHOW_TRAIL = 260; // ms that the trail lasts
++    constexpr int    SHOW_FADE  = 300; // ms to go once lifted
++    using showClock = std::chrono::steady_clock;
++    struct SShown {
++        std::deque<std::pair<showClock::time_point, Vector2D>> path; // the last one: where it is
++        std::optional<showClock::time_point>                   up;
++    };
++    struct SShow {
++        bool                      on = false;
++        std::map<int32_t, SShown> live;
++        std::vector<SShown>       gone; // lifted, fading
++        std::optional<CBox>       last; // what the last frame drew, logical px
++    } SH;
++
++    bool showNow() {
++        return SH.on && !(g_pSessionLockManager && g_pSessionLockManager->isSessionLocked());
++    }
++
++    void showDamage(std::optional<CBox> area) {
++        const auto MON = touchMonitor();
++        if (!MON)
++            return;
++        if (!area || L.z > 1)
++            g_pHyprRenderer->damageMonitor(MON);
++        else
++            g_pHyprRenderer->damageBox(area->copy().expand(4).translate(MON->m_position));
++    }
++
++    CBox showBox(const Vector2D& p) {
++        const double R = SHOW_R * 1.7 + 4;
++        return {p.x - R, p.y - R, 2 * R, 2 * R};
++    }
++
++    CBox showUnion(const CBox& a, const CBox& b) {
++        const double X = std::min(a.x, b.x), Y = std::min(a.y, b.y);
++        return {X, Y, std::max(a.x + a.w, b.x + b.w) - X, std::max(a.y + a.h, b.y + b.h) - Y};
++    }
++
++    void showTouched(const Vector2D& p) {
++        showDamage(SH.last ? showUnion(*SH.last, showBox(p)) : showBox(p));
++    }
++
++    void showDown(ITouch::SDownEvent e, Event::SCallbackInfo&) {
++        const auto MON = touchMonitor();
++        if (!showNow() || L.feeding || !MON)
++            return;
++        const auto P         = e.pos * MON->m_size;
++        SH.live[e.touchID]   = {};
++        SH.live[e.touchID].path.emplace_back(showClock::now(), P);
++        showTouched(P);
++    }
++
++    void showMotion(ITouch::SMotionEvent e, Event::SCallbackInfo&) {
++        const auto MON = touchMonitor();
++        const auto F   = SH.live.find(e.touchID);
++        if (L.feeding || !MON || F == SH.live.end())
++            return;
++        const auto P = e.pos * MON->m_size;
++        F->second.path.emplace_back(showClock::now(), P);
++        showTouched(P);
++    }
++
++    void showLift(int32_t id) {
++        const auto F = SH.live.find(id);
++        if (L.feeding || F == SH.live.end())
++            return;
++        F->second.up = showClock::now();
++        const auto P = F->second.path.back().second;
++        SH.gone.push_back(std::move(F->second));
++        SH.live.erase(F);
++        showTouched(P);
++    }
++
++    void showFrame(const Event::SRenderStageEvent& event) {
++        if (event.stage != RENDER_LAST_MOMENT || (SH.live.empty() && SH.gone.empty()))
++            return;
++        const auto MON = event.monitor;
++        if (!MON || MON != touchMonitor())
++            return;
++        if (!showNow()) {
++            SH.live.clear();
++            SH.gone.clear();
++            SH.last.reset();
++            return;
++        }
++        auto&      ctx = event.context ? event.context->get() : g_pHyprRenderer->context();
++        const auto NOW = showClock::now();
++        const auto MS  = [&](showClock::time_point t) { return std::chrono::duration<double, std::milli>(NOW - t).count(); };
++        std::optional<CBox> area;
++        bool                moving = false;
++
++        const auto disc = [&](const Vector2D& raw, double r, const CHyprColor& c) {
++            const auto   P = lensToWorld(raw) * MON->m_scale;
++            const double R = r / L.z * MON->m_scale;
++            CRectPassElement::SRectData d;
++            d.box   = CBox{P.x - R, P.y - R, 2 * R, 2 * R}.round();
++            d.color = c;
++            d.round = (int)std::round(R);
++            Render::IHyprRenderer::currentPass(ctx).add(makeUnique<CRectPassElement>(d));
++            area = area ? showUnion(*area, showBox(raw)) : showBox(raw);
++        };
++        const auto draw = [&](SShown& f) {
++            const double GONE = f.up ? std::clamp(MS(*f.up) / SHOW_FADE, 0.0, 1.0) : 0;
++            while (f.path.size() > 1 && MS(f.path.front().first) > SHOW_TRAIL)
++                f.path.pop_front();
++            const auto AT = f.path.back().second;
++            // the trail: small discs close to each other, thinner the older
++            Vector2D prev = f.path.front().second;
++            int      n    = 0;
++            for (const auto& [t, p] : f.path) {
++                const double D = (p - prev).size();
++                if (D < 5 && &p != &f.path.back().second)
++                    continue;
++                const double K = 1.0 - std::clamp(MS(t) / SHOW_TRAIL, 0.0, 1.0); // 1 = just now
++                for (double s = 0; s < D && n < 220; s += 3, ++n)
++                    disc(prev + (p - prev) * (s / D), 4 + (SHOW_R - 8) * K, CHyprColor{0.F, 1.F, 0.72F, (float)(0.13 * K * (1 - GONE))});
++                prev = p;
++            }
++            const double R = SHOW_R * (1 + 0.6 * GONE), A = 1 - GONE;
++            disc(AT, R + 2.5, CHyprColor{0.F, 0.F, 0.F, (float)(0.30 * A)});
++            disc(AT, R, CHyprColor{1.F, 1.F, 1.F, (float)(0.62 * A)});
++            moving = moving || f.up || f.path.size() > 1;
++        };
++        std::erase_if(SH.gone, [&](const SShown& f) { return MS(*f.up) >= SHOW_FADE; });
++        for (auto& f : SH.gone)
++            draw(f);
++        for (auto& [id, f] : SH.live)
++            draw(f);
++
++        // the next frame: asked once this one is done (its damage would go with it)
++        const auto WAS = SH.last;
++        SH.last        = area;
++        if (moving || (WAS && !area))
++            g_pEventLoopManager->doLater([] { showDamage(SH.last); });
++    }
++
 +    bool overviewOpen() {
 +        const auto MON = touchMonitor();
 +        return MON && scrollOverviewForMonitor(MON);
@@ -487,11 +643,330 @@ index 0000000..4a2c362
 +        return false;
 +    }
 +
++    // ── The tape under the finger (hyprctl tape) ──────────────────────────
++    // The shell's bottom edge tells when a swipe there turns sideways ("tape
++    // start"); from then on the windows of the workspace follow the finger,
++    // frame by frame, read here from the touch itself. Let go, a spring takes
++    // them to the next window with the finger's speed. Windows are placed at
++    // once in every frame (no animation of Hyprland's running behind), and
++    // never faded: with an app fullscreen Hyprland hides the others, which
++    // showed the wallpaper through them.
++    constexpr double TAPE_GAIN     = 1.5;  // px of the windows per px of the finger
++    constexpr double TAPE_SWITCH   = 40.0; // px moved that already go to the next one
++    constexpr double TAPE_PROJECT  = 0.16; // s of the finger's speed added when it lifts
++    constexpr double TAPE_FREQ     = 17.0; // 1/s, the spring's
++    constexpr double TAPE_DAMP     = 0.92;
++    struct {
++        enum { OFF, FOLLOW, LAND } phase = OFF;
++        PHLWORKSPACEREF           ws;
++        double                    from = 0; // offset when it began
++        double                    x0 = 0;   // the finger then
++        double                    pos = 0;  // offset now, px
++        double                    vel = 0;  // px/s
++        double                    goal = 0;
++        size_t                    start = 0;
++        std::chrono::steady_clock::time_point last;
++        SP<Config::CWorkspaceRule> bare; // no gaps, border nor corners meanwhile
++    } G_TAPE;
++    double                                   g_fingerX = 0;
++    std::vector<std::pair<uint32_t, double>> g_fingerTrack; // ms, x
++
++    Layout::Tiled::CScrollingAlgorithm* tapeAlgo(const PHLWORKSPACE& WS) {
++        if (!WS || !WS->space() || !WS->space()->algorithm() || !WS->space()->algorithm()->tiledAlgo())
++            return nullptr;
++        return dynamic_cast<Layout::Tiled::CScrollingAlgorithm*>(WS->space()->algorithm()->tiledAlgo().get());
++    }
++    PHLWORKSPACE shownWorkspace() {
++        const auto MON = touchMonitor();
++        return MON && !MON->m_activeSpecialWorkspace ? MON->m_activeWorkspace : nullptr;
++    }
++    // the layout's data, through any of its windows
++    SP<Layout::Tiled::SScrollingData> tapeData(const PHLWORKSPACE& WS) {
++        const auto ALGO = tapeAlgo(WS);
++        if (!ALGO)
++            return nullptr;
++        for (const auto& w : Desktop::viewState()->windows()) {
++            if (!Desktop::View::validMapped(w) || w->isFloating() || w->m_workspace != WS)
++                continue;
++            if (const auto TD = ALGO->dataFor(w->layoutTarget()); TD && TD->column)
++                return TD->column->scrollingData.lock();
++        }
++        return nullptr;
++    }
++    double tapeOffsetOf(Layout::Tiled::CScrollingAlgorithm* ALGO, const SP<Layout::Tiled::SScrollingData>& D, size_t i) {
++        const auto U = ALGO->usableArea();
++        return D->controller->calculateStripStart(i, U) - (U.w - D->controller->calculateStripSize(i, U)) / 2.0;
++    }
++    // every window at its place for this offset, now, and none faded
++    void tapePlace(const PHLWORKSPACE& WS, const SP<Layout::Tiled::SScrollingData>& D, double offset) {
++        D->controller->setOffset(offset);
++        D->recalculate(true);
++        for (const auto& w : Desktop::viewState()->windows())
++            if (Desktop::View::validMapped(w) && w->m_workspace == WS)
++                w->presentation().alpha(Desktop::View::WINDOW_ALPHA_FULLSCREEN)->warp();
++        if (const auto MON = WS->m_monitor.lock())
++            g_pHyprRenderer->damageMonitor(MON);
++    }
++    // the tape at that window, at once; focusColumn also brings its workspace
++    void tapeCentre(const PHLWINDOW& W, bool focus) {
++        const auto WS = W->m_workspace;
++        const auto D  = tapeData(WS);
++        if (!D || W->isFloating())
++            return;
++        const auto ALGO = tapeAlgo(WS);
++        const auto TD   = ALGO->dataFor(W->layoutTarget());
++        const auto COL  = TD ? TD->column.lock() : nullptr;
++        const auto IDX  = COL ? D->idx(COL) : -1;
++        if (IDX < 0)
++            return;
++        if (focus)
++            ALGO->focusColumn(COL);
++        tapePlace(WS, D, tapeOffsetOf(ALGO, D, IDX));
++    }
++    PHLWINDOW windowAt(const std::string& command) {
++        const auto AT = command.find("0x");
++        if (AT == std::string::npos)
++            return nullptr;
++        const auto ADDRESS = std::strtoull(command.c_str() + AT, nullptr, 16);
++        for (const auto& w : Desktop::viewState()->windows())
++            if (Desktop::View::validMapped(w) && (uintptr_t)w.get() == ADDRESS)
++                return w;
++        return nullptr;
++    }
++    size_t tapeNearest(Layout::Tiled::CScrollingAlgorithm* ALGO, const SP<Layout::Tiled::SScrollingData>& D, double offset) {
++        size_t best = 0;
++        for (size_t i = 1; i < D->columns.size(); ++i)
++            if (std::abs(tapeOffsetOf(ALGO, D, i) - offset) < std::abs(tapeOffsetOf(ALGO, D, best) - offset))
++                best = i;
++        return best;
++    }
++    // nx769j.lua takes the gaps off a workspace with a fullscreen app, but only
++    // while the app is in the middle: on the way they would come and go, and
++    // the apps with them would change size twice.
++    void tapeBare(const PHLWORKSPACE& WS, bool on) {
++        if (on == (bool)G_TAPE.bare)
++            return;
++        if (on) {
++            Config::CWorkspaceRule R;
++            R.m_workspaceString = WS->addressableName();
++            R.m_gapsIn          = Config::CCssGapData(0);
++            R.m_gapsOut         = Config::CCssGapData(0);
++            R.m_borderSize      = 0;
++            R.m_noRounding      = true;
++            G_TAPE.bare         = Config::workspaceRuleMgr()->add(std::move(R));
++        } else {
++            G_TAPE.bare->setEnabled(false);
++            G_TAPE.bare.reset();
++        }
++        if (WS && WS->space())
++            WS->space()->recheckWorkArea();
++    }
++    // With two fingers on the app they leave, their lifting took the focus
++    // away from the one that came: give it back.
++    bool g_tapeStepped = false;
++    void tapeKeepFocus() {
++        const auto WS = shownWorkspace();
++        if (!g_tapeStepped || G_TAPE.phase != G_TAPE.OFF || Desktop::focusState()->window())
++            return;
++        const auto D = tapeData(WS);
++        if (!D || D->columns.empty())
++            return;
++        const auto   ALGO = tapeAlgo(WS);
++        const double AT   = D->controller->getOffset();
++        ALGO->focusColumn(D->columns[tapeNearest(ALGO, D, AT)]);
++        tapePlace(WS, D, AT);
++    }
++    // at rest
++    void tapeEnd() {
++        G_TAPE.phase  = G_TAPE.OFF;
++        const auto WS = G_TAPE.ws.lock();
++        tapeBare(WS, false);
++        if (const auto D = tapeData(WS); D && !D->columns.empty())
++            tapePlace(WS, D, tapeOffsetOf(tapeAlgo(WS), D, tapeNearest(tapeAlgo(WS), D, G_TAPE.pos)));
++        g_pEventLoopManager->doLater([] { tapeKeepFocus(); });
++    }
++    // A fullscreen app among others that are not: all of them, so that each
++    // comes in with the shape it stays with.
++    void tapeMatchFullscreen(const PHLWORKSPACE& WS) {
++        const auto W = Desktop::focusState()->window();
++        if (!W || W->m_workspace != WS || W->isFloating() || !Fullscreen::controller()->isFullscreen(W))
++            return;
++        tapeBare(WS, true);
++        const auto MODES = Fullscreen::controller()->getFullscreenModes(W);
++        const auto ALL   = Desktop::viewState()->windows();
++        for (const auto& w : std::vector<PHLWINDOW>(ALL.begin(), ALL.end())) {
++            if (w == W || !Desktop::View::validMapped(w) || w->isFloating() || w->m_workspace != WS || Fullscreen::controller()->isFullscreen(w))
++                continue;
++            const auto TD = tapeAlgo(WS)->dataFor(w->layoutTarget());
++            if (!TD || !TD->column || TD->column->targetDatas.size() != 1)
++                continue; // shares its column: it would be taken out of it
++            (void)Config::Actions::fullscreenWindow(MODES.internal, MODES.client, true, w);
++        }
++    }
++    bool tapeBegin() {
++        const auto WS = shownWorkspace();
++        auto       D  = tapeData(WS);
++        if (!D || !D->controller->isPrimaryHorizontal() || D->controller->isReversed())
++            return false;
++        const auto ALGO = tapeAlgo(WS);
++        if (G_TAPE.phase != G_TAPE.OFF && G_TAPE.ws != WS)
++            tapeEnd();
++        if (G_TAPE.phase == G_TAPE.OFF) {
++            G_TAPE.pos = D->controller->getOffset();
++            G_TAPE.vel = 0;
++            const auto COL = ALGO->currentColumn();
++            const auto IDX = COL ? D->idx(COL) : -1;
++            tapeMatchFullscreen(WS);
++            G_TAPE.start = IDX >= 0 ? IDX : tapeNearest(ALGO, D, G_TAPE.pos);
++            tapePlace(WS, D, G_TAPE.pos);
++        } else
++            G_TAPE.start = tapeNearest(ALGO, D, G_TAPE.goal); // caught on its way
++        G_TAPE.ws    = WS;
++        G_TAPE.from  = G_TAPE.pos;
++        G_TAPE.last  = std::chrono::steady_clock::now();
++        return true;
++    }
++    // to a window: it has the focus from now on, the tape is still on its way
++    void tapeLand(size_t i) {
++        const auto WS = G_TAPE.ws.lock();
++        auto       D  = tapeData(WS);
++        if (!D || i >= D->columns.size()) {
++            tapeEnd();
++            return;
++        }
++        const auto ALGO = tapeAlgo(WS);
++        G_TAPE.goal     = tapeOffsetOf(ALGO, D, i);
++        G_TAPE.phase    = G_TAPE.LAND;
++        G_TAPE.last     = std::chrono::steady_clock::now();
++        ALGO->focusColumn(D->columns[i]); // moves the tape too: back to where it is
++        tapePlace(WS, D, G_TAPE.pos);
++    }
++    void tapeFollow() {
++        G_TAPE.x0    = g_fingerX;
++        G_TAPE.phase = G_TAPE.FOLLOW;
++    }
++    void tapeRelease() {
++        if (G_TAPE.phase != G_TAPE.FOLLOW)
++            return;
++        const auto WS = G_TAPE.ws.lock();
++        auto       D  = tapeData(WS);
++        if (!D || D->columns.empty()) {
++            tapeEnd();
++            return;
++        }
++        const auto   ALGO = tapeAlgo(WS);
++        const auto   NOW  = nowMs();
++        std::erase_if(g_fingerTrack, [NOW](const auto& s) { return NOW - s.first > 90; });
++        double v = 0;
++        if (g_fingerTrack.size() > 1)
++            v = -TAPE_GAIN * (g_fingerTrack.back().second - g_fingerTrack.front().second) * 1000.0 / std::max<uint32_t>(16, NOW - g_fingerTrack.front().first);
++        const double LAST = D->columns.size() - 1;
++        const double HERE = tapeNearest(ALGO, D, G_TAPE.pos);
++        double       to   = tapeNearest(ALGO, D, G_TAPE.pos + v * TAPE_PROJECT);
++        to                = std::clamp(to, HERE - 1, HERE + 1);
++        // a short one goes to the next too, unless the finger was coming back
++        const double MOVED = G_TAPE.pos - G_TAPE.from;
++        if (to == (double)G_TAPE.start && std::abs(MOVED) > TAPE_SWITCH && v * (MOVED > 0 ? 1 : -1) > -120)
++            to += MOVED > 0 ? 1 : -1;
++        G_TAPE.vel = std::clamp(v, -5000.0, 5000.0);
++        tapeLand((size_t)std::clamp(to, 0.0, LAST));
++    }
++    // one frame
++    void tapeFrame(PHLMONITOR MON) {
++        if (G_TAPE.phase == G_TAPE.OFF)
++            return;
++        const auto WS = G_TAPE.ws.lock();
++        if (!WS) {
++            tapeEnd();
++            return;
++        }
++        if (WS->m_monitor.lock() != MON)
++            return;
++        auto D = tapeData(WS);
++        if (!D || D->columns.empty() || MON->m_activeWorkspace != WS) {
++            if (G_TAPE.phase == G_TAPE.LAND)
++                G_TAPE.pos = G_TAPE.goal;
++            tapeEnd();
++            return;
++        }
++        const auto   ALGO = tapeAlgo(WS);
++        const auto   NOW  = std::chrono::steady_clock::now();
++        const double DT   = std::clamp(std::chrono::duration<double>(NOW - G_TAPE.last).count(), 0.0, 0.034);
++        G_TAPE.last       = NOW;
++        if (G_TAPE.phase == G_TAPE.FOLLOW) {
++            double       to = G_TAPE.from - (g_fingerX - G_TAPE.x0) * TAPE_GAIN;
++            const double LO = tapeOffsetOf(ALGO, D, 0), HI = tapeOffsetOf(ALGO, D, D->columns.size() - 1);
++            // Past the first / last window nothing moves; coming back, the
++            // finger takes them along again at once.
++            if (const double IN = std::clamp(to, LO, std::max(LO, HI)); IN != to) {
++                to         = IN;
++                G_TAPE.x0  = g_fingerX - (G_TAPE.from - to) / TAPE_GAIN;
++            }
++            G_TAPE.pos = to; // also when it is still: Hyprland may have put them elsewhere
++        } else {
++            for (int i = 0; i < 8; ++i) {
++                const double S = DT / 8;
++                G_TAPE.vel += (TAPE_FREQ * TAPE_FREQ * (G_TAPE.goal - G_TAPE.pos) - 2 * TAPE_DAMP * TAPE_FREQ * G_TAPE.vel) * S;
++                G_TAPE.pos += G_TAPE.vel * S;
++            }
++            // nor bounces past them
++            const double LO = tapeOffsetOf(ALGO, D, 0), HI = tapeOffsetOf(ALGO, D, D->columns.size() - 1);
++            if (const double IN = std::clamp(G_TAPE.pos, LO, std::max(LO, HI)); IN != G_TAPE.pos) {
++                G_TAPE.pos = IN;
++                G_TAPE.vel = 0;
++            }
++            if (std::abs(G_TAPE.goal - G_TAPE.pos) < 0.4 && std::abs(G_TAPE.vel) < 25) {
++                G_TAPE.pos = G_TAPE.goal;
++                tapeEnd();
++                return;
++            }
++        }
++        tapePlace(WS, D, G_TAPE.pos);
++        // This frame takes the damage with it: ask for the next one after it,
++        // or the tape stops halfway when nothing else moves on the screen.
++        if (G_TAPE.phase == G_TAPE.LAND)
++            g_pEventLoopManager->doLater([] {
++                if (const auto M = touchMonitor(); M && G_TAPE.phase == G_TAPE.LAND)
++                    g_pHyprRenderer->damageMonitor(M);
++            });
++    }
++    // one window to a side, without a finger on the tape
++    bool tapeStep(bool right) {
++        if (!tapeBegin())
++            return false;
++        const auto D  = tapeData(G_TAPE.ws.lock());
++        g_tapeStepped = true;
++        tapeLand((size_t)std::clamp((double)G_TAPE.start + (right ? 1 : -1), 0.0, D->columns.size() - 1.0));
++        return true;
++    }
++
++    // Out of fullscreen, and the others the tape put there with it.
++    void leaveFullscreen(const PHLWINDOW& W) {
++        const auto ALL = Desktop::viewState()->windows();
++        for (const auto& w : std::vector<PHLWINDOW>(ALL.begin(), ALL.end()))
++            if (w != W && Desktop::View::validMapped(w) && !w->isFloating() && w->m_workspace == W->m_workspace && Fullscreen::controller()->isFullscreen(w))
++                (void)Config::Actions::fullscreenWindow(Fullscreen::FSMODE_NONE, Fullscreen::FSMODE_NONE, true, w);
++        (void)Config::Actions::fullscreenWindow(Fullscreen::FSMODE_NONE, Fullscreen::FSMODE_NONE, true, W);
++    }
++
++    void tapeFinger(double x) {
++        g_fingerX = x;
++        g_fingerTrack.emplace_back(nowMs(), x);
++        if (g_fingerTrack.size() > 64)
++            g_fingerTrack.erase(g_fingerTrack.begin(), g_fingerTrack.begin() + 32);
++        if (G_TAPE.phase == G_TAPE.FOLLOW)
++            if (const auto MON = touchMonitor())
++                g_pHyprRenderer->damageMonitor(MON); // the next frame moves it
++    }
++
 +    // Focus the next column on one side. Hyprland does not move the focus
 +    // off a fullscreen (or maximized) window: take it out of fullscreen,
 +    // move, and give the new window the same modes, so a fullscreen app
 +    // stays fullscreen while walking the apps.
++    // (The tape does it without leaving fullscreen; this is for other layouts.)
 +    void focusColumn(bool right) {
++        if (tapeStep(right))
++            return;
 +        const auto DIR = right ? Math::DIRECTION_RIGHT : Math::DIRECTION_LEFT;
 +        const auto W   = Desktop::focusState()->window();
 +        if (!W || W->isFloating() || !Fullscreen::controller()->isFullscreen(W)) {
@@ -864,6 +1339,7 @@ index 0000000..4a2c362
 +                }
 +            }
 +        g_lastTouch = toGlobal(e.pos);
++        tapeFinger(g_lastTouch.x);
 +        if (S.mode == eMode::IDLE || info.cancelled)
 +            return;
 +        auto* f = finger(e.touchID);
@@ -945,12 +1421,13 @@ index 0000000..4a2c362
 +                }
 +                // both fingers down / up together (a pinch moves them apart):
 +                // pin / unpin the home dock (the shell reserves its room, the
-+                // windows shrink above it). Not on a fullscreen app: it keeps
-+                // its two finger scroll.
++                // windows shrink above it). A three-finger fullscreen app is
++                // maximized, so it shrinks too; one in real fullscreen would
++                // cover the dock: it keeps its two finger scroll.
 +                const bool VERTICAL = std::abs(DA.y) > DOCK_START_PX && std::abs(DB.y) > DOCK_START_PX && std::abs(DA.y) > 1.5 * std::abs(DA.x) &&
 +                    std::abs(DB.y) > 1.5 * std::abs(DB.x) && (DA.y > 0) == (DB.y > 0);
 +                const PHLWINDOW FSW = a.window ? a.window : Desktop::focusState()->window();
-+                if (VERTICAL && !(FSW && Fullscreen::controller()->isFullscreen(FSW))) {
++                if (VERTICAL && !(FSW && Fullscreen::controller()->getFullscreenModes(FSW).internal == Fullscreen::FSMODE_FULLSCREEN)) {
 +                    stopTimer();
 +                    cancelClientTouch();
 +                    info.cancelled = true;
@@ -1043,7 +1520,7 @@ index 0000000..4a2c362
 +                    // border meanwhile, so it covers the whole screen.
 +                    Config::Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, Fullscreen::FSMODE_FULLSCREEN, true, w);
 +                else if (!UP && FS)
-+                    Config::Actions::fullscreenWindow(Fullscreen::FSMODE_NONE, Fullscreen::FSMODE_NONE, true, w);
++                    leaveFullscreen(w);
 +                else if (!UP)
 +                    Config::Actions::closeWindow(w); // down on a normal window: close it, like Android
 +                return;
@@ -1133,6 +1610,7 @@ index 0000000..4a2c362
 +        if (S.mode == eMode::SWIPE)
 +            if (g_pUnifiedWorkspaceSwipe->isGestureInProgress())
 +                g_pUnifiedWorkspaceSwipe->cancel();
++        tapeRelease();
 +        reset();
 +        T = {};
 +        L.raw.clear();
@@ -1199,12 +1677,17 @@ index 0000000..4a2c362
 +        if (std::ranges::find(T.ids, e.touchID) == T.ids.end())
 +            T.ids.push_back(e.touchID);
 +        T.downs++;
++        g_fingerTrack.clear();
++        if (T.downs == 1)
++            g_tapeStepped = false;
++        tapeFinger(toGlobal(e.pos).x);
 +        onDownImpl(e, info);
 +        g_pEventLoopManager->doLater([] { seqRecordFocus(); });
 +    }
 +
 +    void onUp(ITouch::SUpEvent e, Event::SCallbackInfo& info) {
 +        L.raw.erase(e.touchID);
++        tapeRelease();
 +        onUpImpl(e, info);
 +        if (info.cancelled)
 +            T.ate = true;
@@ -1216,6 +1699,7 @@ index 0000000..4a2c362
 +            g_pEventLoopManager->doLater([clients] { seqSweep(clients); });
 +        }
 +        T = {};
++        g_pEventLoopManager->doLater([] { tapeKeepFocus(); });
 +    }
 +}
 +
@@ -1324,6 +1808,40 @@ index 0000000..4a2c362
 +                                                               return "ok";
 +                                                           },
 +                                                       });
++    // hyprctl appnow [ready] 0x<address>: that window, with its workspace, at its place
++    // at once: the shell's picture of it, grown out of its icon, is over it
++    g_appNowCmd = HyprlandAPI::registerHyprCtlCommand(
++        SCROLLOVERVIEW_HANDLE,
++        IPC::Socket1::SCommand{
++            .name    = "appnow",
++            .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++            .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                const auto MON = touchMonitor();
++                const auto W   = windowAt(r.command);
++                if (!MON || !W)
++                    return "no such window";
++                // first: out of sight, to the middle: Hyprland gives no picture
++                // of a window that is off the screen
++                if (r.command.find("ready") != std::string::npos) {
++                    if (W->m_workspace && W->m_workspace != MON->m_activeWorkspace)
++                        tapeCentre(W, false);
++                    return "ok";
++                }
++                if (G_TAPE.phase != G_TAPE.OFF)
++                    tapeEnd();
++                const auto OLD = MON->m_activeWorkspace;
++                (void)Config::Actions::focus(W);
++                for (const auto& WS : {OLD, MON->m_activeWorkspace}) {
++                    if (!WS)
++                        continue;
++                    WS->m_alpha->warp();
++                    WS->m_renderOffset->warp();
++                }
++                tapeCentre(W, true);
++                g_pHyprRenderer->damageMonitor(MON);
++                return "ok";
++            },
++        });
 +    // hyprctl focuscolumn left|right: the shell's bottom edge scrub; keeps a
 +    // fullscreen app fullscreen (focusColumn)
 +    g_focusColCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
@@ -1338,6 +1856,26 @@ index 0000000..4a2c362
 +                                                                return "ok";
 +                                                            },
 +                                                        });
++    // hyprctl tape start DX: the finger on the shell's bottom edge moves the
++    // windows from now on (DX: px it has gone sideways). Already lifted, a
++    // quick flick: one window that way.
++    g_tapeCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                    IPC::Socket1::SCommand{
++                                                        .name    = "tape",
++                                                        .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++                                                        .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                                                            double dx = 0;
++                                                            if (std::sscanf(r.command.c_str(), "%*s start %lf", &dx) != 1)
++                                                                return "usage: tape start DX";
++                                                            if ((g_pSessionLockManager && g_pSessionLockManager->isSessionLocked()) || overviewOpen())
++                                                                return "no";
++                                                            if (T.ids.size() == 1 && tapeBegin())
++                                                                tapeFollow();
++                                                            else
++                                                                focusColumn(dx < 0); // to the left: the one on the right comes
++                                                            return "ok";
++                                                        },
++                                                    });
 +    // hyprctl textfield: is a text field in use, and where is its caret (the
 +    // shell's "Pegar" bubble in Android apps)
 +    g_textFieldCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
@@ -1411,6 +1949,22 @@ index 0000000..4a2c362
 +                                                            } else if (!r.command.ends_with(" state"))
 +                                                                return "usage: reclens on|off|state|set Z X Y";
 +                                                            return std::format("{} zoom {:.2f} at {:.0f},{:.0f}", L.on ? "on" : "off", L.z, L.cam.x, L.cam.y);
++                                                        },
++                                                    });
++    // hyprctl touchshow on|off|state: the fingers drawn on the screen
++    g_showCmd = HyprlandAPI::registerHyprCtlCommand(SCROLLOVERVIEW_HANDLE,
++                                                    IPC::Socket1::SCommand{
++                                                        .name    = "touchshow",
++                                                        .match   = IPC::Socket1::COMMAND_MATCH_PREFIX,
++                                                        .handler = [](const IPC::Socket1::SRequest& r) -> IPC::Socket1::SResponse {
++                                                            if (r.command.ends_with(" on"))
++                                                                SH.on = true;
++                                                            else if (r.command.ends_with(" off")) {
++                                                                SH = {};
++                                                                showDamage(std::nullopt);
++                                                            } else if (!r.command.ends_with(" state"))
++                                                                return "usage: touchshow on|off|state";
++                                                            return std::format("{} fingers {}", SH.on ? "on" : "off", SH.live.size());
 +                                                        },
 +                                                    });
 +    // hyprctl touchtest down|move|up ID X Y: one step of a finger that is not
@@ -1487,7 +2041,14 @@ index 0000000..4a2c362
 +                                                                                   (void*)g_pSeatManager->m_state.keyboardFocus.lock().get());
 +                                                            },
 +                                                        });
++    // first of all: where the fingers are, before anything moves or keeps a touch
++    g_listeners.push_back(Event::bus()->m_events.input.touch.down.listen(showDown));
++    g_listeners.push_back(Event::bus()->m_events.input.touch.motion.listen(showMotion));
++    g_listeners.push_back(Event::bus()->m_events.input.touch.up.listen([](ITouch::SUpEvent e, Event::SCallbackInfo&) { showLift(e.touchID); }));
++    g_listeners.push_back(Event::bus()->m_events.input.touch.cancel.listen([](ITouch::SCancelEvent e, Event::SCallbackInfo&) { showLift(e.touchID); }));
++    g_listeners.push_back(Event::bus()->m_events.render.stage.listen(showFrame));
 +    g_listeners.push_back(Event::bus()->m_events.input.touch.down.listen(onDown));
++    g_listeners.push_back(Event::bus()->m_events.render.pre.listen(tapeFrame));
 +    // Telegram opened or brought back with the keyboard up from another app:
 +    // it focuses a field by itself, which kept the keyboard there
 +    g_listeners.push_back(Event::bus()->m_events.window.active.listen([](PHLWINDOW w, Desktop::eFocusReason) {
@@ -1504,8 +2065,12 @@ index 0000000..4a2c362
 +void PhoneTouch::exit() {
 +    reset();
 +    lensSet(1, {});
-+    L = {};
-+    for (auto* c : {&g_lensCmd, &g_touchTestCmd}) {
++    L  = {};
++    SH = {};
++    if (G_TAPE.phase != G_TAPE.OFF)
++        tapeEnd();
++    G_TAPE = {};
++    for (auto* c : {&g_lensCmd, &g_showCmd, &g_touchTestCmd, &g_tapeCmd}) {
 +        if (*c)
 +            HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, *c);
 +        c->reset();
@@ -1533,6 +2098,9 @@ index 0000000..4a2c362
 +    if (g_homeNowCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_homeNowCmd);
 +    g_homeNowCmd.reset();
++    if (g_appNowCmd)
++        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_appNowCmd);
++    g_appNowCmd.reset();
 +    if (g_focusColCmd)
 +        HyprlandAPI::unregisterHyprCtlCommand(SCROLLOVERVIEW_HANDLE, g_focusColCmd);
 +    g_focusColCmd.reset();

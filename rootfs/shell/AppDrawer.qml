@@ -130,8 +130,9 @@ PanelWindow {
         onTriggered: drawer.close()
     }
 
-    function launch(entry) {
+    function launch(entry, spot) {
         if (!entry) return
+        if (DockApps.raise(entry, spot)) { close(); return }
         Status.joinWindows()
         // terminal tools (Terminal=true: nvim, yazi, htop...) in a kitty
         // window; the rest as their desktop entry says
@@ -352,6 +353,7 @@ PanelWindow {
                     scale: touch.held ? 1.12 : touch.pressed ? 0.88 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     AppIcon {
+                        id: cellIcon
                         anchors.horizontalCenter: parent.horizontalCenter
                         implicitWidth: Theme.homeIcon
                         icon: cell.modelData.icon
@@ -381,7 +383,10 @@ PanelWindow {
                     property bool held: false
                     pressAndHoldInterval: 380
                     preventStealing: held       // held: the grid does not scroll
-                    onClicked: if (!pull.pulled) drawer.launch(cell.modelData)
+                    onClicked: if (!pull.pulled) {
+                        const p = cellIcon.mapToItem(null, cellIcon.width / 2, cellIcon.height / 2)
+                        drawer.launch(cell.modelData, { x: p.x, y: p.y, s: cellIcon.width })
+                    }
                     onPressAndHold: m => {
                         if (pull.pulled) return
                         const p = mapToItem(null, m.x, m.y)

@@ -8,11 +8,11 @@
 //                                      the laptop's plugin; touch inside it:
 //                                      drag scrolls, tap opens, hold+drag moves)
 //   bottom-left corner, swipe up ..... new workspace (first empty one)
-//   bottom edge, up then sideways .... without letting go: every scrubStep
-//                                      px left / right focuses the window on
-//                                      that side (the columns scroll to show
-//                                      it); let go, you stay there (no
-//                                      overview)
+//   bottom edge, sideways (or up and
+//   then sideways) ................... the apps go with the finger, to the one
+//                                      on that side (the plugin moves them,
+//                                      PhoneTouch.cpp: hyprctl tape); let go,
+//                                      the next one takes its place
 //   (the dock is no longer on this edge: two fingers up in the lower half
 //   of the screen pin it, see Status.dockStep; the floating dock is only
 //   reachable over IPC now, `qs ipc call gestures dock`)
@@ -99,7 +99,8 @@ PanelWindow {
         // nothing: go back to the apps first
         if (!appOpen()) {
             const id = Status.lastAppWorkspace()
-            if (id > 0) Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
+            if (id <= 0) return     // no app at all: it would only hide the home screen
+            Hyprland.dispatch("hl.dsp.focus({ workspace = " + id + " })")
         }
         Hyprland.dispatch('hl.plugin.scrolloverview.overview("toggle all")')
     }
@@ -128,6 +129,7 @@ PanelWindow {
     // the home screen: an empty workspace, which is not one the user asked
     // for (the corner): the next app opens beside the others
     function goHome() {
+        mini.giveUp()
         closeAll()
         Status.goHome()
     }
@@ -144,32 +146,39 @@ PanelWindow {
         return !!(ws && ws.toplevels && ws.toplevels.values.length > 0)
     }
 
+    // another app beside the shown one, on the side a swipe of `dx` brings in
+    function appBeside(dx) {
+        const now = Hyprland.activeToplevel, ws = Hyprland.focusedWorkspace
+        const at = t => t && t.lastIpcObject && t.lastIpcObject.at ? t.lastIpcObject.at[0] : NaN
+        const x = at(now)
+        if (!ws || isNaN(x)) return false
+        return ws.toplevels.values.some(t => t !== now && !(t.lastIpcObject && t.lastIpcObject.floating)
+                                             && (dx > 0 ? at(t) < x : at(t) > x))
+    }
+
     // ── Bottom edge ─────────────────────────────────────────────────────
     readonly property int homeDistance: 40      // px up to count as a swipe
     readonly property real cornerShare: 0.18    // left part = new workspace
-    readonly property int scrubStep: 56         // px sideways per window
+    readonly property int scrubStart: 14        // px sideways that make it a walk through the apps
     // a swipe up shorter than this and quicker than that only minimises
     readonly property int longDistance: 200
     readonly property int quickTime: 350        // ms
 
     Item {
         id: bottomZone
-        // With an app fullscreen the whole bottom edge goes to the app (the
-        // swipe up was not recognised there; user's choice 2026-12-13): only
-        // the two finger swipe sideways (PhoneTouch) walks the apps.
+        // Also with an app fullscreen: the bottom bar (NavBar.qml) keeps its
+        // room there, so it covers nothing of the app.
         readonly property real side: 0
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: root.suspended || Theme.appFullscreen ? 0 : Theme.navHeight
+        height: root.suspended ? 0 : Theme.navHeight
 
         property int corner: 0      // -1 left (new workspace), 0 elsewhere
         property real travel: 0     // px moved up (kept after release)
         property real dx: 0         // px moved sideways
         property bool scrubbing: false  // went up, then sideways: walking the windows
-        property int scrubbed: 0    // windows walked (net, + = right)
-        property real anchorX: 0    // dx of the last step
+        property bool lifted: false     // the app's picture goes with the finger
 
         property bool swiping: false    // a swipe going on, from here or from the dock
-        property bool walked: false     // a scrub step was made
         property double started: 0      // ms, when the swipe began
         property var track: []          // the last 90 ms, for the speed when it lifts
         function speed(k) {             // px/s
@@ -199,54 +208,43 @@ PanelWindow {
             travel = 0
             dx = 0
             scrubbing = false
-            scrubbed = 0
-            walked = false
+            lifted = false
             swiping = true
             started = Date.now()
             track = []
             Hyprland.refreshToplevels()     // where the window is, for minimise()
-            if (c === 0 && root.appOpen()) mini.begin()
         }
         function follow(x, y) {
             travel = y
             dx = x
             const now = Date.now()
             track = track.filter(s => now - s.t < 90).concat([{ t: now, x: x, y: y }])
-            if (corner === 0 && !scrubbing) mini.follow(y, x)
-            scrub()
+            if (!scrubbing && !lifted) {
+                if (Math.abs(x) >= root.scrubStart && Math.abs(x) > 1.2 * y) scrub()
+                else if (corner === 0 && y > 6) { lifted = true; if (root.appOpen()) mini.begin() }
+            } else if (lifted && !scrubbing && Math.abs(x) >= root.scrubStart * 2
+                       && (y >= root.homeDistance || Math.abs(x) > 1.2 * y)) scrub()
+            if (lifted) mini.follow(y, x)
         }
         function finish() {
             if (!swiping) return
             swiping = false
-            // Walked to a window: stay there. A slanted swipe that never
-            // reached the first step is still a swipe up.
-            if (walked || travel <= root.homeDistance) { mini.cancel(); return }
+            if (mini.rising && travel > root.homeDistance) { mini.turnBack(); return }
+            if (scrubbing || travel <= root.homeDistance) { mini.cancel(); return }
             if (corner === -1) root.home()
             else if (travel < root.longDistance && Date.now() - started < root.quickTime && root.appOpen())
                 root.minimise(speed("x"), -speed("y"))
             else { root.overview(); mini.toOverview() }
         }
 
-        // Up past homeDistance first, then each scrubStep px sideways moves
-        // the focus one window that way.
+        // From here on the plugin reads the finger by itself.
         function scrub() {
-            if (corner !== 0) return
-            if (!scrubbing) {
-                if (travel < root.homeDistance || Math.abs(dx) < root.scrubStep / 2) return
-                scrubbing = true
-                mini.drop()
-                anchorX = 0
-                root.dock.hide()
-            }
-            while (dx - anchorX >= root.scrubStep) { step(1); anchorX += root.scrubStep }
-            while (anchorX - dx >= root.scrubStep) { step(-1); anchorX -= root.scrubStep }
-        }
-        function step(dir) {
-            scrubbed += dir
-            walked = true
-            // the plugin's focuscolumn: also from a fullscreen app (Hyprland
-            // keeps the focus there), the next app is made fullscreen
-            Quickshell.execDetached(["hyprctl", "focuscolumn", dir > 0 ? "right" : "left"])
+            if (!root.appOpen()) return
+            corner = 0
+            scrubbing = true
+            mini.drop()
+            root.dock.hide()
+            Status.askHyprland("tape start " + Math.round(dx))
         }
     }
 
@@ -260,7 +258,7 @@ PanelWindow {
         height: Theme.pick(4, 5)
         radius: Theme.r(2)
         color: Theme.edge("#d0d0d0")
-        opacity: root.suspended || Theme.appFullscreen ? 0 : 0.9
+        opacity: root.suspended ? 0 : 0.9
         // scrubbing: it slides with the finger, so the sideways move shows
         x: bottomZone.scrubbing && bottomZone.swiping
            ? Math.max(8, Math.min(parent.width - width - 8, (parent.width - width) / 2 + bottomZone.dx))

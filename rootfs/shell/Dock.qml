@@ -24,7 +24,7 @@ import QtQuick
 //                      tiled windows shrink above it instead of
 //                      covering it. Two fingers up on an app (lower half)
 //                      pin it, two fingers down unpin it (plugin event phonetouch>>dock,
-//                      down|up; not with an app fullscreen). A second
+//                      down|up; not with an app in real fullscreen). A second
 //                      two fingers up hides the status bar and the island
 //                      Status.dockStep: the swipe acts on the half where
 //                      it starts: lower half up / down = dock shown /
@@ -50,9 +50,15 @@ PanelWindow {
     // hides before the room is given back (Status.qml)
     // an icon on its way here from the drawer brings the dock up too
     // as the home screen and the drawer do: terminal tools in a kitty window
-    function launch(entry) {
+    // spot: where its icon is (DockApps.raise)
+    function spotOf(item) {
+        const p = item.mapToItem(null, item.width / 2, item.height / 2)
+        return { x: p.x, y: p.y + originY, s: item.width, dock: true }
+    }
+    function launch(entry, spot) {
         if (!entry) return
         slideTo(0)          // back to the fixed ones, also when the dock stays (pinned)
+        if (DockApps.raise(entry, spot)) return
         Status.joinWindows()
         if (entry.runInTerminal)
             Quickshell.execDetached({
@@ -196,7 +202,7 @@ PanelWindow {
                       duration: 220; easing.type: Easing.OutCubic }
     onShownChanged: {
         // an app on its way to it: whole at once, it only rises (DockApps.reveal)
-        if (shown && !floating && DockApps.reveal < 1) { closeAnim.stop(); openAnim.stop(); plate.p = 1 }
+        if (shown && !floating && !Status.dockShown && DockApps.reveal < 1) { closeAnim.stop(); openAnim.stop(); plate.p = 1 }
         else if (shown) { closeAnim.stop(); openAnim.start() }
         else       { openAnim.stop(); closeAnim.start() }
     }
@@ -249,7 +255,8 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         y: !root.floating ? 0 : root.height - Theme.dockHeight - Theme.dockMargin
         visible: p > 0.001
-        readonly property real come: root.floating ? 1 : DockApps.reveal
+        // pinned, it stays while the home screen goes and comes
+        readonly property real come: root.floating || Status.dockShown ? 1 : DockApps.reveal
         opacity: Math.min(1, p * 2.5) * Math.min(1, come * 1.6)
         transform: [Translate { y: 36 * (1 - plate.come) }, Scale {
             origin.x: plate.width / 2
@@ -328,7 +335,7 @@ PanelWindow {
                         onPositionChanged: m => { const p = at(m); if (held) DockApps.move(p.x, p.y); else swipe.moved(p) }
                         onReleased: { if (held) DockApps.end(); else swipe.release(); held = false }
                         onCanceled: { if (held) DockApps.cancel(); else swipe.cancel(); held = false }
-                        onClicked: { if (swipe.on || swipe.pan) return; root.launch(slot.entry); root.hide() }
+                        onClicked: { if (swipe.on || swipe.pan) return; root.launch(slot.entry, root.spotOf(icon)); root.hide() }
                     }
                 }
             }
@@ -358,6 +365,7 @@ PanelWindow {
                         scale: extraTouch.pressed && !extraSwipe.pan ? 0.85 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         AppIcon {
+                            id: extraIcon
                             anchors.fill: parent
                             visible: !extra.plus
                             icon: extra.entry ? extra.entry.icon : ""
@@ -389,7 +397,7 @@ PanelWindow {
                         onClicked: {
                             if (held || extraSwipe.on || extraSwipe.pan) return
                             if (extra.plus) { choose(); return }
-                            root.launch(extra.entry); root.hide()
+                            root.launch(extra.entry, root.spotOf(extraIcon)); root.hide()
                         }
                     }
                 }

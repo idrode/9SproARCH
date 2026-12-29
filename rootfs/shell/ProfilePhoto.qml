@@ -3,6 +3,8 @@ import Quickshell.Widgets
 import QtQuick
 
 ClippingRectangle {
+    id: photo
+    property color ink: "#ffffff"        // the figure shown without a picture
     readonly property bool ready: img.status === Image.Ready
     radius: Theme.r(width / 2)
     color: "transparent"
@@ -17,5 +19,5 @@ ClippingRectangle {
         smooth: true
     }
     Icon { anchors.centerIn: parent; visible: img.status === Image.Error || img.status === Image.Null
-           text: "person"; font.pixelSize: parent.width * 0.7; color: "#ffffff" }
+           renderType: Text.NativeRendering; text: "person"; font.pixelSize: parent.width * 0.7; color: photo.ink }
 }

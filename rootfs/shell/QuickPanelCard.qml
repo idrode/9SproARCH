@@ -1,5 +1,6 @@
-// Quick settings of the "tarjeta" theme (on trial; the other themes keep
-// QuickPanel.qml). One stage, pulled down like the other:
+// Quick settings of the "tarjeta" and "neo" themes ("negro" keeps
+// QuickPanel.qml): the same panels and movements, black glass cards or white
+// ones with thick lines and hard shadows on cyan. One stage, pulled down like the other:
 //   · a card with the clock, the date under it and, on its last line, the
 //     brightness slider
 //   · under it a plate from side to side: USB · Wi‑Fi · Datos · Tailscale
@@ -182,6 +183,7 @@ PanelWindow {
 
     Item {
         id: pullZone
+        z: Theme.neo ? -2 : 0
         anchors { top: parent.top; right: parent.right }
         width: parent.width - Theme.islandRight(parent.width)
         height: Status.islandOpen ? 0 : Status.barHidden ? Theme.edgePull : Theme.barHeight + 6
@@ -200,6 +202,7 @@ PanelWindow {
     }
     Item {
         id: behind
+        z: Theme.neo ? -2 : 0         // neo: the focus is a shadow, under the cards
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: parent.height - Theme.barHeight * (1 - panel.p1)
         clip: true
@@ -214,11 +217,12 @@ PanelWindow {
             blurMultiplier: 0.6
             blur: panel.p1
         }
-        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.5 * panel.p1 }
+        Rectangle { anchors.fill: parent; color: Theme.pick("#000000", Theme.cyan); opacity: Theme.pick(0.5, 0.82) * panel.p1 }     // neo: the screen shows a little through the cyan
     }
 
     Rectangle {
         id: scrim
+        z: Theme.neo ? -2 : 0
         anchors.fill: parent
         color: "transparent"
         TapHandler {
@@ -233,7 +237,7 @@ PanelWindow {
     }
 
     // the apps with a window, in the order they were opened
-    readonly property int cardWidth: Math.min(width - 16, 560)
+    readonly property int cardWidth: Math.min(width - Theme.pick(16, 32), 560)      // neo: room for the shadows
     readonly property int gap: 14       // between cards
     // a tap on a button of the last row while the panel of another is open
     // goes straight to its own (on the open one.s button, it closes it)
@@ -276,14 +280,15 @@ PanelWindow {
         : soundPanel.isOpen ? soundPanel
         : focusCard && focusCard.visible ? focusCard : clockCard
     readonly property bool low: height < 700       // on its side
-    readonly property int corner: 30
+    readonly property int corner: Theme.r(30)
     readonly property real tileW: (cardWidth - 28 - 30) / 4
     readonly property real tileRatio: low ? 0.5 : 0.62
 
     Binding { target: Theme; property: "cardOpen"; value: panel.shown > 0 }
     Rectangle {       // the wallpaper behind, dimmed for contrast
+        z: Theme.neo ? -2 : 0
         anchors.fill: parent
-        color: "#101012"
+        color: Theme.pick("#101012", "transparent")
         opacity: panel.shown > 0 ? 0.18 * panel.p1 : 0
         visible: opacity > 0
     }
@@ -327,6 +332,7 @@ PanelWindow {
             Rectangle {
                 id: clockCard
                 GlassEdge {}
+                HardShadow { off: 6 }
                 FocusFrame { onTouched: panel.focusCard = clockCard }
                 width: soundRow.width - (soundRow.side + panel.gap) * soundPanel.t - (soundRow.width - panel.square) * panel.drop
                 x: (soundRow.width - width) / 2 * panel.drop
@@ -334,7 +340,7 @@ PanelWindow {
                 height: soundRow.rest + ((panel.low ? 170 : 188) - soundRow.rest) * soundPanel.t + (panel.square - soundRow.rest) * panel.drop
                 y: (soundRow.height - height) / 2 * (1 - panel.drop)
                 radius: panel.corner
-                color: "#e6000000"
+                color: Theme.pick("#e6000000", Theme.white)
 
 
                 // the card.s edge
@@ -342,7 +348,7 @@ PanelWindow {
                     anchors.fill: parent
                     radius: parent.radius
                     color: "transparent"
-                    border { width: 0; color: "transparent" }
+                    border { width: Theme.line(0); color: Theme.ink }
                 }
                 ColumnLayout {
                     id: clockCol
@@ -353,7 +359,7 @@ PanelWindow {
                         Layout.alignment: Qt.AlignHCenter
                         text: Qt.formatDateTime(Status.now, "HH:mm")
                         font.family: Theme.textFont
-                        font.weight: Font.Medium
+                        font.weight: Theme.pick(Font.Medium, Font.Bold)
                         font.pixelSize: panel.low ? 72 : 112
                         color: Theme.qsInk
                     }
@@ -361,7 +367,7 @@ PanelWindow {
                         Layout.alignment: Qt.AlignHCenter
                         text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
                         font.family: Theme.textFont
-                        font.weight: Font.Medium
+                        font.weight: Theme.pick(Font.Medium, Font.Bold)
                         font.pixelSize: 15
                         color: Theme.qsInk
                     }
@@ -380,7 +386,7 @@ PanelWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: Qt.formatDateTime(Status.now, modelData)
                             font.family: Theme.textFont
-                        font.weight: Font.Medium
+                        font.weight: Theme.pick(Font.Medium, Font.Bold)
                             font.pixelSize: panel.low ? 52 : 60
                             color: Theme.qsInk
                         }
@@ -407,8 +413,8 @@ PanelWindow {
                             // open, the right one points back
                             rotation: arrow.modelData < 0 ? 180 : 180 * soundPanel.e
                             ShapePath {
-                                strokeWidth: 3; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
-                                strokeColor: "#b3ffffff"
+                                strokeWidth: Theme.pick(3, 5); capStyle: Theme.pick(ShapePath.RoundCap, ShapePath.SquareCap); joinStyle: Theme.pick(ShapePath.RoundJoin, ShapePath.MiterJoin)
+                                strokeColor: Theme.pick("#b3ffffff", Theme.ink)
                                 fillColor: "transparent"
                                 startX: 3; startY: 3
                                 PathLine { x: 13; y: 13 }
@@ -460,14 +466,15 @@ PanelWindow {
             Rectangle {
                 id: mainCard
                 GlassEdge {}
+                HardShadow { off: 6 }
                 FocusFrame { onTouched: panel.focusCard = mainCard }
                 z: panel.dragFrom >= panel.mainCount ? 1 : 0     // a button shifting across stays on top
                 width: parent.width
                 height: row.implicitHeight + 28
                 opacity: 1 - Math.min(1, panel.drop * 1.6)
                 radius: panel.corner
-                color: "#e6000000"
-                border { width: 0; color: "transparent" }
+                color: Theme.pick("#e6000000", Theme.white)
+                border { width: Theme.line(0); color: Theme.ink }
                 RowLayout {
                     id: row
                     anchors { fill: parent; margins: 14 }
@@ -486,6 +493,7 @@ PanelWindow {
             Rectangle {
                 id: moreCard
                 GlassEdge {}
+                HardShadow { off: 6 }
                 FocusFrame { onTouched: panel.focusCard = moreCard }
                 z: panel.dragFrom >= 0 && panel.dragFrom < panel.mainCount ? 1 : 0
                 width: parent.width
@@ -493,8 +501,8 @@ PanelWindow {
                 visible: panel.more > 0.001
                 opacity: Math.min(1, panel.more * 1.5) * (1 - Math.min(1, panel.drop * 1.6))
                 radius: panel.corner
-                color: "#e6000000"
-                border { width: 0; color: "transparent" }
+                color: Theme.pick("#e6000000", Theme.white)
+                border { width: Theme.line(0); color: Theme.ink }
                 clip: panel.more < 0.999 && !panel.dragOn
                 GridLayout {
                     id: moreGrid
@@ -597,7 +605,7 @@ PanelWindow {
             QuickTile {
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: 24
+                radius: Theme.r(24)
                 iconSize: 32
                 icon: "usb-bold"
                 label: "USB"
@@ -611,7 +619,7 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.wifiButton = wifiTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: 24
+                radius: Theme.r(24)
                 iconSize: 32
                 kind: "white"
                 glyph: Component {
@@ -634,7 +642,7 @@ PanelWindow {
                 id: cellTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: 24
+                radius: Theme.r(24)
                 iconSize: 32
                 kind: "white"
                 glyph: Component {
@@ -657,7 +665,7 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.tsButton = tsTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: 24
+                radius: Theme.r(24)
                 iconSize: 32
                 kind: "vpn"
                 glyph: Component {
@@ -676,7 +684,7 @@ PanelWindow {
             }
         }
         property Component torch: Component {
-            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
                 id: torchTile
                 icon: "flashlight-bold"; label: "Linterna"
                 available: Torch.available
@@ -690,7 +698,7 @@ PanelWindow {
             }
         }
         property Component bt: Component {
-            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
                 id: btTile
                 kind: "white"
                 glyph: Component { BtIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: btTile.ink } }
@@ -702,9 +710,9 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.btButton = btTile
             }
         }
-        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; available: false } }
+        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; available: false } }
         property Component rotation: Component {
-            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
                 id: rotTile
                 glyph: Component { RotateIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: rotTile.ink } }
                 label: "Rotación"
@@ -712,9 +720,9 @@ PanelWindow {
                 onTapped: Status.setRotationLocked(!Status.rotationLocked)
             }
         }
-        property Component alarm: Component { QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8; icon: "alarm-bold"; label: "Alarma"; available: false } }
+        property Component alarm: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8; icon: "alarm-bold"; label: "Alarma"; available: false } }
         property Component record: Component {
-            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
                 icon: "record-bold"; label: "Grabar"
                 active: Recorder.active
                 onTapped: {
@@ -724,7 +732,7 @@ PanelWindow {
             }
         }
         property Component mic: Component {
-            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
                 id: micTile
                 glyph: Component { MicIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: micTile.ink } }
                 label: "Micro"
@@ -733,9 +741,9 @@ PanelWindow {
                 onTapped: Status.setMicMuted(!Status.micMuted)
             }
         }
-        property Component qr: Component { QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8; icon: "qr-bold"; label: "QR"; available: false } }
+        property Component qr: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8; icon: "qr-bold"; label: "QR"; available: false } }
         property Component awake: Component {
-            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
                 id: awakeTile
                 glyph: Component { CupIcon { implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: awakeTile.ink } }
                 label: "Pantalla encendida"
@@ -744,7 +752,7 @@ PanelWindow {
             }
         }
         property Component charge: Component {
-            QuickTile { ratio: panel.tileRatio; radius: 24; iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
                 id: chargeTile
                 glyph: Component { BarGlyph { text: "\u{F0081}"; font.pixelSize: 40; color: chargeTile.ink } }
                 label: "Carga hasta el 80 %"
@@ -769,7 +777,7 @@ PanelWindow {
             id: powerButton
             opacity: Math.max(0, 1 - powerMenu.e * 4)     // it becomes its panel
             square: true
-            radius: 18
+            radius: Theme.r(18)
             anchors.right: parent.right
             size: 60
             ready: lastRow.ready
@@ -779,19 +787,19 @@ PanelWindow {
         QuickRound {
             id: photoButton
             square: true
-            radius: 18
+            radius: Theme.r(18)
             anchors { right: powerButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
             size: 50
             dark: true
             opacity: Math.max(0, 1 - profilePanel.e * 4) * (1 - hyprPanel.e)
             ready: lastRow.ready
             onTapped: profilePanel.open()
-            ProfilePhoto { anchors { fill: parent; margins: 7 } radius: 4 }
+            ProfilePhoto { anchors { fill: parent; margins: 7 } radius: Theme.r(4) }
         }
         QuickRound {
             id: fetchBar
             square: true
-            radius: 18
+            radius: Theme.r(18)
             opacity: Math.max(0, 1 - fetchPanel.e * 4) * (1 - hyprPanel.e)
             anchors.verticalCenter: parent.verticalCenter
             size: 50
@@ -928,7 +936,7 @@ PanelWindow {
         want: panel.focused
         rectOf: it => panel.focusRect(it)
         radius: panel.corner
-        z: 100
+        z: Theme.neo ? -1 : 100
         // not while it slides in
         opacity: Math.max(0, Math.min(1, (panel.p1 - 0.9) * 10))
         visible: panel.shown > 0

@@ -44,7 +44,7 @@ Item {
     property bool square: false
     property real toY: 80
     property real corner: 6
-    function rad(n) { return square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, 26) : Math.min(n, 6) : Theme.r(n) }
 
     // ── the style ───────────────────────────────────────────────────────
     QtObject {
@@ -63,9 +63,9 @@ Item {
         readonly property color badge:         Theme.win("#2effffff", Theme.pick("#3a3a3c", Theme.qsAction))      // round icons
         readonly property color slide:         Theme.win("#00ffb7", Theme.pick(Theme.qsMint, Theme.qsAccent))
         readonly property color primaryText:   Theme.qsMintText
-        readonly property int outer: hp.rad(16)     // corners of a group, and between its rows
-        readonly property int inner: hp.rad(4)
-        readonly property int gap: Theme.pick(2, -3)      // neo: the rows share their black line
+        readonly property int outer: hp.rad(24)     // corners of a group, and between its rows
+        readonly property int inner: hp.rad(8)
+        readonly property int gap: Theme.pick(4, -3)      // neo: the rows share their black line
         readonly property var spatial: [0.42, 1.67, 0.21, 0.9, 1, 1]     // a little bounce
         readonly property var effects: [0.34, 0.8, 0.34, 1, 1, 1]
         readonly property string font: Theme.font
@@ -93,6 +93,28 @@ Item {
         overview:  { title: "Vista general",  hint: "Tamaño, espacio y fondo",               icon: "overview_key", parent: "hyprland", page: overviewPage },
         input:     { title: "Teclado y ratón", hint: "Los que conectes por USB o Bluetooth", icon: "keyboard",     parent: "hyprland", page: inputPage },
     })
+    // each page's icon, as the quick settings' buttons: white what connects,
+    // mint what is the phone's own, dark what is off or only tells
+    function kindOf(key) {
+        switch (key) {
+        case "net":      return Status.wifiPowered || Status.dataOn ? "white" : "dark"
+        case "devices":  return Status.btOn ? "white" : "dark"
+        case "sound":    return Silence.on ? "dark" : "mint"
+        case "screen": case "battery": case "style": return "mint"
+        case "updates":  return Updates.count > 0 ? "mint" : "dark"
+        case "security": case "storage": case "hyprland": return "white"
+        }
+        return "dark"
+    }
+    Component { id: wifiGlyph; WifiIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.wifiPowered; bars: Status.wifiBars(); color: parent ? parent.ink : "white" } }
+    Component { id: cellGlyph; CellIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.cellOn; bars: Status.cellBars(); color: parent ? parent.ink : "white" } }
+    Component { id: btGlyph; BtIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: parent ? parent.ink : "white" } }
+    Component { id: tsGlyph; TailscaleIcon { dot: 9; gap: 5; connecting: Status.tailscaleConnecting; color: parent ? parent.ink : "white" } }
+    Component { id: micGlyph; MicIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: parent ? parent.ink : "white" } }
+    Component { id: cupGlyph; CupIcon { implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: parent ? parent.ink : "white" } }
+    Component { id: turnGlyph; RotateIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: parent ? parent.ink : "white" } }
+    readonly property var glyphs: ({ net: wifiGlyph, devices: btGlyph })
+    signal entering(int lvl)        // the rows of that level come in one by one (Rise.qml)
     // the way to the page shown: one key for each level. The keys past `level`
     // stay, so what goes away is still drawn while it does
     property var keys: ["home", "net", "windows"]
@@ -108,6 +130,7 @@ Item {
         if (key === "home") { level = 0; return }
         keys = p.parent ? ["home", p.parent, key] : ["home", key, keys[2]]
         level = p.parent ? 2 : 1
+        entering(level)
         ;(p.parent ? level2 : level1).contentY = 0
         if (key === "storage" || key === "battery" || key === "security") probe.running = true
     }
@@ -188,6 +211,7 @@ Item {
         editing = ""
         level0.contentY = 0
         isOpen = true
+        entering(0)
         if (!probe.running) probe.running = true
         HyprSettings.refresh()
         closeAnim.stop(); (square ? openEase : openAnim).restart()
@@ -258,8 +282,8 @@ Item {
             color: Theme.qsShadow
             opacity: hp.e
         }
-        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: hp.square ? "#f2000000" : m3.surface
-                    border { width: hp.square ? 1 : Theme.line(1); color: hp.square ? "transparent" : Theme.edge("#333333") } }
+        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: hp.square ? Theme.pick("#f2000000", Theme.white) : m3.surface
+                    border { width: hp.square ? Theme.line(1) : Theme.line(1); color: hp.square ? Theme.edge("transparent") : Theme.edge("#333333") } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
             radius: box.radius
@@ -285,13 +309,19 @@ Item {
                 x: hp.pad; y: content.topY + hp.pad
                 width: content.innerW; height: 48
 
-                Rectangle {
+                Badge {
                     id: lead
-                    width: 44; height: 44; radius: hp.rad(22)
+                    readonly property string key: hp.current
+                    kind: hp.kindOf(key)
+                    glyph: hp.glyphs[key] ?? null
+                    icon: glyph ? "" : hp.pages[key].icon
+                    nerd: glyph || icon ? "" : "\u{F359}"       // Hyprland's own is not in Material Symbols
+                    size: 48
                     anchors.verticalCenter: parent.verticalCenter
-                    color: m3.badge
-                    border { width: Theme.line(0); color: Theme.ink }
-                    PageIcon { anchors.centerIn: parent; key: hp.current; font.pixelSize: 25 }
+                    // a new page: it pops up again
+                    onKeyChanged: leadRise.restart()
+                    Rise { id: leadRise; item: lead; wait: 40 }
+                    Connections { target: hp; function onEntering(l) { if (l === 0) leadRise.restart() } }
                 }
                 Item {
                     anchors { left: lead.right; leftMargin: 14; right: parent.right; top: parent.top; bottom: parent.bottom }
@@ -356,6 +386,7 @@ Item {
         clip: true
         Loader {
             id: loader
+            readonly property int lvl: lv.index
             width: lv.width
             sourceComponent: hp.pages[hp.keys[lv.index]].page
         }
@@ -392,6 +423,7 @@ Item {
             SwitchRow {
                 id: wifiRow
                 title: "Wi‑Fi"
+                glyph: wifiGlyph; kind: "white"
                 hint: !on ? "Apagado" : Status.wifi ? hp.ssid(Status.wifi.ssid) : "Sin conectar"
                 on: Status.wifiPowered
                 more: true
@@ -401,6 +433,7 @@ Item {
             SwitchRow {
                 visible: Status.dataSwitch
                 title: "Datos móviles"
+                glyph: cellGlyph; kind: "white"
                 hint: Status.cell && Status.cell.operator ? Status.cell.operator + (Status.cell.tech ? " · " + String(Status.cell.tech).toUpperCase() : "") : "Cuando no hay Wi‑Fi"
                 on: Status.dataOn
                 onToggled: v => Status.setData(v)
@@ -412,6 +445,7 @@ Item {
             SwitchRow {
                 id: tsRow
                 title: "Tailscale"
+                glyph: tsGlyph
                 hint: Status.tailscaleConnecting ? "Conectando…" : on ? "Conectado" : "Desconectado"
                 on: Status.tailscaleUp || Status.tailscaleConnecting
                 more: true
@@ -426,6 +460,7 @@ Item {
             SwitchRow {
                 id: btRow
                 title: "Bluetooth"
+                glyph: btGlyph; kind: "white"
                 hint: !on ? "Apagado" : Status.btDevice ? Status.btDevice.name : "Sin dispositivos conectados"
                 on: Status.btOn
                 more: true
@@ -439,7 +474,7 @@ Item {
                 id: usbRow
                 property bool copied: false
                 Timer { id: copiedOff; interval: 2000; onTriggered: usbRow.copied = false }
-                icon: "usb"; title: Status.usbLinked ? "Conectado a un ordenador" : "Sin conectar a un ordenador"
+                icon: "usb"; kind: Status.usbLinked ? "mint" : "dark"; title: Status.usbLinked ? "Conectado a un ordenador" : "Sin conectar a un ordenador"
                 hint: copied ? "Copiada" : Status.usbLinked ? "Toca para copiar la orden de SSH" : "Con el cable, el teléfono se abre por SSH"
                 enabled: Status.usbLinked
                 plain: true
@@ -450,17 +485,18 @@ Item {
     Component { id: soundPage; Page {
         Section { text: "Volumen" }
         Group {
-            VolumeRow { title: "Multimedia"; kind: "media" }
-            VolumeRow { title: "Llamadas"; kind: "call" }
-            VolumeRow { title: "Tono de llamada"; kind: "ring" }
-            VolumeRow { title: "Avisos"; kind: "notif" }
-            VolumeRow { title: "Alarma"; kind: "alarm" }
+            VolumeRow { title: "Multimedia"; what: "media"; icon: "music_note" }
+            VolumeRow { title: "Llamadas"; what: "call"; icon: "call"; kind: "white" }
+            VolumeRow { title: "Tono de llamada"; what: "ring"; icon: "ring_volume"; kind: "white" }
+            VolumeRow { title: "Avisos"; what: "notif"; icon: "notifications"; kind: "white" }
+            VolumeRow { title: "Alarma"; what: "alarm"; icon: "alarm"; kind: "white" }
         }
         Section { text: "Silencio y micrófono" }
         Group {
-            InfoRow { title: "Interruptor lateral"; hint: Silence.on ? "En silencio: llamadas y avisos no suenan" : "Con sonido" }
+            InfoRow { icon: Silence.on ? "notifications_off" : "notifications_active"; kind: Silence.on ? "dark" : "mint"; title: "Interruptor lateral"; hint: Silence.on ? "En silencio: llamadas y avisos no suenan" : "Con sonido" }
             SwitchRow {
                 visible: Status.source !== null
+                glyph: micGlyph
                 title: "Micrófono"; hint: on ? "Las apps pueden oír" : "Silenciado para todas las apps"
                 on: !Status.micMuted
                 onToggled: v => Status.setMicMuted(!v)
@@ -470,7 +506,7 @@ Item {
     Component { id: batteryPage; Page {
         Group {
             Row_ {
-                implicitHeight: 118
+                implicitHeight: 126
                 Text {
                     x: 20; y: 14
                     text: Status.batteryPct + " %"
@@ -493,6 +529,7 @@ Item {
         Section { text: "Carga" }
         Group {
             SwitchRow {
+                icon: "battery_charging_80"
                 title: "Cargar solo hasta el 80 %"; hint: "Cuida la batería si pasa mucho tiempo enchufado"
                 on: ChargeLimit.on
                 onToggled: v => ChargeLimit.set(v)
@@ -501,20 +538,21 @@ Item {
         Section { text: "Estado" }
         Group {
             InfoRow {
+                icon: "bolt"
                 title: Status.charging ? "Entra" : "Consumo"
                 value: Status.battery ? Math.abs(Status.battery.changeRate).toFixed(1).replace(".", ",") + " W" : ""
             }
-            InfoRow { visible: hp.cell !== null; title: "Temperatura"; value: hp.cell ? hp.cell.temp.toFixed(1).replace(".", ",") + " °C" : "" }
-            InfoRow { visible: hp.cell !== null; title: "Capacidad"
+            InfoRow { visible: hp.cell !== null; icon: "thermostat"; title: "Temperatura"; value: hp.cell ? hp.cell.temp.toFixed(1).replace(".", ",") + " °C" : "" }
+            InfoRow { visible: hp.cell !== null; icon: "battery_full"; title: "Capacidad"
                       hint: hp.cell ? Math.round(hp.cell.full) + " de " + Math.round(hp.cell.design) + " mAh de fábrica" : ""
                       value: hp.cell && hp.cell.design > 0 ? Math.round(100 * hp.cell.full / hp.cell.design) + " %" : "" }
-            InfoRow { visible: hp.cell !== null; title: "Ciclos de carga"; value: hp.cell ? hp.cell.cycles : "" }
+            InfoRow { visible: hp.cell !== null; icon: "autorenew"; title: "Ciclos de carga"; value: hp.cell ? hp.cell.cycles : "" }
         }
     } }
     Component { id: storagePage; Page {
         Group {
             Row_ {
-                implicitHeight: 118
+                implicitHeight: 126
                 Text {
                     x: 20; y: 14
                     text: hp.disk ? hp.size(hp.disk.free) : "…"
@@ -534,10 +572,11 @@ Item {
         Section { text: "Qué ocupa" }
         Group {
             Repeater {
-                model: [["photos", "Imágenes"], ["videos", "Vídeos"], ["downloads", "Descargas"], ["music", "Música"], ["packages", "Paquetes descargados"]]
+                model: [["photos", "Imágenes", "image"], ["videos", "Vídeos", "movie"], ["downloads", "Descargas", "download"], ["music", "Música", "music_note"], ["packages", "Paquetes descargados", "deployed_code"]]
                 InfoRow {
                     required property var modelData
                     title: modelData[1]
+                    icon: modelData[2]
                     value: hp.disk && hp.disk[modelData[0]] !== undefined ? hp.size(hp.disk[modelData[0]]) : "…"
                 }
             }
@@ -545,15 +584,15 @@ Item {
     } }
     Component { id: securityPage; Page {
         Group {
-            NavRow { icon: "lock"; title: "Bloquear ahora"; hint: "Se abre con la huella o el PIN"; plain: true
+            NavRow { icon: "lock"; kind: "white"; title: "Bloquear ahora"; hint: "Se abre con la huella o el PIN"; plain: true
                      onClicked: hp.ask("lock", null) }
-            InfoRow { visible: hp.fingers >= 0; title: "Huellas guardadas"; value: hp.fingers }
+            InfoRow { visible: hp.fingers >= 0; icon: "fingerprint"; title: "Huellas guardadas"; value: hp.fingers }
         }
     } }
     Component { id: updatesPage; Page {
         Group {
             NavRow {
-                icon: "refresh"; plain: true
+                icon: "refresh"; kind: "white"; plain: true
                 title: Updates.checking ? "Buscando…" : "Buscar ahora"
                 enabled: !Updates.checking
                 hint: Updates.error || (Updates.checked > 0 ? "Última vez: " + Qt.formatDateTime(new Date(Updates.checked * 1000), "d/M/yyyy, HH:mm") : "Aún no se ha buscado")
@@ -561,7 +600,7 @@ Item {
             }
             NavRow {
                 visible: Updates.count > 0
-                icon: "system_update"; title: "Instalar"; hint: Updates.title(Updates.count)
+                icon: "download"; kind: "mint"; title: "Instalar"; hint: Updates.title(Updates.count)
                 onClicked: hp.ask("updates", null)
             }
         }
@@ -586,6 +625,10 @@ Item {
                         ?? modelData.k.replace(/^Disk/, "Disco").replace(/^Display/, "Pantalla").replace(/^Local IP/, "Dirección local")
                     hint: modelData.v
                     wrap: true
+                    icon: ({ OS: "deployed_code", Host: "smartphone", Kernel: "memory", Uptime: "schedule", Packages: "package_2",
+                             Shell: "terminal", Display: "smartphone", WM: "select_window", CPU: "developer_board", GPU: "view_in_ar",
+                             Memory: "memory_alt", Swap: "swap_horiz", Battery: "battery_full", Locale: "translate" })[modelData.k]
+                        ?? (/^Disk/.test(modelData.k) ? "hard_drive" : "info")
                 }
             }
         }
@@ -594,7 +637,7 @@ Item {
     Component { id: themePage; Page {
         spacing: 14
         Group {
-            NavRow { icon: "wallpaper"; title: "Fondo de pantalla"; hint: "Elegir entre tus imágenes"
+            NavRow { icon: "wallpaper"; kind: "mint"; title: "Fondo de pantalla"; hint: "Elegir entre tus imágenes"
                      onClicked: hp.ask("wallpapers", null) }
         }
         ThemeChoice { key: "negro"; title: "Negro"; hint: "Negro OLED, esquinas redondas y menta" }
@@ -637,12 +680,12 @@ Item {
         Preview {}
         Section { text: "Movimiento y profundidad" }
         Group {
-            SwitchRow { title: "Animaciones"; hint: "Al abrir, cerrar y cambiar de ventana"; option: "animations.enabled" }
-            SwitchRow { title: "Sombras"; hint: "Alrededor de las ventanas"; option: "decoration.shadow.enabled" }
+            SwitchRow { icon: "animation"; title: "Animaciones"; hint: "Al abrir, cerrar y cambiar de ventana"; option: "animations.enabled" }
+            SwitchRow { icon: "layers"; title: "Sombras"; hint: "Alrededor de las ventanas"; option: "decoration.shadow.enabled" }
         }
         Section { text: "Desenfoque" }
         Group {
-            SwitchRow { id: blurRow; title: "Desenfoque"; hint: "Detrás de lo transparente"; option: "decoration.blur.enabled" }
+            SwitchRow { id: blurRow; icon: "blur_on"; title: "Desenfoque"; hint: "Detrás de lo transparente"; option: "decoration.blur.enabled" }
             SliderRow { visible: blurRow.on; title: "Radio"; option: "decoration.blur.size"; min: 1; max: 12; unit: "px" }
             SliderRow { visible: blurRow.on; title: "Pasadas"; option: "decoration.blur.passes"; min: 1; max: 4 }
         }
@@ -656,12 +699,13 @@ Item {
         Group {
             SliderRow { title: "Tamaño"; option: "plugin.scrolloverview.scale"; min: 0.3; max: 0.8; step: 0.05; percent: true }
             SliderRow { title: "Espacio entre escritorios"; option: "plugin.scrolloverview.workspace_gap"; max: 150; step: 5; unit: "px" }
-            SwitchRow { title: "Fondo desenfocado"; option: "plugin.scrolloverview.blur" }
+            SwitchRow { icon: "blur_on"; title: "Fondo desenfocado"; option: "plugin.scrolloverview.blur" }
         }
     } }
     Component { id: screenPage; Page {
         Group {
             SliderRow {
+                icon: "brightness_6"
                 title: "Brillo"; min: 0.01; max: 1; step: 0.01; percent: true
                 value: Status.brightness
                 onMoved: v => Status.setBrightness(v)
@@ -683,6 +727,7 @@ Item {
                 onPicked: v => ScreenTimeout.set(v)
             }
             SwitchRow {
+                glyph: cupGlyph
                 title: "Pantalla siempre encendida"; hint: "No se apaga ni se bloquea sola"
                 on: KeepAwake.on
                 onToggled: v => KeepAwake.set(v)
@@ -691,6 +736,7 @@ Item {
         Gap {}
         Group {
             SwitchRow {
+                glyph: turnGlyph
                 title: "Girar la pantalla"; hint: on ? "Sigue la posición del teléfono" : "Siempre en vertical"
                 on: !Status.rotationLocked
                 onToggled: v => Status.setRotationLocked(!v)
@@ -713,7 +759,7 @@ Item {
     component Title: Text {
         anchors.verticalCenter: parent.verticalCenter
         color: m3.text
-        font { family: m3.font; pixelSize: 22; weight: Font.Medium }
+        font { family: m3.font; pixelSize: 26; weight: Font.Medium }
     }
     component Section: Text {
         Layout.leftMargin: 8
@@ -755,24 +801,45 @@ Item {
         Behavior on topLeftRadius { Spatial {} }
         Behavior on bottomLeftRadius { Spatial {} }
         color: pressed ? m3.rowPressed : m3.row
+        // coming in, one after another: a small slide up while it shows
+        property real k: 1
+        property real dim: 1
+        opacity: dim * Math.max(0, Math.min(1, k))
+        transform: Translate { y: 22 * (1 - row.k) }
+        function place() {              // which one it is, from the top of its page
+            const page = parent ? parent.parent : null
+            let n = 0
+            if (!page) return 0
+            for (const g of page.children) {
+                for (const r of g.children) {
+                    if (r === row) return n
+                    if (r.isRow) n++
+                }
+            }
+            return n
+        }
+        Rise { id: rowRise; item: row }
+        Connections {
+            target: hp
+            function onEntering(l) {
+                const page = row.parent ? row.parent.parent : null
+                if (!page || !page.parent || page.parent.lvl !== l) return
+                rowRise.order = row.place()
+                rowRise.restart()
+            }
+        }
         border { width: Theme.line(0); color: Theme.ink }
         Behavior on color { Fade {} }
     }
-    component PageIcon: Icon {      // Hyprland's own is not in Material Symbols
-        property string key
-        readonly property string name: hp.pages[key].icon
-        text: name || "\u{F359}"
-        font.family: name ? Theme.icons : bar.font.family
-        color: m3.text
-        BarGlyph { id: bar; visible: false }
-    }
     component Bar: Rectangle {
+        id: bk
         property real frac: 0
+        readonly property real k: parent ? parent.k : 1      // it fills as the row comes in
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 20; rightMargin: 20; bottomMargin: 20 }
-        height: 14; radius: hp.rad(7)
+        height: 22; radius: hp.rad(11)
         color: m3.secondary
         border { width: Theme.line(0); color: Theme.ink }
-        Rectangle { width: Math.max(parent.height, parent.width * Math.min(1, parent.frac)); height: parent.height; radius: parent.radius
+        Rectangle { width: Math.max(parent.height, parent.width * Math.min(1, parent.frac) * Math.max(0, Math.min(1, bk.k))); height: parent.height; radius: parent.radius
                     color: m3.slide; border { width: Theme.line(0); color: Theme.ink } }
     }
     // Nothing to touch: a name with its value at the right, or under it
@@ -780,10 +847,17 @@ Item {
         id: inf
         property var value: ""
         property bool wrap: false
-        implicitHeight: Math.max(52, infTexts.implicitHeight + 24)
+        property string icon
+        property string kind: "dark"
+        implicitHeight: Math.max(icon !== "" ? 66 : 52, infTexts.implicitHeight + 24)
+        Badge {
+            visible: inf.icon !== ""
+            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+            size: 42; icon: inf.icon; kind: inf.kind; k: inf.k
+        }
         Texts {
             id: infTexts
-            anchors { left: parent.left; leftMargin: 20; right: infValue.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: inf.icon !== "" ? 70 : 20; right: infValue.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
             title: inf.title; hint: inf.hint; wrap: inf.wrap
         }
         Text {
@@ -795,14 +869,15 @@ Item {
         }
     }
     component VolumeRow: SliderRow {
-        property string kind
+        property string what
         max: 1; step: 0.01; percent: true
-        value: Sounds.level(kind)
-        onMoved: v => Sounds.set(kind, v)
-        onReleased: Sounds.toAndroid(kind)
+        value: Sounds.level(what)
+        onMoved: v => Sounds.set(what, v)
+        onReleased: Sounds.toAndroid(what)
     }
     component Texts: Column {
         property bool wrap: false
+        property bool big: false
         property string title
         property string hint
         spacing: 2
@@ -811,7 +886,7 @@ Item {
             text: parent.title
             color: m3.text
             elide: Text.ElideRight
-            font { family: m3.font; pixelSize: 16; weight: Font.Medium }
+            font { family: m3.font; pixelSize: parent.big ? 21 : 16; weight: Font.Medium }
         }
         Text {
             width: parent.width
@@ -831,22 +906,25 @@ Item {
         property bool photo: false      // the user's picture instead
         property bool plain: false      // it does something, no page behind
         signal clicked()
-        implicitHeight: 72
-        opacity: enabled || !plain ? 1 : 0.55
+        property string kind: "dark"
+        implicitHeight: photo ? 88 : 74
+        dim: enabled || !plain ? 1 : 0.55
         pressed: navTap.pressed
-        Rectangle {
+        Badge {
             id: badge
-            anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-            width: 42; height: 42; radius: hp.rad(21)
-            color: m3.badge
-            border { width: Theme.line(0); color: Theme.ink }
-            Icon { visible: nav.icon !== ""; anchors.centerIn: parent; text: nav.icon; font.pixelSize: 23; color: m3.text }
-            Loader { active: nav.key !== ""; anchors.centerIn: parent; sourceComponent: PageIcon { key: nav.key; font.pixelSize: 23 } }
-            Loader { active: nav.photo; anchors.fill: parent; sourceComponent: ProfilePhoto { radius: badge.radius } }
+            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+            size: nav.photo ? 62 : 48
+            k: nav.k
+            pressed: navTap.pressed
+            kind: nav.key !== "" ? hp.kindOf(nav.key) : nav.kind
+            glyph: hp.glyphs[nav.key] ?? null
+            icon: glyph || nav.photo ? "" : nav.key !== "" ? hp.pages[nav.key].icon : nav.icon
+            nerd: nav.key !== "" && !glyph && !icon ? "\u{F359}" : ""        // Hyprland's
+            Loader { active: nav.photo; anchors.fill: parent; sourceComponent: ProfilePhoto { radius: badge.radius; ink: badge.ink } }
         }
         Texts {
             anchors { left: badge.right; leftMargin: 14; right: arrow.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-            title: nav.title; hint: nav.hint
+            title: nav.title; hint: nav.hint; big: nav.photo
         }
         Icon {
             id: arrow
@@ -863,13 +941,27 @@ Item {
         property string option
         property bool on: HyprSettings.values[option] === true
         property bool more: false       // a tap on its name opens something; only the switch switches
+        property string icon            // with one: mint or white (kind) when it is on
+        property Component glyph: null
+        property string kind: "mint"
+        readonly property bool marked: icon !== "" || glyph !== null
         signal toggled(bool v)
         signal opened()
         onToggled: v => { if (option !== "") HyprSettings.set(option, v) }
-        implicitHeight: hint === "" ? 60 : 72
+        implicitHeight: hint === "" && !marked ? 60 : 74
         pressed: swTap.pressed
+        Badge {
+            id: swBadge
+            visible: sw.marked
+            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+            size: 48
+            icon: sw.icon; glyph: sw.glyph
+            kind: sw.on ? sw.kind : "dark"
+            k: sw.k
+            pressed: swTap.pressed
+        }
         Texts {
-            anchors { left: parent.left; leftMargin: 20; right: swTrack.left; rightMargin: sw.more ? 28 : 16; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: sw.marked ? 76 : 20; right: swTrack.left; rightMargin: sw.more ? 28 : 16; verticalCenter: parent.verticalCenter }
             title: sw.title; hint: sw.hint
         }
         Rectangle {
@@ -1120,15 +1212,27 @@ Item {
         property real step: 1
         property bool percent: false
         property string unit: ""
+        property string icon            // with one, at its left
+        property string kind: "mint"
+        readonly property real inset: icon !== "" ? 78 : 20
         property real value: HyprSettings.num(option, min)
         signal moved(real v)
         signal released()
         onMoved: v => { if (option !== "") HyprSettings.set(option, v) }
         readonly property real frac: Math.max(0, Math.min(1, (value - min) / (max - min)))
-        implicitHeight: 92
+        implicitHeight: 96
 
+        Badge {
+            visible: sl.icon !== ""
+            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+            size: 48
+            icon: sl.icon
+            kind: Math.round(sl.frac * 100) > 0 ? sl.kind : "dark"
+            k: sl.k
+            pressed: drag.sliding
+        }
         Texts {
-            anchors { left: parent.left; leftMargin: 20; right: num.left; rightMargin: 8; top: parent.top; topMargin: 14 }
+            anchors { left: parent.left; leftMargin: sl.inset; right: num.left; rightMargin: 8; top: parent.top; topMargin: 14 }
             title: sl.title
         }
         Text {
@@ -1141,24 +1245,24 @@ Item {
         }
         Item {
             id: track
-            anchors { left: parent.left; right: parent.right; leftMargin: 20; rightMargin: 20
+            anchors { left: parent.left; right: parent.right; leftMargin: sl.inset; rightMargin: 20
                       bottom: parent.bottom; bottomMargin: 10 }
-            height: 40
-            readonly property real hx: sl.frac * (width - 4)       // left of the handle's place
+            height: 42
+            readonly property real hx: sl.frac * Math.min(1, Math.max(0, sl.k)) * (width - 4)       // left of the handle's place
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, track.hx - 6); height: 20
+                width: Math.max(0, track.hx - 6); height: 28
                 visible: width > 2
-                topLeftRadius: hp.rad(8); bottomLeftRadius: topLeftRadius; topRightRadius: hp.rad(2); bottomRightRadius: topRightRadius
+                topLeftRadius: Math.min(hp.rad(14), width / 2); bottomLeftRadius: topLeftRadius; topRightRadius: hp.rad(4); bottomRightRadius: topRightRadius
                 color: m3.slide
                 border { width: Theme.line(0); color: Theme.ink }
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 x: track.hx + 10
-                width: Math.max(0, track.width - x); height: 20
+                width: Math.max(0, track.width - x); height: 28
                 visible: width > 2
-                topLeftRadius: hp.rad(2); bottomLeftRadius: topLeftRadius; topRightRadius: hp.rad(8); bottomRightRadius: topRightRadius
+                topLeftRadius: hp.rad(4); bottomLeftRadius: topLeftRadius; topRightRadius: Math.min(hp.rad(14), width / 2); bottomRightRadius: topRightRadius
                 color: m3.secondary
                 border { width: Theme.line(0); color: Theme.ink }
                 Rectangle {
@@ -1171,7 +1275,7 @@ Item {
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 x: track.hx + 2 - width / 2
-                width: Theme.neo ? 6 : drag.sliding ? 2 : 4; height: 36; radius: hp.rad(width / 2)
+                width: Theme.neo ? 6 : drag.sliding ? 2 : 4; height: 42; radius: hp.rad(width / 2)
                 Behavior on width { Spatial {} }
                 color: Theme.edge(m3.primary)
             }

@@ -17,8 +17,17 @@ Item {
     readonly property var r: GitHub.repo
     readonly property int work: GitHub.prs.length + GitHub.reviews.length + GitHub.issues.length
     function go(url) { GitHub.browse(url); page.leave() }
-    onActiveChanged: if (active) GitHub.load(false)
-    Component.onCompleted: if (active) GitHub.load(false)
+    // the rows come in one by one (Rise.qml) as the page shows or changes, not
+    // when GitHub answers again with the same: `fresh` for a while after a touch
+    signal entering()
+    property bool fresh: false
+    function freshen(ms) { fresh = true; staleTimer.interval = ms; staleTimer.restart() }
+    Timer { id: staleTimer; onTriggered: page.fresh = false }
+    function arrive() { freshen(GitHub.user ? 500 : 6000); entering(); GitHub.load(false) }
+    function goTab(i) { if (i === tab) return; freshen(400); tab = i }
+    function openRepo(r) { freshen(6000); GitHub.openRepo(r) }
+    onActiveChanged: if (active) arrive()
+    Component.onCompleted: if (active) arrive()
     onTabChanged: flick.contentY = 0
     onRChanged: flick.contentY = 0
 
@@ -28,20 +37,23 @@ Item {
     // ── Who, or which repository ────────────────────────────────────────
     Item {
         id: head
-        width: parent.width; height: 52
-        Round { id: backKey; visible: !!page.r; anchors.verticalCenter: parent.verticalCenter; icon: "arrow_back"; onTapped: GitHub.closeRepo() }
+        width: parent.width; height: 56
+        property real k: 1
+        Rise { id: headRise; item: head }
+        Connections { target: page; function onEntering() { headRise.restart() } }
+        Round { id: backKey; visible: !!page.r; anchors.verticalCenter: parent.verticalCenter; icon: "arrow_back"; onTapped: { page.freshen(400); GitHub.closeRepo() } }
         ClippingRectangle {
             id: face
             visible: !page.r
-            width: 48; height: 48; radius: Theme.r(24)
+            width: 54; height: 54; radius: Theme.r(54 * (0.5 - 0.16 * Math.min(1, head.k))); scale: 0.4 + 0.6 * head.k
             anchors.verticalCenter: parent.verticalCenter
             color: Theme.qsRow
-            Image { anchors.fill: parent; source: GitHub.user ? GitHub.user.avatarUrl : ""; asynchronous: true; sourceSize: Qt.size(96, 96) }
+            Image { anchors.fill: parent; source: GitHub.user ? GitHub.user.avatarUrl : ""; asynchronous: true; sourceSize: Qt.size(108, 108) }
         }
         Column {
             anchors { left: face.right; leftMargin: 12; right: keys.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             spacing: 1
-            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: 19; weight: Font.Bold }
+            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: 22; weight: Font.Medium }
                     text: page.r ? page.r.name : GitHub.user ? GitHub.user.name : "GitHub" }
             Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: 13; weight: Font.Normal } color: Theme.qsMuted
                     text: page.r ? page.r.nameWithOwner.split("/")[0] + (page.r.isPrivate ? "  ·  privado" : "  ·  público")
@@ -65,25 +77,39 @@ Item {
         visible: !page.r
         y: head.height + 12
         spacing: 6
+        readonly property real room: page.width - 3 * spacing
         Repeater {
-            model: [{ t: "Inicio", n: 0 }, { t: "Repos", n: GitHub.user ? GitHub.user.repos : 0 }, { t: "Pendiente", n: page.work }, { t: "Avisos", n: GitHub.notices.length }]
-            Rectangle {
+            model: [{ t: "Inicio", i: "home", n: 0 }, { t: "Repos", i: "book_2", n: GitHub.user ? GitHub.user.repos : 0 },
+                    { t: "Pendiente", i: "task_alt", n: page.work }, { t: "Avisos", i: "notifications", n: GitHub.notices.length }]
+            Rectangle {         // the chosen one is wider and says its name
+                id: tabKey
                 required property var modelData
                 required property int index
                 readonly property bool on: page.tab === index
-                width: (page.width - 18) / 4; height: 38; radius: Theme.r(19)
-                color: on ? Theme.qsMint : tabTap.pressed ? Theme.qsRowPress : Theme.qsRow
+                readonly property color ink: on ? Theme.qsMintInk : Theme.qsRowInk
+                width: tabs.room * (on ? 0.4 : 0.2); height: 50
+                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                radius: Theme.r(on ? 25 : tabTap.pressed ? 25 : 16)
+                Behavior on radius { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                color: on ? Theme.qsMint : tabTap.pressed ? Theme.qsRowPress : Theme.qsTile
+                Behavior on color { ColorAnimation { duration: 160 } }
                 border { width: Theme.line(0); color: Theme.ink }
-                Label { anchors.centerIn: parent; font.pixelSize: 13; color: parent.on ? Theme.qsMintInk : Theme.qsRowInk
-                        text: modelData.t + (modelData.n > 0 ? "  " + modelData.n : "") }
-                MouseArea { id: tabTap; anchors.fill: parent; onClicked: page.tab = index }
+                clip: true
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 7
+                    Thick { anchors.verticalCenter: parent.verticalCenter; text: tabKey.modelData.i; font.pixelSize: 25; color: tabKey.ink }
+                    Label { visible: text !== ""; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 14; color: tabKey.ink
+                            text: (tabKey.on ? tabKey.modelData.t : "") + (tabKey.modelData.n > 0 ? (tabKey.on ? "  " : "") + tabKey.modelData.n : "") }
+                }
+                MouseArea { id: tabTap; anchors.fill: parent; onClicked: page.goTab(tabKey.index) }
             }
         }
     }
 
     Flickable {
         id: flick
-        y: head.height + (page.r ? 12 : 62)
+        y: head.height + (page.r ? 12 : 76)
         width: parent.width
         height: Math.min(col.implicitHeight, page.maxHeight - y)
         contentHeight: col.implicitHeight
@@ -112,6 +138,18 @@ Item {
         Column {
             spacing: 8
             // the year, a square for each day, weeks across
+            Card {
+                id: yearCard
+                height: yearCol.implicitHeight + 32
+                Column {
+                    id: yearCol
+                    x: 16; y: 16; width: parent.width - 32
+                    spacing: 12
+                    Row {
+                        spacing: 8
+                        Label { id: yearN; text: GitHub.user.year; font.pixelSize: 30; color: Theme.qsRowInk }
+                        Label { anchors.baseline: yearN.baseline; text: "contribuciones en el último año"; font { pixelSize: 14; weight: Font.Normal } color: Theme.qsRowInkDim }
+                    }
             Canvas {
                 id: year
                 readonly property int weeks: Math.max(1, Math.ceil(GitHub.days.length / 7))
@@ -122,6 +160,7 @@ Item {
                 width: parent.width; height: Math.ceil(cell * 7)
                 onDaysChanged: requestPaint()
                 onInkChanged: requestPaint()
+                onOnChanged: requestPaint()
                 onWidthChanged: requestPaint()
                 onPaint: {
                     const c = getContext("2d")
@@ -130,20 +169,23 @@ Item {
                     days.forEach((v, i) => {
                         const k = v ? on : ink
                         c.fillStyle = Qt.rgba(k.r, k.g, k.b, [0.12, 0.35, 0.55, 0.78, 1][v])
-                        c.fillRect(Math.floor(i / 7) * cell, (i % 7) * cell, s, s)
+                        c.beginPath()
+                        c.roundedRect(Math.floor(i / 7) * cell, (i % 7) * cell, s, s, Theme.r(2.5), Theme.r(2.5))
+                        c.fill()
                     })
                 }
             }
-            Label { font { pixelSize: 13; weight: Font.Normal } color: Theme.qsMuted; text: GitHub.user.year + " contribuciones en el último año" }
+                }
+            }
             Head { text: "Lo último" }
-            Repeater { model: GitHub.repos.slice(0, 4); RepoRow { required property var modelData; repo: modelData } }
+            Rows { Repeater { model: GitHub.repos.slice(0, 4); RepoRow { required property var modelData; repo: modelData; n: Math.min(4, GitHub.repos.length); order: 1 + index } } }
         }
     }
     Component {
         id: reposTab
         Column {
             spacing: 8
-            Repeater { model: GitHub.repos; RepoRow { required property var modelData; repo: modelData } }
+            Rows { Repeater { model: GitHub.repos; RepoRow { required property var modelData; repo: modelData; n: GitHub.repos.length } } }
             Quiet { visible: !GitHub.repos.length; text: GitHub.busy ? "Cargando…" : "Sin repositorios" }
         }
     }
@@ -158,11 +200,11 @@ Item {
                     required property var modelData
                     width: parent.width; spacing: 8; visible: modelData.l.length > 0
                     Head { text: part.modelData.t }
-                    Repeater {
+                    Rows { Repeater {
                         model: part.modelData.l
-                        Line { required property var modelData; icon: part.modelData.i; main: modelData.title
+                        Line { required property var modelData; n: part.modelData.l.length; icon: part.modelData.i; kind: part.modelData.i === "adjust" ? "white" : "mint"; main: modelData.title
                                under: modelData.repository.nameWithOwner + " #" + modelData.number + "  ·  " + GitHub.ago(modelData.updatedAt); onTapped: page.go(modelData.url) }
-                    }
+                    } }
                 }
             }
             Quiet { visible: page.work === 0; text: GitHub.busy ? "Cargando…" : "Nada pendiente" }
@@ -172,10 +214,11 @@ Item {
         id: noticesTab
         Column {
             spacing: 8
-            Repeater {
+            Rows { Repeater {
                 model: GitHub.notices
                 Line {
                     required property var modelData
+                    n: GitHub.notices.length; kind: "white"
                     icon: ({ PullRequest: "merge", Issue: "adjust", Release: "sell", CheckSuite: "play_circle", Commit: "commit" })[modelData.subject.type] || "notifications"
                     main: modelData.subject.title
                     under: modelData.repository.full_name + "  ·  " + (GitHub.reasons[modelData.reason] || modelData.reason) + "  ·  " + GitHub.ago(modelData.updated_at)
@@ -183,7 +226,7 @@ Item {
                     onTapped: page.go(GitHub.page(modelData))
                     onSideTapped: GitHub.markRead(modelData)
                 }
-            }
+            } }
             Quiet { visible: !GitHub.notices.length; text: GitHub.busy ? "Cargando…" : "Sin avisos por leer" }
         }
     }
@@ -207,18 +250,19 @@ Item {
             }
             Quiet { visible: !rv.d; text: GitHub.busy ? "Cargando…" : "Sin datos" }
             Head { visible: GitHub.runs.length > 0; text: "Actions" }
-            Repeater {
+            Rows { Repeater {
                 model: GitHub.runs
                 Line {
                     required property var modelData
+                    n: GitHub.runs.length
                     readonly property bool over: modelData.status === "completed"
-                    icon: !over ? "pending" : modelData.conclusion === "success" ? "check_circle" : modelData.conclusion === "failure" ? "cancel" : "do_not_disturb_on"
-                    tint: !over ? Theme.qsMuted : modelData.conclusion === "success" ? Theme.qsMintText : modelData.conclusion === "failure" ? Theme.qsError : Theme.qsMuted
+                    icon: !over ? "pending" : modelData.conclusion === "success" ? "check" : modelData.conclusion === "failure" ? "close" : "remove"
+                    kind: over && modelData.conclusion === "success" ? "mint" : over && modelData.conclusion === "failure" ? "white" : "dark"
                     main: modelData.display_title || modelData.name || ""
                     under: (modelData.name || "") + "  ·  " + GitHub.ago(modelData.updated_at)
                     onTapped: page.go(modelData.html_url)
                 }
-            }
+            } }
             Repeater {
                 model: rv.d ? [{ t: "Pull requests", l: rv.d.prs, i: "merge", u: "/pulls" }, { t: "Issues", l: rv.d.issues, i: "adjust", u: "/issues" }] : []
                 Column {
@@ -226,25 +270,52 @@ Item {
                     required property var modelData
                     width: parent.width; spacing: 8; visible: modelData.l.totalCount > 0
                     Head { text: some.modelData.t + "  " + some.modelData.l.totalCount }
-                    Repeater {
+                    Rows { Repeater {
                         model: some.modelData.l.nodes
-                        Line { required property var modelData; icon: some.modelData.i; main: modelData.title
+                        Line { required property var modelData; n: some.modelData.l.nodes.length; kind: some.modelData.i === "adjust" ? "white" : "mint"; icon: some.modelData.i; main: modelData.title
                                under: "#" + modelData.number + "  ·  " + (modelData.author ? modelData.author.login : "alguien") + "  ·  " + GitHub.ago(modelData.updatedAt); onTapped: page.go(modelData.url) }
-                    }
+                    } }
                     Quiet { visible: some.modelData.l.totalCount > some.modelData.l.nodes.length; text: "Ver todos en el navegador"; onTapped: page.go(rv.it.url + some.modelData.u) }
                 }
             }
             Head { visible: !!(rv.d && rv.d.commits.length); text: rv.d ? "Commits en " + rv.d.branch + "  " + rv.d.total : "" }
-            Repeater {
+            Rows { Repeater {
                 model: rv.d ? rv.d.commits : []
-                Line { required property var modelData; icon: "commit"; main: modelData.messageHeadline
+                Line { required property var modelData; n: rv.d ? rv.d.commits.length : 0; icon: "commit"; main: modelData.messageHeadline
                        under: (modelData.author.user ? modelData.author.user.login : modelData.author.name || "") + "  ·  " + GitHub.ago(modelData.committedDate); onTapped: page.go(modelData.url) }
-            }
+            } }
         }
     }
 
     // ── Pieces ──────────────────────────────────────────────────────────
-    component Head: Label { topPadding: 4; font.pixelSize: 13; color: Theme.qsMintText }
+    component Head: Label { leftPadding: 6; topPadding: 6; font.pixelSize: 14; color: Theme.qsMintText }
+    component Thick: Text {         // as in Badge.qml
+        renderType: Text.NativeRendering
+        font { family: Theme.icons; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) }
+    }
+    component Rows: Column { width: parent ? parent.width : 0; spacing: Theme.pick(4, -3) }     // neo: they share their line
+    // a row, or a card of its own: big corners at the ends of its block (index
+    // of n), it comes in after the ones before it
+    component Card: Rectangle {
+        id: card
+        property int index: 0
+        property int n: 1
+        property int order: index
+        property bool press: false
+        property real k: 1
+        width: parent ? parent.width : 0
+        opacity: Math.max(0, Math.min(1, k))
+        transform: Translate { y: 18 * (1 - card.k) }
+        topLeftRadius: Theme.r(index === 0 || press ? 24 : 8); topRightRadius: topLeftRadius
+        bottomLeftRadius: Theme.r(index === n - 1 || press ? 24 : 8); bottomRightRadius: bottomLeftRadius
+        Behavior on topLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on bottomLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        color: press ? Theme.qsRowPress : Theme.qsTile
+        border { width: Theme.line(0); color: Theme.ink }
+        Rise { id: cardRise; item: card; order: card.order; wait: 40 }
+        Connections { target: page; function onEntering() { cardRise.restart() } }
+        Component.onCompleted: if (page.fresh) { k = 0; cardRise.start() }
+    }
     component Quiet: Label {
         signal tapped()
         width: parent ? parent.width : 0; height: 40; horizontalAlignment: Text.AlignHCenter
@@ -256,11 +327,12 @@ Item {
         property string icon
         property real turn: 0
         signal tapped()
-        width: 44; height: 44; radius: Theme.r(22)
+        width: 48; height: 48; radius: Theme.r(rkTap.pressed ? 24 : 16)
+        Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         opacity: enabled ? 1 : 0.4
         color: rkTap.pressed ? Theme.qsRowPress : Theme.qsRow
         border { width: Theme.line(0); color: Theme.ink }
-        Icon { anchors.centerIn: parent; text: rk.icon; font.pixelSize: 21; color: Theme.qsRowInk; rotation: rk.turn }
+        Thick { anchors.centerIn: parent; text: rk.icon; font.pixelSize: 26; color: Theme.qsRowInk; rotation: rk.turn }
         MouseArea { id: rkTap; anchors.fill: parent; onClicked: rk.tapped() }
     }
     component Chip: Rectangle {
@@ -269,54 +341,55 @@ Item {
         property string text
         property color dot: "transparent"
         signal tapped()
-        width: chipRow.implicitWidth + 22; height: 32; radius: Theme.r(16)
-        color: Theme.qsRow
+        width: chipRow.implicitWidth + 22; height: 38; radius: Theme.r(14)
+        color: Theme.qsTile
         border { width: Theme.line(0); color: Theme.ink }
         Row {
             id: chipRow
             anchors.centerIn: parent
             spacing: 6
-            Icon { visible: chip.icon !== ""; anchors.verticalCenter: parent.verticalCenter; text: chip.icon; font.pixelSize: 16; color: Theme.qsRowInk }
+            Thick { visible: chip.icon !== ""; anchors.verticalCenter: parent.verticalCenter; text: chip.icon; font.pixelSize: 19; color: Theme.qsRowInk }
             Rectangle { visible: chip.dot.a > 0; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: 5; color: chip.dot }
             Label { anchors.verticalCenter: parent.verticalCenter; text: chip.text; textFormat: Text.PlainText; font.pixelSize: 13; color: Theme.qsRowInk }
         }
         MouseArea { anchors.fill: parent; onClicked: chip.tapped() }
     }
     // an icon, a line and what it is about under it
-    component Line: Rectangle {
+    component Line: Card {
         id: ln
+        required index
         property string icon
-        property color tint: Theme.qsRowInkDim
+        property string kind: "dark"
         property string main
         property string under
         property string side: ""
         signal tapped()
         signal sideTapped()
-        width: parent ? parent.width : 0; height: 58; radius: Theme.r(16)
-        color: lnTap.pressed ? Theme.qsRowPress : Theme.qsRow
-        border { width: Theme.line(0); color: Theme.ink }
-        Icon { id: lnIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; text: ln.icon; font.pixelSize: 21; color: ln.tint }
+        height: 66
+        press: lnTap.pressed
+        Badge { id: lnIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 42; icon: ln.icon; kind: ln.kind; k: ln.k; pressed: ln.press }
         Column {
-            anchors { left: lnIcon.right; leftMargin: 12; right: parent.right; rightMargin: ln.side ? 54 : 14; verticalCenter: parent.verticalCenter }
+            anchors { left: lnIcon.right; leftMargin: 12; right: parent.right; rightMargin: ln.side ? 62 : 14; verticalCenter: parent.verticalCenter }
             spacing: 2
-            Label { width: parent.width; elide: Text.ElideRight; maximumLineCount: 1; textFormat: Text.PlainText; text: ln.main; font.pixelSize: 15; color: Theme.qsRowInk }
+            Label { width: parent.width; elide: Text.ElideRight; maximumLineCount: 1; textFormat: Text.PlainText; text: ln.main; font.pixelSize: 16; color: Theme.qsRowInk }
             Label { width: parent.width; elide: Text.ElideRight; maximumLineCount: 1; textFormat: Text.PlainText; text: ln.under; font { pixelSize: 12; weight: Font.Normal } color: Theme.qsRowInkDim }
         }
         MouseArea { id: lnTap; anchors.fill: parent; onClicked: ln.tapped() }
-        Icon { visible: ln.side !== ""; anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } text: ln.side; font.pixelSize: 21; color: Theme.qsRowInk
-               MouseArea { anchors { fill: parent; margins: -16 } onClicked: ln.sideTapped() } }
+        Badge { visible: ln.side !== ""; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } icon: ln.side; size: 38; k: ln.k; pressed: sideTap.pressed
+                MouseArea { id: sideTap; anchors { fill: parent; margins: -12 } onClicked: ln.sideTapped() } }
     }
-    component RepoRow: Rectangle {
+    component RepoRow: Card {
         id: rr
+        required index
         property var repo
-        width: parent ? parent.width : 0; height: 62; radius: Theme.r(16)
-        color: rrTap.pressed ? Theme.qsRowPress : Theme.qsRow
-        border { width: Theme.line(0); color: Theme.ink }
-        Icon { id: rrIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; text: rr.repo.isPrivate ? "lock" : rr.repo.isFork ? "fork_right" : "book_2"; font.pixelSize: 21; color: Theme.qsRowInkDim }
+        height: 70
+        press: rrTap.pressed
+        Badge { id: rrIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 46; k: rr.k; pressed: rr.press
+                icon: rr.repo.isPrivate ? "lock" : rr.repo.isFork ? "fork_right" : "book_2"; kind: rr.repo.isPrivate ? "dark" : rr.repo.isFork ? "white" : "mint" }
         Column {
             anchors { left: rrIcon.right; leftMargin: 12; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
             spacing: 2
-            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.pixelSize: 15; color: Theme.qsRowInk
+            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font.pixelSize: 16; color: Theme.qsRowInk
                     text: GitHub.user && rr.repo.nameWithOwner.split("/")[0] === GitHub.user.login ? rr.repo.name : rr.repo.nameWithOwner }
             Row {
                 spacing: 6
@@ -330,6 +403,6 @@ Item {
                 }
             }
         }
-        MouseArea { id: rrTap; anchors.fill: parent; onClicked: GitHub.openRepo(rr.repo) }
+        MouseArea { id: rrTap; anchors.fill: parent; onClicked: page.openRepo(rr.repo) }
     }
 }

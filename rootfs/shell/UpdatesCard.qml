@@ -8,11 +8,17 @@ Rectangle {
     id: card
     property bool open: false
     signal installing()
+    property var pageOf: null           // its page: comes in with it (Rise.qml)
+    property real k: 1
+    opacity: Math.min(1, k)
+    transform: Translate { y: 18 * (1 - card.k) }
+    Rise { id: rise; item: card; order: 1 }
+    Connections { target: card.pageOf; ignoreUnknownSignals: true; function onEntering() { rise.restart() } }
 
     readonly property bool some: Updates.count > 0
     implicitHeight: col.implicitHeight
-    radius: Theme.r(18)
-    color: Theme.pick("#141716", "#ffffff")
+    radius: Theme.r(24)
+    color: Theme.qsTile
     border { width: Theme.line(0); color: Theme.ink }
     clip: true
 
@@ -27,21 +33,11 @@ Rectangle {
         width: parent.width
 
         Item {      // the line always shown
-            width: parent.width; height: 60
-            Rectangle {
-                x: 12; width: 36; height: 36; radius: Theme.r(12)
-                anchors.verticalCenter: parent.verticalCenter
-                color: card.some ? Theme.qsMint : Theme.qsOff
-                border { width: Theme.line(0); color: Theme.ink }
-                Icon {
-                    anchors.centerIn: parent
-                    text: card.some ? "system_update_alt" : "check"
-                    font.pixelSize: 22
-                    color: card.some ? Theme.qsMintInk : Theme.qsOffInk
-                }
-            }
+            width: parent.width; height: 72
+            Badge { x: 12; anchors.verticalCenter: parent.verticalCenter; size: 46; k: card.k
+                    icon: card.some ? "system_update" : "check"; kind: card.some ? "mint" : "dark" }
             Column {
-                anchors { left: parent.left; leftMargin: 60; right: arrow.left; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; leftMargin: 72; right: arrow.left; verticalCenter: parent.verticalCenter }
                 spacing: 1
                 Text {
                     width: parent.width
@@ -49,20 +45,20 @@ Rectangle {
                     visible: card.some || Updates.checked > 0
                     color: Theme.fg
                     elide: Text.ElideRight
-                    font { family: Theme.barFont; pixelSize: 15; bold: true }
+                    font { family: Theme.font; pixelSize: 16; weight: Font.Medium }
                 }
                 Text {
                     width: parent.width
                     text: card.when
                     color: Updates.error !== "" && !Updates.checking ? Theme.qsError : Theme.qsMuted
                     elide: Text.ElideRight
-                    font { family: Theme.barFont; pixelSize: 12 }
+                    font { family: Theme.font; pixelSize: 12 }
                 }
             }
             Icon {
                 id: arrow
                 anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-                width: 48
+                width: 56
                 text: "expand_more"
                 rotation: card.open ? 180 : 0
                 font.pixelSize: 24
@@ -91,7 +87,7 @@ Rectangle {
                             text: modelData.name
                             color: Theme.fg
                             elide: Text.ElideRight
-                            font { family: Theme.barFont; pixelSize: 14; bold: true }
+                            font { family: Theme.font; pixelSize: 14; bold: true }
                         }
                         Text {
                             anchors { left: name.right; leftMargin: 10; right: parent.right
@@ -100,7 +96,7 @@ Rectangle {
                             text: modelData.old + " → " + modelData["new"]
                             color: Theme.qsMuted
                             elide: Text.ElideLeft       // the new version is what matters
-                            font { family: Theme.barFont; pixelSize: 12 }
+                            font { family: Theme.font; pixelSize: 12 }
                         }
                     }
                     Text {
@@ -109,7 +105,7 @@ Rectangle {
                         text: modelData.note || ""
                         color: Theme.qsError
                         wrapMode: Text.Wrap
-                        font { family: Theme.barFont; pixelSize: 12 }
+                        font { family: Theme.font; pixelSize: 12 }
                     }
                 }
             }
@@ -122,8 +118,8 @@ Rectangle {
                         required property string modelData
                         readonly property bool main: modelData === "Actualizar"
                         width: card.some ? (col.width - 38) / 2 : col.width - 28
-                        height: 46
-                        radius: Theme.r(23)
+                        height: 50
+                        radius: Theme.r(ma.pressed ? 16 : 25)
                         color: main ? (ma.pressed ? Theme.qsWhitePress : Theme.qsMint)
                                     : (ma.pressed ? Theme.qsRowPress : Theme.qsRow)
                         border { width: Theme.line(0); color: Theme.ink }
@@ -132,7 +128,7 @@ Rectangle {
                             anchors.centerIn: parent
                             text: btn.modelData
                             color: btn.main ? Theme.qsMintInk : Theme.qsRowInk
-                            font { family: Theme.barFont; pixelSize: 15; bold: true }
+                            font { family: Theme.font; pixelSize: 16; weight: Font.Medium }
                         }
                         MouseArea {
                             id: ma

@@ -425,8 +425,9 @@ PanelWindow {
 
     Component { id: datePage; DatePage { viewWidth: card.width } }
     Component { id: sysPage; SysHtopView { sysState: sysInfo; viewWidth: card.width; viewHeight: 112 } }
-    Component { id: notifPage; NotifPage { viewWidth: card.width; maxHeight: root.height * 0.6; locked: root.locked; onLeave: root.close() } }
-    Component { id: githubPage; GitHubPage { viewWidth: card.width; maxHeight: root.height * 0.75; onLeave: root.close()
+    Component { id: notifPage; NotifPage { viewWidth: card.width; maxHeight: root.height * 0.6; locked: root.locked; onLeave: root.close()
+                                           active: root.cardOpen && !!root.pages[root.page] && root.pages[root.page].k === "notif" } }
+    Component { id: githubPage; GitHubView { viewWidth: card.width; maxHeight: root.height * 0.75; onLeave: root.close()
                                              active: root.cardOpen && !root.locked && !!root.pages[root.page] && root.pages[root.page].k === "github" } }
     Component { id: wallPage; WallpaperPage { files: wallFiles; viewWidth: card.width; start: parent ? parent.wallStart : 0 } }
 

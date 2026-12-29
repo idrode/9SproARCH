@@ -46,7 +46,7 @@ Item {
     property bool square: false
     property real corner: 40
     readonly property int easeMs: 420
-    function rad(n) { return square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
 
     function openFrom(tile) {
         from = tile.mapToItem(tp, 0, 0, tile.width, tile.height)
@@ -207,8 +207,8 @@ Item {
             color: Theme.qsShadow
             opacity: tp.e
         }
-        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: tp.square ? "#f2000000" : Theme.qsPanel
-                    border { width: tp.square ? 1 : Theme.line(0); color: tp.square ? "transparent" : Theme.ink } }
+        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: tp.square ? Theme.pick("#f2000000", Theme.white) : Theme.qsPanel
+                    border { width: tp.square ? Theme.line(1) : Theme.line(0); color: tp.square ? Theme.edge("transparent") : Theme.ink } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
             radius: box.radius

@@ -1,5 +1,5 @@
 pragma Singleton
-// The user's GitHub, for the island's page (GitHubPage.qml). Everything is
+// The user's GitHub, for the island's page (GitHubView.qml). Everything is
 // asked through the `gh` program with the session it already has (gh auth
 // login): no token is read here, and nothing is kept on disk. Only asked
 // while the page is open, and again after two minutes or by hand.

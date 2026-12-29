@@ -65,6 +65,7 @@ Singleton {
     readonly property color qsArmed:     win("#00ffb7", pick(qsMint, magenta))
     // rows, fields and quiet texts of the panels
     readonly property color qsRow:         win("#1fffffff", pick("#3a3a3c", "#ffffff"))
+    readonly property color qsTile:        win("#1fffffff", pick("#1c1c1e", "#ffffff"))      // a row with a dark Badge.qml on it
     readonly property color qsRowPress:    win("#47ffffff", pick("#55555a", mint))
     readonly property color qsRowInk:      win("#ffffff", pick("#ffffff", "#000000"))
     readonly property color qsRowInkDim:   win("#b8ffffff", pick(Qt.rgba(1, 1, 1, 0.6), Qt.rgba(0, 0, 0, 0.7)))

@@ -35,7 +35,7 @@ Item {
     // like the sound faders next to it
     property bool square: false
     readonly property int easeMs: 420
-    function rad(n) { return square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
     // size of the quick settings' buttons (QuickPanel passes the Wi-Fi tile's):
     // the bottom buttons take it
     property real tileW: 120
@@ -227,8 +227,8 @@ Item {
             GlassEdge {}
             anchors.fill: parent
             radius: box.radius
-            color: wp.square ? "#f2000000" : Theme.qsPanel    // black, like the quick settings card
-            border { width: wp.square ? 1 : Theme.line(0); color: wp.square ? "transparent" : Theme.ink }
+            color: wp.square ? Theme.pick("#f2000000", Theme.white) : Theme.qsPanel    // black, like the quick settings card
+            border { width: wp.square ? Theme.line(1) : Theme.line(0); color: wp.square ? Theme.edge("transparent") : Theme.ink }
         }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent

@@ -73,8 +73,14 @@ GrowPanel {
 
     // ── The card ────────────────────────────────────────────────────────
     Item {
-        width: parent.width; height: 92
-        ProfilePhoto { id: face; x: 4; anchors.verticalCenter: parent.verticalCenter; width: 84; height: 84 }
+        id: top
+        property real k: 1
+        width: parent.width; height: 96
+        opacity: Math.min(1, k)
+        Rise { id: topRise; item: top }
+        Connections { target: pp; function onEntering() { topRise.restart() } }
+        ProfilePhoto { id: face; ink: Theme.qsRowInk; x: 2; anchors.verticalCenter: parent.verticalCenter; width: 88; height: 88
+                       radius: Theme.r(88 * (0.5 - 0.16 * Math.min(1, top.k))); scale: 0.6 + 0.4 * top.k }
         Column {
             anchors { left: face.right; leftMargin: 16; right: pencil.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             spacing: 5
@@ -100,7 +106,7 @@ GrowPanel {
     // ── As it opens ─────────────────────────────────────────────────────
     TextKey {
         visible: !pp.editing
-        icon: "qr_code_2"
+        icon: "qr_code_2"; order: 1
         text: pp.qrCode ? "Ocultar el código" : "Compartir mi contacto"
         onTapped: pp.qrCode = pp.qrCode ? null : QR.encode(Profile.vcard())
     }
@@ -137,6 +143,9 @@ GrowPanel {
         model: pp.editing ? [] : pp.next
         delegate: Line {
             required property var modelData
+            required property int index
+            order: 2 + index
+            badge: "event"; kind: "mint"
             lead: pp.dayOf(modelData.at) + " " + Qt.formatDateTime(new Date(modelData.at), "HH:mm")
             main: modelData.title || "Evento"
             icon: modelData.alarm >= 0 && !modelData.fired ? "alarm" : ""
@@ -149,6 +158,9 @@ GrowPanel {
         model: pp.editing ? [] : pp.unseen
         delegate: Line {
             required property var modelData
+            required property int index
+            order: 5 + index
+            badge: "chat_bubble"; kind: "white"
             lead: modelData ? modelData.appName : ""
             main: modelData ? modelData.summary || modelData.body : ""
             onTapped: { const n = modelData; pp.leave(); Notifs.open(n) }
@@ -196,29 +208,41 @@ GrowPanel {
         property string lead
         property string main
         property string icon
+        property string badge
+        property string kind: "dark"
+        property int order: 0
+        property real k: 1
         signal tapped()
-        width: parent ? parent.width : 0; height: 44
-        radius: Theme.r(16)
-        color: Theme.qsRow
+        width: parent ? parent.width : 0; height: 60
+        radius: Theme.r(22)
+        color: lnTap.pressed ? Theme.qsRowPress : Theme.qsTile
         border { width: Theme.line(0); color: Theme.ink }
-        Label { id: l1; x: 14; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, 130); elide: Text.ElideRight
-                text: ln.lead; font { pixelSize: 13; weight: Font.Normal } color: Theme.qsRowInkDim }
-        Label { anchors { left: l1.right; leftMargin: 12; right: parent.right; rightMargin: ln.icon ? 42 : 14; verticalCenter: parent.verticalCenter }
-                elide: Text.ElideRight; maximumLineCount: 1; textFormat: Text.PlainText
-                text: ln.main.replace(/\n/g, " "); font.pixelSize: 15; color: Theme.qsRowInk }
+        opacity: Math.min(1, k)
+        Rise { id: lnRise; item: ln; order: ln.order }
+        Connections { target: pp; function onEntering() { lnRise.restart() } }
+        Badge { id: lnBadge; x: 10; anchors.verticalCenter: parent.verticalCenter; size: 40; icon: ln.badge; kind: ln.kind; k: ln.k; pressed: lnTap.pressed }
+        Column {
+            anchors { left: lnBadge.right; leftMargin: 12; right: parent.right; rightMargin: ln.icon ? 42 : 14; verticalCenter: parent.verticalCenter }
+            spacing: 1
+            Label { width: parent.width; elide: Text.ElideRight; maximumLineCount: 1; textFormat: Text.PlainText
+                    text: ln.main.replace(/\n/g, " "); font.pixelSize: 15; color: Theme.qsRowInk }
+            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                    text: ln.lead; font { pixelSize: 13; weight: Font.Normal } color: Theme.qsRowInkDim }
+        }
         Icon { visible: ln.icon !== ""; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
                text: ln.icon; font.pixelSize: 18; color: Theme.qsRowInkDim }
-        MouseArea { anchors.fill: parent; onClicked: ln.tapped() }
+        MouseArea { id: lnTap; anchors.fill: parent; onClicked: ln.tapped() }
     }
     component RoundKey: Rectangle {
         id: rk
         property string icon
         signal tapped()
-        width: 46; height: 46
-        radius: Theme.r(23)
+        width: 48; height: 48
+        radius: Theme.r(rkTap.pressed ? 24 : 16)
+        Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         color: rkTap.pressed ? Theme.qsRowPress : Theme.qsRow
         border { width: Theme.line(0); color: Theme.ink }
-        Icon { anchors.centerIn: parent; text: rk.icon; font.pixelSize: 22; color: Theme.qsRowInk }
+        Icon { renderType: Text.NativeRendering; anchors.centerIn: parent; text: rk.icon; font { pixelSize: 27; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) } color: Theme.qsRowInk }
         MouseArea { id: rkTap; anchors.fill: parent; onClicked: rk.tapped() }
     }
     component TextKey: Rectangle {
@@ -226,16 +250,22 @@ GrowPanel {
         property string icon
         property string text
         property bool main: false
+        property int order: 0
+        property real k: 1
+        opacity: Math.min(1, k)
+        Rise { id: tkRise; item: tk; order: tk.order }
+        Connections { target: pp; function onEntering() { tkRise.restart() } }
         signal tapped()
         readonly property color ink: main ? Theme.qsMintInk : Theme.qsRowInk
-        width: parent ? parent.width : 0; height: 50
-        radius: Theme.r(20)
+        width: parent ? parent.width : 0; height: 54
+        radius: Theme.r(tkTap.pressed ? 18 : 27)
+        Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         color: main ? Theme.qsMint : tkTap.pressed ? Theme.qsRowPress : Theme.qsRow
         border { width: Theme.line(0); color: Theme.ink }
         Row {
             anchors.centerIn: parent
             spacing: 10
-            Icon { anchors.verticalCenter: parent.verticalCenter; text: tk.icon; font.pixelSize: 22; color: tk.ink }
+            Icon { renderType: Text.NativeRendering; anchors.verticalCenter: parent.verticalCenter; text: tk.icon; font { pixelSize: 26; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) } scale: 0.4 + 0.6 * tk.k; color: tk.ink }
             Label { anchors.verticalCenter: parent.verticalCenter; text: tk.text; font.pixelSize: 15; color: tk.ink }
         }
         MouseArea { id: tkTap; anchors.fill: parent; onClicked: tk.tapped() }

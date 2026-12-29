@@ -25,9 +25,9 @@ ShellRoot {
             Home { id: homeScreen; screen: perScreen.modelData; drawer: drawer; panel: perScreen.quickPanel }   // apps and folders over the wallpaper
             Island { id: island; screen: perScreen.modelData }
             // one quick settings per look; the one not in use takes no input
-            QuickPanel { id: classicPanel; screen: perScreen.modelData; off: Theme.name === "tarjeta" }
-            QuickPanelCard { id: cardPanel; screen: perScreen.modelData; off: Theme.name !== "tarjeta" }
-            readonly property var quickPanel: Theme.name === "tarjeta" ? cardPanel : classicPanel
+            QuickPanel { id: classicPanel; screen: perScreen.modelData; off: Theme.name !== "negro" }
+            QuickPanelCard { id: cardPanel; screen: perScreen.modelData; off: Theme.name === "negro" }
+            readonly property var quickPanel: Theme.name === "negro" ? classicPanel : cardPanel
             AppDrawer { id: drawer; screen: perScreen.modelData }
             SelectionMenu { screen: perScreen.modelData }
             SelectionHandles { screen: perScreen.modelData }

@@ -3,7 +3,7 @@
 // volume and this bar slides in on the right edge. While it shows, drag on
 // it (or tap) to set the volume; a tap on the speaker icon (its bottom end)
 // mutes / unmutes. A black pill, the mint #00ffb7 level inside it with a
-// black border all round (white when muted). It hides 2.5 s after
+// black border all round, thick and round as the faders of SoundPanel.qml (white when muted). It hides 2.5 s after
 // the last change or touch, or at once on a touch anywhere else (which
 // still reaches whatever is there).
 //
@@ -95,13 +95,16 @@ PanelWindow {
         // ── The bar: black all round like a border, the mint level inside ─
         Item {
             id: track
-            width: 60; height: 300
+            width: 68; height: 300
+            scale: root.shown ? 1 : 0.8
+            transformOrigin: Item.Right
+            Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack } }
             readonly property real inset: 8             // the black border around the level
             readonly property real iconZone: width      // the round bottom end, where the icon is
 
             Rectangle {     // the black body
                 anchors.fill: parent
-                radius: Theme.r(width / 2)
+                radius: Theme.r(30)
                 color: Theme.pick("#e6000000", Theme.qsPanel)
                 border.width: Theme.line(1)
                 border.color: Theme.edge("#333333")
@@ -115,7 +118,15 @@ PanelWindow {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: track.inset }
                 width: parent.width - 2 * track.inset
                 height: Math.max(width, (parent.height - 2 * track.inset) * root.vol)
-                radius: Theme.r(width / 2)
+                radius: Theme.r(drag.active ? 18 : 22)
+                Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                Rectangle {     // the grip
+                    visible: !root.muted
+                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 7 }
+                    width: drag.active ? 28 : 18; height: 4; radius: 2
+                    Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                    color: "#59000000"
+                }
                 color: root.muted ? Theme.pick("#ffffff", "#9a9a9a") : Theme.pick(root.mint, Theme.qsAccent)
                 border { width: Theme.neo ? 2 : 0; color: Theme.ink }
                 opacity: root.muted && !Theme.neo ? 0.4 : 1
@@ -126,7 +137,7 @@ PanelWindow {
 
             // percentage at the top
             Text {
-                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 16 }
+                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 22 }
                 text: Math.round(root.vol * 100)
                 color: fill.height > parent.height - 2 * track.inset - 34 && !root.muted ? "#000000" : Theme.fg
                 font { family: Theme.barFont; pixelSize: 15; bold: true }
@@ -137,7 +148,7 @@ PanelWindow {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom
                           bottomMargin: (track.iconZone - height) / 2 }
                 width: 22; height: 14
-                scale: 1.6
+                scale: 1.8
                 level: root.animLevel
                 muted: root.muted
                 tintOnMute: false

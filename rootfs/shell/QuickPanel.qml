@@ -41,7 +41,7 @@ PanelWindow {
     readonly property real stretchPx: Math.max(0, progress - 2) * 200
     property bool dragging: false
     readonly property bool expanded: progress > 0
-    property bool off: false     // the "tarjeta" theme uses QuickPanelCard.qml
+    property bool off: false     // the "tarjeta" and "neo" themes use QuickPanelCard.qml
     onOffChanged: if (off) { dragging = false; goTo(0) }
 
     // ── Stages, as drawn (gated by the screen capture, see shown) ───────

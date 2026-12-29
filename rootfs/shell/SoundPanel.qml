@@ -1,8 +1,9 @@
-// The sound panel of the "tarjeta" theme (QuickPanelCard.qml): a card that
+// The sound panel of the "tarjeta" and "neo" themes (QuickPanelCard.qml): a card that
 // takes the room the clock card gives up, with one upright fader for each
-// kind of sound (Sounds.qml). The one under the finger gets a square frame.
+// kind of sound (Sounds.qml), thick and round as Android's. Each has its icon
+// in a squircle at its foot (off when it is at 0), which the level grows out
+// of; the one under the finger gets wider and the others make room.
 import QtQuick
-import QtQuick.Layouts
 
 Item {
     id: sp
@@ -14,10 +15,12 @@ Item {
     property real t: 0
     property bool isOpen: false
     readonly property real e: Math.max(0, Math.min(1, t))
+    signal entering()
+    property int held: -1        // the fader under the finger
     visible: e > 0.001
     onIsOpenChanged: Sounds.panelOpen = isOpen
 
-    function open()    { isOpen = true; anim.to = 1; anim.restart() }
+    function open()    { isOpen = true; entering(); anim.to = 1; anim.restart() }
     function close()   { if (!isOpen) return; isOpen = false; anim.to = 0; anim.restart() }
     function toggle()  { isOpen ? close() : open() }
     function dismiss() { isOpen = false; anim.stop(); t = 0 }
@@ -25,97 +28,120 @@ Item {
                       duration: 420; easing.overshoot: 1.7
                       easing.type: sp.isOpen ? Easing.OutBack : Easing.InBack }
 
+    HardShadow { off: 6 }
     Rectangle {
         anchors.fill: parent
         radius: sp.corner
         GlassEdge {}
-        color: "#e6000000"
-        border { width: 1; color: "transparent" }
+        color: Theme.pick("#e6000000", Theme.white)
+        border { width: Theme.line(1); color: Theme.edge("transparent") }
         clip: sp.e < 0.98
 
-        RowLayout {
+        Row {
+            id: faders
             anchors.centerIn: parent
-            width: sp.side - 24
-            height: parent.height - 24
+            width: sp.side - 28
+            height: parent.height - 28
             opacity: Math.max(0, sp.e * 2 - 1)
-            spacing: 6
-            uniformCellSizes: true
+            spacing: 8
+            readonly property real room: width - 4 * spacing
             Repeater {
                 model: [
-                    { kind: "media", icon: "music_note",    name: "Multimedia" },
-                    { kind: "call",  icon: "call",          name: "Llamadas" },
-                    { kind: "ring",  icon: "ring_volume",   name: "Tono" },
-                    { kind: "notif", icon: "notifications", name: "Avisos" },
-                    { kind: "alarm", icon: "alarm",         name: "Alarma" },
+                    { kind: "media", icon: "music_note",    off: "music_off" },
+                    { kind: "call",  icon: "call",          off: "call" },
+                    { kind: "ring",  icon: "ring_volume",   off: "ring_volume" },
+                    { kind: "notif", icon: "notifications", off: "notifications_off" },
+                    { kind: "alarm", icon: "alarm",         off: "alarm_off" },
                 ]
-                Rectangle {
+                Item {
                     id: fader
                     required property var modelData
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 6
-                    color: "transparent"
-                    border { width: 1; color: drag.pressed ? Theme.qsAccent : "transparent" }
+                    required property int index
+                    readonly property bool held: sp.held === index
+                    width: faders.room * (sp.held < 0 ? 0.2 : held ? 0.28 : 0.18)
+                    Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                    height: parent.height
 
                     property real dragFrac: 0
                     readonly property real frac: drag.pressed ? dragFrac
                         : Math.max(0, Math.min(1, Sounds.level(modelData.kind)))
+                    readonly property bool on: Math.round(frac * 100) > 0
+                    property real k: 1
+                    Rise { id: rise; item: fader; order: fader.index * 1.6 }
+                    Connections { target: sp; function onEntering() { rise.restart() } }
 
                     Text {
                         id: pct
-                        anchors { top: parent.top; topMargin: 10; horizontalCenter: parent.horizontalCenter }
+                        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+                        height: 24
+                        verticalAlignment: Text.AlignVCenter
                         text: Math.round(fader.frac * 100)
-                        color: Theme.qsInk
-                        font { family: Theme.font; pixelSize: 15 }
+                        color: fader.held ? Theme.pick(Theme.qsAccent, Theme.magentaText) : Theme.qsInk
+                        scale: fader.held ? 1.3 : 1
+                        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                        font { family: Theme.font; pixelSize: 15; weight: Font.Medium }
                     }
                     Rectangle {
                         id: track
-                        anchors { top: pct.bottom; topMargin: 8; bottom: label.top; bottomMargin: 8
-                                  horizontalCenter: parent.horizontalCenter }
-                        width: Math.min(parent.width - 6, 58)
-                        radius: 18
-                        color: Theme.qsTrack
-                        clip: true
-                        Rectangle {        // fills upwards
+                        anchors { top: pct.bottom; topMargin: 6; bottom: parent.bottom
+                                  left: parent.left; right: parent.right }
+                        radius: Theme.r(24)
+                        color: Theme.win("#24ffffff", Theme.qsTrack)
+                        border { width: Theme.line(0); color: Theme.ink }
+                        readonly property real foot: 60       // the icon's squircle: the level starts at its top
+                        readonly property real travel: height - foot
+                        Rectangle {        // grows out of the foot
                             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                            height: parent.height * fader.frac
-                            radius: 18
-                            color: "#ffffff"
-                            visible: height > 0
+                            height: Math.max(0, Math.min(track.height, track.foot + track.travel * fader.frac * fader.k))
+                            Behavior on height { enabled: !drag.pressed && !rise.running; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                            radius: Theme.r(24)
+                            color: !fader.on ? Theme.win("#24ffffff", Theme.qsRow) : fader.modelData.kind === "media" ? Theme.pick(Theme.qsMint, Theme.mint) : Theme.qsWhite
+                            border { width: Theme.line(0); color: Theme.ink }
+                            Behavior on color { ColorAnimation { duration: 180 } }
+                            Rectangle {     // the grip
+                                visible: fader.on
+                                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 7 }
+                                width: fader.held ? 28 : 18; height: 4; radius: Theme.r(2)
+                                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                                color: Theme.pick("#59000000", Theme.ink)
+                            }
                         }
-                    }
-                    Icon {
-                        id: ico
-                        anchors { bottom: track.bottom; bottomMargin: 10; horizontalCenter: parent.horizontalCenter }
-                        z: 2
-                        text: fader.modelData.icon
-                        font.pixelSize: 28
-                        color: fader.frac > 0.14 ? "#1c1c1e" : "#ffffff"
-                    }
-                    Text {
-                        id: label
-                        anchors { bottom: parent.bottom; bottomMargin: 10; horizontalCenter: parent.horizontalCenter }
-                        width: parent.width - 4
-                        horizontalAlignment: Text.AlignHCenter
-                        fontSizeMode: Text.HorizontalFit
-                        minimumPixelSize: 9
-                        text: fader.modelData.name
-                        color: Theme.qsInkVariant
-                        font { family: Theme.font; pixelSize: 12 }
+                        Text {
+                            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 13 }
+                            text: fader.on ? fader.modelData.icon : fader.modelData.off
+                            renderType: Text.NativeRendering      // as in Badge.qml
+                            color: fader.on ? "#101012" : Theme.qsInk
+                            scale: (0.4 + 0.6 * fader.k) * (fader.held ? 1.12 : 1)
+                            font { family: Theme.icons; pixelSize: 32; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) }
+                        }
                     }
                     MouseArea {
                         id: drag
                         anchors.fill: parent
                         preventStealing: true
+                        property real y0: 0
+                        property bool foot: false      // pressed on the icon: only a slide moves the level
                         function set(my) {
                             const y = mapToItem(track, 0, my).y
-                            fader.dragFrac = Math.max(0, Math.min(1, 1 - y / track.height))
+                            fader.dragFrac = Math.max(0, Math.min(1, 1 - (y - 9) / track.travel))
                             Sounds.set(fader.modelData.kind, fader.dragFrac)
                         }
-                        onPressed: m => set(m.y)
-                        onPositionChanged: m => { if (pressed) set(m.y) }
-                        onReleased: Sounds.toAndroid(fader.modelData.kind)
-                        onCanceled: Sounds.toAndroid(fader.modelData.kind)
+                        function done() { sp.held = -1; Sounds.toAndroid(fader.modelData.kind) }
+                        onPressed: m => {
+                            fader.dragFrac = Math.max(0, Math.min(1, Sounds.level(fader.modelData.kind)))
+                            sp.held = fader.index
+                            y0 = m.y
+                            foot = mapToItem(track, 0, m.y).y > track.travel + 9
+                            if (!foot) set(m.y)
+                        }
+                        onPositionChanged: m => {
+                            if (!pressed) return
+                            if (foot && Math.abs(m.y - y0) < 8) return
+                            foot = false
+                            set(m.y)
+                        }
+                        onReleased: done()
+                        onCanceled: done()
                     }
                 }
             }

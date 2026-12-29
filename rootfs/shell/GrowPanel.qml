@@ -42,6 +42,7 @@ Item {
     readonly property real hk: !square || !opening ? Math.max(0, t)
                                : 1 + 1.9 * Math.pow(t - 1, 3) + 0.9 * Math.pow(t - 1, 2)  // height: a soft bounce
     property bool isOpen: false
+    signal entering()               // opening: what is inside comes in one by one (Rise.qml)
     readonly property bool shown: t > 0.001
     readonly property real e: wk
 
@@ -49,6 +50,7 @@ Item {
         closeAnim.stop()
         if (square) { t = 1 - Math.cbrt(1 - e); opening = true }     // from where it looks now
         isOpen = true
+        entering()
         ;(square ? openEase : openAnim).restart()
     }
     function close() {
@@ -83,9 +85,9 @@ Item {
         x: gp.boxX >= 0 ? bx + (gp.boxX - bx) * gp.e : gp.toLeft ? bx + bw - width : bx
         y: by + bh - height - (gp.square ? Math.max(bh + 12, gp.lift) : gp.lift) * gp.e
         opacity: gp.square ? Math.min(1, gp.e * 4) : 1      // fades in over its button
-        radius: gp.square ? 18 + 12 * gp.e : Theme.r(bh / 2 + (32 - bh / 2) * gp.e)
-        color: gp.square ? "#f2000000" : Theme.qsPanel
-        border { width: gp.square ? 1 : Theme.line(1); color: gp.square ? "transparent" : Theme.edge("#333333") }
+        radius: gp.square ? Theme.r(18 + 12 * gp.e) : Theme.r(bh / 2 + (32 - bh / 2) * gp.e)
+        color: gp.square ? Theme.pick("#f2000000", Theme.white) : Theme.qsPanel
+        border { width: gp.square ? Theme.line(1) : Theme.line(1); color: gp.square ? Theme.edge("transparent") : Theme.edge("#333333") }
         HardShadow { off: 6; opacity: gp.e }
         MouseArea { anchors.fill: parent }      // not a tap outside
 

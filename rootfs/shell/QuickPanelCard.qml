@@ -357,18 +357,28 @@ PanelWindow {
                     opacity: Math.max(0, 1 - panel.narrow * 2)
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: Qt.formatDateTime(Status.now, "HH:mm")
+                        text: Theme.mango ? Qt.formatDateTime(Status.now, "HH") + "<font color=\"" + Theme.orange + "\">:</font>" + Qt.formatDateTime(Status.now, "mm")
+                                          : Qt.formatDateTime(Status.now, "HH:mm")
+                        textFormat: Theme.mango ? Text.StyledText : Text.PlainText
                         font.family: Theme.textFont
-                        font.weight: Theme.hue(Font.Light, Theme.pick(Font.Medium, Font.Bold))
+                        font.weight: Theme.hue(Font.Thin, Theme.pick(Font.Medium, Font.Bold))
                         font.pixelSize: panel.low ? 72 : 112
                         color: Theme.qsInk
+                    }
+                    SecondsRule {
+                        visible: Theme.name === "negro" && !panel.low
+                        active: visible && panel.shown > 0 && clockCol.opacity > 0
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.bottomMargin: 14
                     }
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
                         font.family: Theme.textFont
                         font.weight: Theme.pick(Font.Medium, Font.Bold)
-                        font.pixelSize: 15
+                        font.pixelSize: Theme.hue(12, 15)
+                        font.capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase)
+                        font.letterSpacing: Theme.hue(3, 0)
                         color: Theme.hue(Theme.sky, Theme.qsInk)
                     }
                 }
@@ -386,7 +396,7 @@ PanelWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: Qt.formatDateTime(Status.now, modelData)
                             font.family: Theme.textFont
-                            font.weight: Theme.hue(Font.Light, Theme.pick(Font.Medium, Font.Bold))
+                            font.weight: Theme.hue(Font.Thin, Theme.pick(Font.Medium, Font.Bold))
                             font.pixelSize: panel.low ? 52 : 60
                             color: modelData === "mm" ? Theme.hue(Theme.sky, Theme.qsInk) : Theme.qsInk
                         }

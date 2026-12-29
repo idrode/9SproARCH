@@ -91,6 +91,16 @@ Item {
                         border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                         readonly property real foot: 60       // the icon's squircle: the level starts at its top
                         readonly property real travel: height - foot
+                        Repeater {         // "negro": a faint scale, one mark each 10 %
+                            model: Theme.mango ? 9 : 0
+                            Rectangle {
+                                required property int index
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: track.travel * (index + 1) / 10
+                                width: index === 4 ? 18 : 8; height: 1
+                                color: Theme.hair
+                            }
+                        }
                         Rectangle {        // grows out of the foot
                             // "negro": a shape of its own inside the line of the track
                             readonly property real inset: Theme.hue(5, 0)

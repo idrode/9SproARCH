@@ -759,14 +759,14 @@ Item {
     component Title: Text {
         anchors.verticalCenter: parent.verticalCenter
         color: m3.text
-        font { family: m3.font; pixelSize: 26; weight: Font.Medium }
+        font { family: m3.font; pixelSize: Theme.hue(17, 26); weight: Font.Medium; capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) }
     }
     component Section: Text {
         Layout.leftMargin: 8
         Layout.topMargin: 16
         Layout.bottomMargin: 10
         color: m3.primaryText
-        font { family: m3.font; pixelSize: 14; weight: Font.Medium }
+        font { family: m3.font; pixelSize: Theme.hue(12, 14); weight: Font.Medium; capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(2, 0) }
     }
 
     // Rows joined in a block: big corners outside, small ones between them.

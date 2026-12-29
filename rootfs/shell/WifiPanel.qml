@@ -258,7 +258,7 @@ Item {
                         Layout.fillWidth: true
                         text: wp.qrMode ? "Compartir Wi‑Fi" : "Wi‑Fi"
                         color: Theme.qsInk
-                        font { family: Theme.textFont; pixelSize: 22; weight: Font.DemiBold }
+                        font { family: Theme.textFont; pixelSize: Theme.hue(17, 22); weight: Theme.hue(Font.Normal, Font.DemiBold); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) }
                     }
                     // scanning dot
                     Rectangle {

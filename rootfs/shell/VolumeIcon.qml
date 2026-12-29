@@ -13,6 +13,7 @@ Canvas {
 
     property real  level:   0          // 0-100
     property bool  muted:   false
+    property bool thin: false           // in thin line: the "negro" theme
     property color iconColor: "#000000"
     property color muteColor: "#000000"
 
@@ -26,6 +27,7 @@ Canvas {
     onMutedChanged:      requestPaint()
     onIconColorChanged:  requestPaint()
     onMuteColorChanged:  requestPaint()
+    onThinChanged:       requestPaint()
 
     onPaint: {
         const ctx = getContext("2d")
@@ -54,7 +56,9 @@ Canvas {
         ctx.lineTo(x0 + boxW, cy + boxH / 2)
         ctx.lineTo(x0, cy + boxH / 2)
         ctx.closePath()
-        ctx.fill()
+        ctx.lineWidth = 1.1
+        if (thin) ctx.stroke()
+        else ctx.fill()
 
         // waves: wave i fills while the volume goes through its third
         const waveX = x0 + boxW + coneW + 1
@@ -65,7 +69,7 @@ Canvas {
             const r = 2.5 + i * 3.2
             const span = (Math.PI / 3.4) * f
             ctx.globalAlpha = muted ? 1 : 0.35 + 0.65 * f
-            ctx.lineWidth   = 1.5
+            ctx.lineWidth   = thin ? 1.1 : 1.5
             ctx.beginPath()
             ctx.arc(waveX, cy, r, -span, span)
             ctx.stroke()
@@ -75,7 +79,7 @@ Canvas {
         // muted: a slash across the icon
         if (muted) {
             ctx.strokeStyle = canvas.muteColor
-            ctx.lineWidth   = 1.6
+            ctx.lineWidth   = thin ? 1.2 : 1.6
             ctx.beginPath()
             ctx.moveTo(width - 1.5, 1.5)
             ctx.lineTo(1.5, h - 1.5)

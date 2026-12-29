@@ -7,6 +7,9 @@
 // the last change or touch, or at once on a touch anywhere else (which
 // still reaches whatever is there).
 //
+// "negro": as the faders of SoundPanel.qml there, a thin line with the cyan
+// level inside, a faint scale, an orange mark on the level and no figure.
+//
 // The speaker icon is the laptop island's (VolumeIcon.qml): its waves grow
 // one after another with the level, smoothed over 220 ms.
 //
@@ -79,6 +82,7 @@ PanelWindow {
     Item { id: none; width: 0; height: 0 }
 
     readonly property color mint: "#00ffb7"
+    readonly property bool lines: Theme.name === "negro"        // its colours, here also with the panel closed
 
     // everything slides in from the right edge
     Item {
@@ -99,16 +103,35 @@ PanelWindow {
             scale: root.shown ? 1 : 0.8
             transformOrigin: Item.Right
             Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutBack } }
-            readonly property real inset: 8             // the black border around the level
+            readonly property real inset: root.lines ? 5 : 8             // the black border around the level
             readonly property real iconZone: width      // the round bottom end, where the icon is
 
             Rectangle {     // the black body
                 anchors.fill: parent
-                radius: Theme.r(30)
-                color: Theme.pick("#e6000000", Theme.qsPanel)
+                radius: root.lines ? width / 2 : Theme.r(30)
+                color: root.lines ? Theme.slab : Theme.pick("#e6000000", Theme.qsPanel)
                 border.width: Theme.line(1)
-                border.color: Theme.edge("#333333")
+                border.color: root.lines ? Theme.hair : Theme.edge("#333333")
                 HardShadow { off: 5 }
+            }
+            Repeater {      // the scale, one mark each 10 %
+                model: root.lines ? 9 : 0
+                Rectangle {
+                    required property int index
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: track.inset + (track.height - 2 * track.inset) * (index + 1) / 10
+                    visible: y < fill.y - 8
+                    width: index === 4 ? 18 : 8; height: 1
+                    color: Theme.hair
+                }
+            }
+            Rectangle {     // the level, in orange, just over it
+                visible: root.lines && y > 14
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: fill.y - 8
+                width: drag.active ? 30 : 18; height: 2; radius: 1
+                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                color: Theme.orange
             }
 
             // the level, from the bottom, inside the black; never below its
@@ -118,18 +141,18 @@ PanelWindow {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: track.inset }
                 width: parent.width - 2 * track.inset
                 height: Math.max(width, (parent.height - 2 * track.inset) * root.vol)
-                radius: Theme.r(drag.active ? 18 : 22)
+                radius: root.lines ? (drag.active ? 16 : width / 2) : Theme.r(drag.active ? 18 : 22)
                 Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 Rectangle {     // the grip
-                    visible: !root.muted
+                    visible: !root.muted && !root.lines
                     anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 7 }
                     width: drag.active ? 28 : 18; height: 4; radius: 2
                     Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
                     color: "#59000000"
                 }
-                color: root.muted ? Theme.pick("#ffffff", "#9a9a9a") : Theme.pick(root.mint, Theme.qsAccent)
-                border { width: Theme.neo ? 2 : 0; color: Theme.ink }
-                opacity: root.muted && !Theme.neo ? 0.4 : 1
+                color: root.lines ? (root.muted ? "transparent" : Theme.sky) : root.muted ? Theme.pick("#ffffff", "#9a9a9a") : Theme.pick(root.mint, Theme.qsAccent)
+                border { width: Theme.neo ? 2 : root.lines && root.muted ? 1 : 0; color: root.lines ? Theme.hair : Theme.ink }
+                opacity: root.muted && !Theme.neo && !root.lines ? 0.4 : 1
                 Behavior on height { enabled: !drag.active; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: 200 } }
                 Behavior on opacity { NumberAnimation { duration: 200 } }
@@ -137,6 +160,7 @@ PanelWindow {
 
             // percentage at the top
             Text {
+                visible: !root.lines
                 anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 22 }
                 text: Math.round(root.vol * 100)
                 color: fill.height > parent.height - 2 * track.inset - 34 && !root.muted ? "#000000" : Theme.fg
@@ -152,8 +176,9 @@ PanelWindow {
                 level: root.animLevel
                 muted: root.muted
                 tintOnMute: false
-                iconColor: "#000000"
-                muteColor: "#000000"
+                thin: root.lines
+                iconColor: root.lines && root.muted ? "#ffffff" : "#000000"
+                muteColor: root.lines ? Theme.orange : "#000000"
             }
 
             // drag anywhere on it: the volume follows the finger; a tap on

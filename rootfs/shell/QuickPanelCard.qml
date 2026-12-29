@@ -722,7 +722,10 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.btButton = btTile
             }
         }
-        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; line: "translate"; available: false } }
+        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; line: "translate"
+                onTapped: { panel.close(); Translator.screen() }          // the screen, translated in its place
+                holdable: true
+                onHeld: { panel.close(); Translator.openApp("") } } }
         property Component rotation: Component {
             QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: rotTile

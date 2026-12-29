@@ -1,0 +1,14 @@
+# /etc/systemd/system/. After each boot, notes in /var/log/nx769j-encendidos.log
+# why the phone was switched on or reset, from the PMIC's own list.
+[Unit]
+Description=Note why the phone was switched on (PMIC power log)
+RequiresMountsFor=/var
+After=sys-kernel-debug.mount
+Wants=sys-kernel-debug.mount
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nx769j-ponlog --save
+
+[Install]
+WantedBy=multi-user.target

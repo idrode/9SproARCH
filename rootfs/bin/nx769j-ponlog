@@ -1,0 +1,110 @@
+#!/usr/bin/python3
+"""nx769j-ponlog: why the phone was switched on, off or reset.
+
+The PMIC (PMK8550) keeps its own list of the last ~58 power events in SDAM 5
+and 6 (0x7400, 0x7500), which outlives a reset. Read only, through debugfs.
+Format: Qualcomm's pmic-pon-log.c (GPL-2.0). Entries carry no time.
+
+  nx769j-ponlog         print the events, oldest first
+  nx769j-ponlog --save  add the ones since the last run to the log (at boot)
+"""
+import os, sys, time
+
+REGS = "/sys/kernel/debug/regmap/0-00/registers"
+LOG = "/var/log/nx769j-encendidos.log"
+LAST = "/var/lib/nx769j-ponlog.last"
+BASE, FIRST, LAST_REG = (0x7400, 0x7500), 0x4B, 0xBF
+SIZE = LAST_REG - FIRST + 1
+
+STATE = ["FAULT", "PON", "POFF", "ON", "RESET", "OFF", "FAULT", "WARM_RESET"]
+PON = {0x84: "PS_HOLD", 0x85: "HARD_RESET", 0x86: "RESIN_N (vol-)", 0x87: "KPDPWR_N (power key)", 0x621: "RTC_ALARM",
+       0x640: "SMPL (sudden power loss)", 0x71C2: "USB_CHARGER"}
+RST = {0x80: "KPDPWR_N_S2 (long power key)", 0x81: "RESIN_N_S2", 0x82: "KPDPWR+RESIN_S2", 0x83: "PMIC_WATCHDOG_S2",
+       0x84: "PS_HOLD (SoC)", 0x85: "SW_RESET", 0x86: "RESIN_N_DEBOUNCE", 0x87: "KPDPWR_N_DEBOUNCE",
+       0x21E3: "SID2_BCL_ALARM", 0x31F5: "SID3_BCL_ALARM", 0x11D0: "SID1_OCP", 0x21D0: "SID2_OCP", 0x41D0: "SID4_OCP", 0x51D0: "SID5_OCP"}
+TYPE = {1: "WARM_RESET", 4: "SHUTDOWN", 7: "HARD_RESET"}
+F1 = ["GP_FAULT0", "GP_FAULT1", "GP_FAULT2", "GP_FAULT3", "MBG_FAULT", "OVLO", "UVLO (low voltage)", "AVDD_RB"]
+F2 = ["?0", "?1", "PMIC_RB", "FAULT_N", "FAULT_WATCHDOG", "PBS_NACK", "RESTART_PON", "OVERTEMP_STAGE3"]
+F3 = [f"GP_FAULT{i}" for i in range(4, 12)]
+S3 = ["?0", "?1", "?2", "?3", "FAULT_N", "FAULT_WATCHDOG", "PBS_NACK", "KPDPWR_AND/OR_RESIN"]
+PBL = ["?0", "?1", "?2", "?3", "?4", "?5", "XVDD", "DVDD"]
+
+
+def block(fd, base):
+    """The 256 registers at `base`; each line of the file is 'aaaa: vv\\n'."""
+    text = b""
+    while len(text) < 256 * 9:
+        part = os.pread(fd, 256 * 9 - len(text), base * 9 + len(text))
+        if not part:
+            raise SystemExit("nx769j-ponlog: short read")
+        text += part
+    out = []
+    for i, line in enumerate(text.decode().splitlines()):
+        addr, value = line.split(": ")
+        if int(addr, 16) != base + i:
+            raise SystemExit(f"nx769j-ponlog: {addr} where {base + i:04x} was expected")
+        out.append(None if value == "XX" else int(value, 16))
+    return out
+
+
+def bits(v, names):
+    return ", ".join(n for i, n in enumerate(names) if v >> i & 1) or "none"
+
+
+def text(e):
+    state, ev, d1, d0 = e
+    d = d1 << 8 | d0
+    where = f"SID={d1 >> 4:x} PID={d >> 4 & 0xff:02x} IRQ={d0 & 7}"
+    if ev == 0x01: s = "ON because of: " + PON.get(d, where)
+    elif ev == 0x06: s = "RESET/OFF because of: " + RST.get(d, where)
+    elif ev == 0x07: s = "reset type: " + TYPE.get(d0, str(d0))
+    elif ev == 0x08: s = f"warm resets: {d0}"
+    elif ev == 0x09: s = f"FAULT 1: {bits(d0, F1)}; 2: {bits(d1, F2)}"
+    elif ev == 0x0A: s = "FAULT 3: " + bits(d0, F3)
+    elif ev == 0x0C: s = f"fundamental reset: pbl {bits(d1, PBL)}; s3 {bits(d0, S3)}"
+    elif 0x10 <= ev <= 0x1C: s = f"PMIC SID{ev - 0x0F} FAULT 1: {bits(d0, F1)}; 2: {bits(d1, F2)}"
+    elif ev == 0x20: s = "regulators: " + ("FAULT" if d else "ok")
+    else: s = {2: "otp copied", 3: "trim done", 4: "xvlo checked", 5: "pmics found", 0x0B: "pbs pc at fault",
+               0x0D: "power-on begins", 0x0E: "power-on done", 0x0F: "waiting for PS_HOLD"}.get(ev, f"event {ev:02x}") + f" ({d:04x})"
+    return f"{bytes(e).hex()} {STATE[state] if state < 8 else hex(state):10} {s}"
+
+
+def events():
+    fd = os.open(REGS, os.O_RDONLY)
+    a = block(fd, BASE[0])
+    n = a[0x45] + 1 if a[0x45] is not None else 0
+    if n not in (1, 2) or a[0x46] is None or not FIRST <= a[0x46] <= LAST_REG or a[0x47] is None or a[0x47] >= n:
+        raise SystemExit(f"nx769j-ponlog: no list here (45..47: {a[0x45:0x48]})")
+    ring = a[FIRST:LAST_REG + 1] + (block(fd, BASE[1])[FIRST:LAST_REG + 1] if n == 2 else [])
+    if None in ring:
+        raise SystemExit("nx769j-ponlog: registers that cannot be read")
+    end, count = a[0x47] * SIZE + a[0x46] - FIRST, len(ring) // 4
+    ev = [tuple(ring[(end - 4 * count + 4 * i + k) % len(ring)] for k in range(4)) for i in range(count)]
+    return [e for e in ev if any(e)]
+
+
+def main():
+    ev = events()
+    if "--save" not in sys.argv:
+        print("\n".join(map(text, ev)))
+        return
+    try:
+        old = [tuple(bytes.fromhex(x)) for x in open(LAST).read().split()]
+    except OSError:
+        old = []
+    # what follows the longest end of the old list found at the start of this
+    # one (the oldest events fall off as new ones come)
+    k = next((k for k in range(min(len(old), len(ev)), 0, -1) if old[-k:] == ev[:k]), 0)
+    rtc = open("/sys/class/rtc/rtc0/since_epoch").read().strip()
+    up = open("/proc/uptime").read().split(".")[0]
+    boot = open("/proc/sys/kernel/random/boot_id").read().strip().replace("-", "")
+    with open(LOG, "a") as f:
+        f.write(f"== {time.strftime('%F %T')} rtc={rtc} up={up} boot={boot}{'' if k or not old else ' (list overwritten)'}\n")
+        f.writelines(text(e) + "\n" for e in ev[k:])
+        f.flush(); os.fsync(f.fileno())
+    with open(LAST + ".new", "w") as f:
+        f.write(" ".join(bytes(e).hex() for e in ev)); f.flush(); os.fsync(f.fileno())
+    os.replace(LAST + ".new", LAST)
+
+
+main()

@@ -34,6 +34,109 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-29 (19:00): translator, offline (from the laptop)
+
+- User request: something like the Android app Offline Translator, with the quick settings' "Traductor" button for the screen. New app in Rust + QML on its engine (translator-rs); its sources are on the laptop, `~/redboot/traductor`, not here.
+- `Translator.qml`, `ScreenTranslate.qml` (new), the button in `QuickPanelCard.qml`: a tap translates the screen in its place (1.3 s), a long press opens the app. On the result: a tap = original and back, a swipe or the cross = close. The pictures live in `$XDG_RUNTIME_DIR/nx769j-translate` and go when it closes.
+- Installed: Spanish and English; the rest are downloaded in the app.
+- **New icon not found by the shell**: `~/.local/share/icons/hicolor/icon-theme.cache` was old; `gtk-update-icon-cache -f -t` and a restart of `qs` (a reload is not enough).
+- `grim` gives a black picture only while the screen is off.
+- Checked with `hyprctl touchtest` on the phone, over the app and over Android Firefox. Not checked: a finger, landscape, long press. Backups `*.bak-2026-12-29-traductor`.
+
+### 2026-12-29 (night): `negro`, the side volume fader like the panel's (on the phone)
+
+- User request. `VolumeOsd.qml`: thin line, cyan level, a faint scale, an orange mark on the level, no figure; muted, only its outline. `VolumeIcon.qml`: `thin`, with the same waves.
+- Checked: headless, five levels in the three themes; on the phone with a 1 % change. Not checked: a finger. Previous version in `~/.config/quickshell/.bak-volumen/`.
+
+### 2026-12-29 (night): `negro`, the quick buttons' icons move again (on the phone)
+
+- User request: keep the thin icons, but with the motion they had when tapped. Wi-Fi, data, Bluetooth, rotation, microphone and coffee are again the icons that draw themselves (`WifiIcon.qml`...), now with `thin` for the line style; the Material Symbols that had replaced them jumped from one to the other.
+- Checked: headless, frames of each motion, the three themes; the panel on the phone through IPC. Not checked: a finger. Previous version in `~/.config/quickshell/.bak-iconos/`.
+
+### 2026-12-29 (night): `negro`, orange on the dock and a shorter island (on the phone)
+
+- User request. `Dock.qml`: the four orange corners round the plate (`Corners.qml`, `on`); its window is 6 px taller for them, the plate stays where it was.
+- `Island.qml`: closed and with nothing to say it is 124 px wide, not 180, with an orange line in the middle. A song or a pinned price still get 180. The pull zone of the quick settings follows its edge (`Theme.islandNow`).
+- Checked: both headless in the three themes, the island on the phone too. Not checked: the dock on the phone (an app was open), a finger, a song. Previous version in `~/.config/quickshell/.bak-dock/`.
+
+### 2026-12-29 (night): `negro`, the island's pages in the same thin lines (on the phone)
+
+- User request: calendar, system, notices and GitHub like the quick settings. Only `negro`.
+- `Theme.qml`: `islandCard` (set by `Island.qml` while its card is open) turns on the cyan, orange and line style as `cardOpen` does; `glass` follows it in `negro`.
+- `Corners.qml` (new): the four orange corners, taken out of `FocusRing.qml`, now also round the open island. The page dots are dashes.
+- `DatePage.qml`: thin day, a rule with a mark for each day of the month. `SysLines.qml` (new; a hot reload does not find `component`s added to `SysHtopView.qml`, which had none): the system in `negro` (three big figures, facts, processes), still without graphs. `NotifPage`, `NotifRow`, `UpdatesCard`, `GitHubView`: outlined; today in orange in the year of contributions.
+- `MusicWidget.qml`: fixed mint, as it shows behind the open island.
+- Checked: headless in the three themes, `negro` on its side too, with made-up data; on the phone through IPC, all but the notices. Not checked: a finger, the lock screen. Previous version in `~/.config/quickshell/.bak-isla/`.
+
+### 2026-12-29 (night): `negro`, a touch of instrument panel (on the phone)
+
+- User request: more futuristic without overdoing it, still minimal. Only `negro`.
+- `FocusRing.qml`: instead of a whole edge, four orange corners that close on the card in focus.
+- `SecondsRule.qml` (new): 60 marks under the hour that fill with the seconds; it counts only with the panel open and the clock wide, and is not there on its side. Hour in Roboto Thin with an orange colon.
+- `SoundPanel.qml`: a faint scale on the volume faders, one mark each 10 %. Titles and date in spaced capitals.
+- An Item's `right` is final: a property with that name does not load ("Cannot override FINAL property").
+- Checked: headless in the three themes and on its side; on the phone through IPC. Not checked: a finger, the corners moving from card to card. Previous version in `~/.config/quickshell/.bak-lineas/`.
+
+### 2026-12-29 (evening): `negro` drawn with lines and shapes; the liquid glass is gone (on the phone)
+
+- User request, after trying the glass: no liquid, something more modern, line style and shapes. `LiquidGlass.qml`, `LiquidFill.qml`, `Jelly.qml` and their shaders removed (a copy of that version in `~/.config/quickshell/.bak-liquido/`).
+- `Theme.slab` (black cards) and `Theme.hair` (a 1 px line round cards, rows and buttons, which have no fill). What is on or chosen is full: cyan, white or orange.
+- Shapes tell the state: a quick button is an outlined pill when off and a full, squarer shape when on, with a small bounce between both (`QuickTile.qml`). Last row and power menu: circles and a pill; the one waiting for its second tap turns squarer. Volume and torch: a full pill inside an outlined one, squarer while held.
+- Icons in thin line (Material Symbols, FILL 0, weight 300): `line` in `SymIcon.qml` and `QuickTile.qml`, `Lined.qml` (new) for the ones that draw themselves. `Badge.qml`, `Gauge.qml`: line too.
+- Checked: headless in the three themes and on its side; on the phone through IPC. Not checked: a finger, the torch fader, the change of shape. No new `.bak` files: the previous version is `.bak-liquido/`, the one before `*.bak-2026-12-29-liquid`.
+
+### 2026-12-29 (later): `negro`'s panels in dark liquid glass (on the phone)
+
+- User request: power button black with an orange icon, no figures on the volume faders, every panel of this theme more modern, minimal and "liquid". Only `negro`; `tarjeta` and `neo` look as before.
+- `LiquidGlass.qml` (new, `scripts/glass.*`): a card of dark glass that bends the blurred screen at its edge, with a line of light. It reads `Theme.backdrop`, a half-size texture of the blurred snapshot (`QuickPanelCard.qml`); the vertex shader works out where on the screen it is, so nothing follows the card. Without a snapshot: a plain dark card. `strength` = how black (cards 0.84, panels 0.88, last row 0.93).
+- `LiquidFill.qml` (new, `scripts/liquid.frag`): the volume faders and the torch's; waves while the level moves, still after (nothing drawn). `Jelly.qml` (new): quick buttons squash and wobble under the finger.
+- Less in sight: no plates behind the icons (`Badge.qml`), light hour, grey instead of deep cyan for what is off, "back" buttons no longer white (`Theme.qsPlain*`). Corners as in `tarjeta` again (`Theme.q` is gone).
+- Checked: headless in the three themes and on its side; on the phone through IPC, 1 % of a core with the volume panel open and still. Not checked: a finger (wobble, waves while dragging), torch fader. Backups `*.bak-2026-12-29-liquid`.
+
+### 2026-12-29: `negro` uses the card panel too, in cyan, orange, white and black (on the phone)
+
+- User request: the panel and movements of `tarjeta` in the black theme, with the colours of github.com/yojeero/mango_astro, minimal. `shell.qml` has only `QuickPanelCard.qml` now, for the three themes; `QuickPanel.qml` is no longer loaded (kept, in case it has to come back).
+- `Theme.qml`: `mango` (negro with the quick settings open), `hue(colour, other)` = its colour or the one of the other themes, `q(radius)` = a corner of the cards (half in negro), `focus` (the ring). `sky` #74c9c6: the repo's bar (#3b817f) made lighter; its menu's #a8d6c4 looked mint on black. `skyDeep`, `orange` #fb8b24. `glass` is now true in negro too.
+- Cyan: on, main buttons, date. White: Wi-Fi, data, Bluetooth, hour. Orange: focus, arrows, power, Tailscale, torch, sliders, the second tap. Off: the deep cyan at 40 %.
+- Only with the quick settings open: island, dock and app drawer in negro are as before.
+- `Dock.qml`: after a reload the row could stay 76 px to the right: with the window still 0 px wide, `maxSlide` was negative and `onMaxSlideChanged` slid to it. Never under 0 now.
+- **Hot reload trap**: installing `Theme.qml` with files that use its new functions left the old Theme loaded ("Property 'q' ... is not a function"). Write `Theme.qml` and `shell.qml` again once all are there.
+- `quickshell` crashes now and then in the headless cage while the panel opens and closes (Qt's Wayland client), also with the files from before; never seen in the real shell.
+- Checked: headless, the three themes, negro on its side; on the phone, the panel and the power menu through IPC. Not checked: a finger, torch, Bluetooth, profile and system panels in the new colours. Backups `*.bak-2026-12-29-mango`.
+
+### 2026-12-28 (last): the bottom bar's four gestures, told apart by distance (on the phone)
+
+- User request, as on Android: short swipe up = minimise, long one and let go = overview, left part upwards = new blank workspace, sideways = through the open apps.
+- What failed, seen in the touch log (`qs log | grep TOUCH`): a short swipe slower than 350 ms opened the overview, and one drifting 28 px sideways became a walk through the apps. The user's short swipes: 60 .. 210 px up, 0.25 .. 2 s, often diagonal.
+- `Gestures.qml`: time no longer counts. Up 28 .. 230 px minimises, from 230 (`longDistance`; the pill widens there) the overview. Sideways is decided at the start: past 60 px up (`turnHeight`) it stays an upward swipe (this undoes "up and then sideways" of 2026-12-28). The left part is 25 % of the width (was 18 %), and there only a clearly sideways swipe walks the apps. Short swipe with no app open: only closes panels (it opened the overview).
+- Checked on the phone with `hyprctl touchtest` (a pretend finger): each gesture, slow and diagonal ones. Not checked: a real finger, landscape, swipes begun on the dock. Backup `Gestures.qml.bak-2026-12-28-barra`.
+
+### 2026-12-28 (23:55): the island's GitHub and notices pages in the new look (on the phone)
+
+- User request. `GitHubPage.qml` is now `GitHubView.qml` (a new name, so that the hot reload took it: see the trap below): contributions in a card, tabs with icons (the chosen one is wider and says its name), rows with `Badge.qml` joined in blocks. `NotifPage.qml`, `NotifRow.qml`, `UpdatesCard.qml`: same pieces, Roboto.
+- Rows come in one by one (`Rise.qml`) as the page shows; in GitHub also after a touch (`fresh`), not when it answers again with the same.
+- No names in the volume panel nor in the power buttons (user request): the button waiting for its second tap only widens and turns mint (magenta in neo).
+- Checked in a headless cage, `tarjeta` and `neo`, GitHub with the real account, made-up notices. Not checked: a finger, the lock screen's notices, a notice's own icon, the updates unfolded. Backups `*.bak-2026-12-28-isla2`.
+
+### 2026-12-28 (23:40): the `neo` theme uses the card panel too (on the phone)
+
+- User request: same panels and movements as `tarjeta`, in the neobrutalist look. `shell.qml`: `QuickPanelCard.qml` for `tarjeta` and `neo`; only `negro` keeps `QuickPanel.qml`.
+- neo: white cards, 3 px black lines, hard shadows, on the blurred screen under 82 % cyan. The focus (`FocusRing.qml`) is there a second, magenta shadow that slides from card to card, under them (`z`).
+- `square` panels (Wi-Fi, Bluetooth, Tailscale, settings, last row) take their colours from `Theme.pick`.
+- Brightness in neo: slide along the lower side of the clock card, as in `tarjeta`; no slider drawn.
+- Checked in a headless cage: neo upright, `tarjeta` unchanged. Not checked: a finger, neo on its side, the real blur behind the cyan. Backups `*.bak-2026-12-28-neo`.
+
+### 2026-12-28 (23:15): new look of the quick settings' panels (on the phone)
+
+- User request: volume, settings and the panels of the last row, more like Android / Dank Material Shell, with icons as the quick buttons', round shapes and small animations on opening. How they open, close and drag did not change.
+- `Badge.qml` (new): a thick icon in a squircle, mint / white / dark, as `QuickTile`. `Rise.qml` (new): an item's `k` goes 0 to 1 with a small bounce, later for each `order`; panels say `entering()`. `Gauge.qml` (new): ring with an icon.
+- `SoundPanel.qml`: thick round faders growing out of their icon; the one held gets wider. The level now starts above the icon, and a press on the icon itself moves nothing until it slides. `VolumeOsd.qml`: same shapes.
+- `SettingsPanel.qml`: a badge on the rows (live Wi-Fi, data, Bluetooth, mic... icons), bigger corners, thicker sliders, rows come in one by one. `PowerMenu.qml`: three big buttons; the one waiting for the second tap widens ("¿Seguro?"). `FetchPanel.qml`: header, three rings, tiles. `ProfilePanel.qml`: rows with badge.
+- `Theme.qsTile` (new): a row that carries a dark badge.
+- **Hot reload trap**: a new inline `component` in a file already loaded fails ("X is not a type") until qs restarts; a new file is fine.
+- Thick Material Symbols (wght 700) need `renderType: Text.NativeRendering`, or cuts show where strokes cross.
+- Checked in a headless cage: the three themes, `tarjeta` also on its side (volume, system, power). Not checked: a finger, the animations' feel on the real screen. Backups `*.bak-2026-12-28-expresivo`.
+
 ### 2026-12-28 (19:00): GitHub in the island (on the phone, from the laptop)
 
 - `GitHubPage.qml`, the island's fourth page (hidden while locked), and `GitHub.qml` (singleton): contributions, repositories, open pull requests / issues / reviews, unread notices; a repository shows commits, Actions, pull requests, issues and release. The rest opens in the browser. User request.
@@ -107,6 +210,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 ## Change log
 
 Newest first. What changed, where, and why: what the laptop needs to know.
+
+### 2026-12-29: Discord (Legcord) and Reddit (on the phone, from the laptop)
+
+- Legcord 1.3.1 in `~/apps/legcord`, started by `~/.local/bin/legcord`, shown as "Discord" with a red icon (`legcord`, added to `bleed` in `AppIcon.qml`). User request: nothing left in the background. `minimizeToTray` false and `tray` disabled in `~/.config/legcord/storage/settings.json`; that file must be complete, missing keys are not filled in.
+- Reddit official app in Droidloom, by `adb install-multiple` (split APKs; `droidloomctl install` takes only one).
+- Checked: closing the window leaves no process. Not checked: a finger, logging in, voice. Backup `AppIcon.qml.bak-2026-12-29-legcord`.
 
 ### 2026-12-28 (night): the fingers in the screen recordings
 

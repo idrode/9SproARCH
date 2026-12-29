@@ -13,6 +13,7 @@ Canvas {
 
     property bool  powered: true
     property int   bars: 0               // real signal: 0 (no network) .. 3
+    property bool thin: false            // in thin line: the "negro" theme's buttons
     property color color: "#000000"
 
     // no bindings here: they would jump to the end before the animations run
@@ -27,6 +28,7 @@ Canvas {
     onLevelChanged: requestPaint()
     onSlashChanged: requestPaint()
     onColorChanged: requestPaint()
+    onThinChanged: requestPaint()
 
     onPoweredChanged: {
         if (!ready) return
@@ -73,12 +75,12 @@ Canvas {
         const d = part(0)
         ctx.globalAlpha = dim + (1 - dim) * d
         ctx.beginPath()
-        ctx.arc(8, 12, 1.75, 0, 2 * Math.PI)
+        ctx.arc(8, 12, thin ? 1.1 : 1.75, 0, 2 * Math.PI)
         ctx.fill()
 
         // the arcs (centre, radius and half angle of the SVG's paths)
         const arcs = [{ cy: 12, r: 4.6, a: 0.838 }, { cy: 12, r: 8.4, a: 0.838 }]
-        ctx.lineWidth = 2.4
+        ctx.lineWidth = thin ? 1.05 : 2.4
         for (let i = 0; i < 2; i++) {
             const g = arcs[i], f = part(i + 1)
             if (f < 1) {                 // the empty band below
@@ -96,6 +98,6 @@ Canvas {
         }
         ctx.globalAlpha = 1
 
-        Slash.draw(ctx, slash)
+        Slash.draw(ctx, slash, true, thin ? 1.05 : 1.5)
     }
 }

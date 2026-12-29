@@ -6,6 +6,7 @@ Canvas {
     id: canvas
 
     property bool  powered: true         // false: the screen turns off as usual
+    property bool thin: false            // in thin line: the "negro" theme's buttons
     property color color: "#000000"
 
     // no binding here: it would jump to the end before the animation runs
@@ -18,6 +19,7 @@ Canvas {
 
     onSteamChanged: requestPaint()
     onColorChanged: requestPaint()
+    onThinChanged: requestPaint()
 
     onPoweredChanged: {
         if (!ready) return
@@ -35,16 +37,17 @@ Canvas {
         ctx.fillStyle   = canvas.color
         ctx.lineCap     = "round"
         ctx.lineJoin    = "round"
-        ctx.lineWidth   = 1.8
+        ctx.lineWidth   = thin ? 1.05 : 1.8
 
-        // the cup, solid, and its handle
+        // the cup, solid (thin: its outline), and its handle
         ctx.beginPath()
         ctx.moveTo(3, 7.4); ctx.lineTo(10.6, 7.4); ctx.lineTo(10.6, 10.6)
         ctx.quadraticCurveTo(10.6, 13.4, 7.8, 13.4)
         ctx.lineTo(5.8, 13.4)
         ctx.quadraticCurveTo(3, 13.4, 3, 10.6)
         ctx.closePath()
-        ctx.fill(); ctx.stroke()
+        if (!thin) ctx.fill()
+        ctx.stroke()
         ctx.beginPath()
         ctx.arc(11.4, 9.6, 2.1, -Math.PI / 2, Math.PI / 2)
         ctx.stroke()
@@ -54,7 +57,7 @@ Canvas {
         ctx.beginPath()
         ctx.rect(0, 5.4 - 5.4 * steam, 16, 5.4 * steam)
         ctx.clip()
-        ctx.lineWidth = 1.5
+        ctx.lineWidth = thin ? 1.05 : 1.5
         for (const x of [4.8, 8.8]) {
             ctx.beginPath()
             ctx.moveTo(x, 4.4)

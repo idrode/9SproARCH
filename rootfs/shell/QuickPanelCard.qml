@@ -634,13 +634,14 @@ PanelWindow {
                 kind: "white"
                 glyph: Component {
                     WifiIcon {
+                        thin: Theme.mango
                         implicitWidth: 40; implicitHeight: 40
                         powered: Status.wifiPowered
                         bars: Status.wifiBars()
                         color: wifiTile.ink
                     }
                 }
-                label: "Wi‑Fi"; line: !Status.wifiPowered ? "wifi_off" : ["signal_wifi_0_bar", "wifi_1_bar", "wifi_2_bar", "wifi"][Status.wifiBars()]
+                label: "Wi‑Fi"
                 active: Status.wifiPowered
                 onTapped: Status.setWifi(!Status.wifiPowered)
                 holdable: true
@@ -657,13 +658,14 @@ PanelWindow {
                 kind: "white"
                 glyph: Component {
                     CellIcon {
+                        thin: Theme.mango
                         implicitWidth: 40; implicitHeight: 40
                         powered: Status.cellOn
                         bars: Status.cellBars()
                         color: cellTile.ink
                     }
                 }
-                label: "Datos"; line: !Status.cellOn ? "signal_disconnected" : ["signal_cellular_0_bar", "signal_cellular_alt_1_bar", "signal_cellular_alt_2_bar", "signal_cellular_alt", "signal_cellular_alt"][Status.cellBars()]
+                label: "Datos"
                 active: Status.dataSwitch ? Status.dataOn
                                           : Status.cell !== null && Status.cell.state === "connected"
                 onTapped: Status.setData(!Status.dataOn)
@@ -711,8 +713,8 @@ PanelWindow {
             QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: btTile
                 kind: "white"
-                glyph: Component { BtIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: btTile.ink } }
-                label: "Bluetooth"; line: Status.btOn ? "bluetooth" : "bluetooth_disabled"
+                glyph: Component { BtIcon { thin: Theme.mango; implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: btTile.ink } }
+                label: "Bluetooth"
                 active: Status.btOn
                 onTapped: Status.setBluetooth(!Status.btOn)
                 holdable: true
@@ -724,8 +726,8 @@ PanelWindow {
         property Component rotation: Component {
             QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: rotTile
-                glyph: Component { RotateIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: rotTile.ink } }
-                label: "Rotación"; line: Status.rotationLocked ? "screen_lock_rotation" : "screen_rotation"
+                glyph: Component { RotateIcon { thin: Theme.mango; implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: rotTile.ink } }
+                label: "Rotación"
                 active: !Status.rotationLocked
                 onTapped: Status.setRotationLocked(!Status.rotationLocked)
             }
@@ -744,8 +746,8 @@ PanelWindow {
         property Component mic: Component {
             QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: micTile
-                glyph: Component { MicIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: micTile.ink } }
-                label: "Micro"; line: Status.micMuted ? "mic_off" : "mic"
+                glyph: Component { MicIcon { thin: Theme.mango; implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: micTile.ink } }
+                label: "Micro"
                 available: Status.source !== null
                 active: !Status.micMuted
                 onTapped: Status.setMicMuted(!Status.micMuted)
@@ -755,8 +757,8 @@ PanelWindow {
         property Component awake: Component {
             QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: awakeTile
-                glyph: Component { CupIcon { implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: awakeTile.ink } }
-                label: "Pantalla encendida"; line: "coffee"
+                glyph: Component { CupIcon { thin: Theme.mango; implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: awakeTile.ink } }
+                label: "Pantalla encendida"
                 active: KeepAwake.on
                 onTapped: KeepAwake.set(!KeepAwake.on)
             }

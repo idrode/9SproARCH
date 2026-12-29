@@ -9,6 +9,7 @@ Canvas {
     id: canvas
 
     property bool  powered: true
+    property bool thin: false            // in thin line: the "negro" theme's buttons
     property color color: "#000000"
 
     // no bindings here: they would jump to the end before the animations run
@@ -23,6 +24,7 @@ Canvas {
     onTraceChanged: requestPaint()
     onSlashChanged: requestPaint()
     onColorChanged: requestPaint()
+    onThinChanged: requestPaint()
 
     onPoweredChanged: {
         if (!ready) return
@@ -67,7 +69,7 @@ Canvas {
         ctx.strokeStyle = canvas.color
         ctx.lineCap     = "round"
         ctx.lineJoin    = "round"
-        ctx.lineWidth   = 1.9
+        ctx.lineWidth   = thin ? 1.05 : 1.9
 
         if (trace < 1) {
             ctx.globalAlpha = 0.3
@@ -79,6 +81,6 @@ Canvas {
             path(ctx, trace)
             ctx.stroke()
         }
-        Slash.draw(ctx, slash, false)
+        Slash.draw(ctx, slash, false, thin ? 1.05 : 1.5)
     }
 }

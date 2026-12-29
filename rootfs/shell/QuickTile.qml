@@ -8,7 +8,8 @@
 //   kind "action" (Hyprland):         always white; armed (waiting for a
 //                                     second tap) = mint plus a mint ring
 //   off: dark, grey icon, hairline border, rounder (a pill); unavailable: dimmed
-// icon: a symbolic icon (SymIcon.qml); glyph: one that draws itself.
+// icon: a symbolic icon (SymIcon.qml); glyph: one that draws itself, and moves
+// when it is tapped (WifiIcon.qml...).
 // label is kept for the code's sake only: the buttons show no text.
 import QtQuick
 

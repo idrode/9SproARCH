@@ -9,6 +9,7 @@ Canvas {
 
     property bool  powered: true
     property int   bars: 0               // 0 (no signal) .. 4
+    property bool thin: false            // in thin line: the "negro" theme's buttons
     property color color: "#000000"
 
     property real level: powered ? bars : 4
@@ -22,6 +23,7 @@ Canvas {
     onLevelChanged: requestPaint()
     onSlashChanged: requestPaint()
     onColorChanged: requestPaint()
+    onThinChanged: requestPaint()
 
     onPaint: {
         const ctx = getContext("2d")
@@ -29,7 +31,7 @@ Canvas {
         ctx.scale(width / 16, height / 16)
         ctx.strokeStyle = canvas.color
         ctx.lineCap     = "round"
-        ctx.lineWidth   = 2.6
+        ctx.lineWidth   = thin ? 1.2 : 2.6
 
         const dim = 0.3, base = 12.4
         const tops = [11.6, 9, 6.35, 3.7]
@@ -51,6 +53,6 @@ Canvas {
         }
         ctx.globalAlpha = 1
 
-        Slash.draw(ctx, slash)
+        Slash.draw(ctx, slash, true, thin ? 1.05 : 1.5)
     }
 }

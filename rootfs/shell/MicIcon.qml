@@ -7,6 +7,7 @@ Canvas {
     id: canvas
 
     property bool  powered: true         // false: muted
+    property bool thin: false            // in thin line: the "negro" theme's buttons
     property color color: "#000000"
 
     // no bindings here: they would jump to the end before the animations run
@@ -21,6 +22,7 @@ Canvas {
     onLevelChanged: requestPaint()
     onSlashChanged: requestPaint()
     onColorChanged: requestPaint()
+    onThinChanged: requestPaint()
 
     onPoweredChanged: {
         if (!ready) return
@@ -47,15 +49,20 @@ Canvas {
         ctx.lineCap     = "round"
 
         // the capsule: a thick round line, dim, and the filled part over it
+        // thin: its outline, and what filled it goes away at the end
         const bottom = 6.9, top = 4
-        ctx.lineWidth = 4.8
-        if (level < 1) {
+        if (thin) {
+            ctx.lineWidth = 1.05
+            ctx.beginPath(); ctx.roundedRect(5.9, 1.9, 4.2, 7.4, 2.1, 2.1); ctx.stroke()
+        }
+        ctx.lineWidth = thin ? 4.2 : 4.8
+        if (level < 1 && !thin) {
             ctx.globalAlpha = 0.3
             ctx.beginPath(); ctx.moveTo(8, bottom); ctx.lineTo(8, top); ctx.stroke()
         }
-        if (level > 0) {
+        if (level > 0 && !(thin && level === 1)) {
             ctx.save()
-            ctx.globalAlpha = 1
+            ctx.globalAlpha = thin ? Math.min(1, (1 - level) / 0.35) : 1
             ctx.beginPath()
             ctx.rect(0, 9.3 - 7.7 * level, 16, 7.7 * level)
             ctx.clip()
@@ -64,12 +71,12 @@ Canvas {
         }
         // the holder and the stem
         ctx.globalAlpha = 1
-        ctx.lineWidth = 1.8
+        ctx.lineWidth = thin ? 1.05 : 1.8
         ctx.beginPath()
         ctx.arc(8, 7, 4.8, 0.06, Math.PI - 0.06)
         ctx.stroke()
         ctx.beginPath(); ctx.moveTo(8, 12); ctx.lineTo(8, 14.1); ctx.stroke()
 
-        Slash.draw(ctx, slash)
+        Slash.draw(ctx, slash, true, thin ? 1.05 : 1.5)
     }
 }

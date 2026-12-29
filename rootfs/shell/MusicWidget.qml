@@ -45,7 +45,7 @@ Rectangle {
                 readonly property bool main: modelData === "toggle"
                 readonly property bool pressed: w.down.x >= 0 && w.keyAt(w.down.x, w.down.y) === modelData
                 width: 48; height: 48; radius: Theme.r(24)
-                color: main ? Theme.qsMint : pressed ? Theme.qsTrack : "transparent"
+                color: main ? Theme.pick(Theme.mint, Theme.cyan) : pressed ? Theme.qsTrack : "transparent"
                 border { width: main ? Theme.line(0) : 0; color: Theme.ink }
                 scale: pressed ? 0.9 : 1
                 Behavior on scale { NumberAnimation { duration: 100 } }
@@ -55,7 +55,7 @@ Rectangle {
                     filled: key.modelData !== "heart" || Media.saved
                     font.pixelSize: key.modelData === "heart" ? 25 : 31
                     renderType: Text.NativeRendering
-                    color: key.main ? Theme.qsMintInk : key.modelData === "heart" ? (Media.saved ? Theme.qsMintText : Theme.fgDim) : Theme.fg
+                    color: key.main ? Theme.qsMintInk : key.modelData === "heart" ? (Media.saved ? Theme.pick(Theme.mint, Theme.ink) : Theme.fgDim) : Theme.fg
                 }
             }
         }

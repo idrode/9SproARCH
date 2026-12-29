@@ -24,7 +24,7 @@ Rectangle {
     Behavior on topLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     Behavior on bottomLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     color: press ? Theme.qsRowPress : Theme.qsTile
-    border { width: Theme.line(0); color: Theme.ink }
+    border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
 
     Image {
         id: icon
@@ -46,7 +46,7 @@ Rectangle {
         Text {
             width: parent.width
             text: (row.n ? row.n.appName || "" : "") + "  " + Notifs.ago(row.n)
-            color: Theme.qsMuted
+            color: Theme.hue(Theme.sky, Theme.qsMuted)
             elide: Text.ElideRight
             textFormat: Text.PlainText
             font { family: Theme.font; pixelSize: 12 }
@@ -64,7 +64,7 @@ Rectangle {
             width: parent.width
             text: row.n ? row.n.body || "" : ""
             visible: text !== ""
-            color: Theme.fg
+            color: Theme.hue("#b8ffffff", Theme.fg)
             wrapMode: Text.Wrap
             maximumLineCount: 2
             elide: Text.ElideRight
@@ -84,10 +84,10 @@ Rectangle {
         Rectangle {
             anchors.centerIn: parent
             width: 36; height: 36; radius: Theme.r(dropTap.pressed ? 18 : 12)
-            color: dropTap.pressed ? Theme.qsRowPress : Theme.pick("#3a3a3c", "#ffffff")
-            border { width: Theme.line(0); color: Theme.ink }
+            color: dropTap.pressed ? Theme.qsRowPress : Theme.hue("transparent", Theme.pick("#3a3a3c", "#ffffff"))
+            border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
             Text { anchors.centerIn: parent; text: "close"; color: Theme.qsRowInk; renderType: Text.NativeRendering
-                   font { family: Theme.icons; pixelSize: 21; variableAxes: ({ "wght": 700, "opsz": 24 }) } }
+                   font { family: Theme.icons; pixelSize: 21; variableAxes: ({ "wght": Theme.hue(300, 700), "opsz": 24 }) } }
         }
         MouseArea { id: dropTap; anchors.fill: parent; onClicked: if (row.n) row.n.dismiss() }
     }

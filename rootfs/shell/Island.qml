@@ -74,6 +74,7 @@ PanelWindow {
         miniSpring.stop(); miniEase.restart()
     }
     Binding { target: Media; property: "held"; value: root.miniOpen }
+    Binding { target: Theme; property: "islandCard"; value: root.cardOpen }
     Connections {
         target: Media
         function onShownChanged() { if (!Media.shown) root.closeMini() }    // Lemon closed
@@ -282,7 +283,7 @@ PanelWindow {
         // black, no border (iPhone); neo: white
         color: !Theme.neo ? "#000000" : root.expanded ? Theme.qsPanel : Theme.islandBack
         Behavior on color { enabled: Theme.neo; ColorAnimation { duration: 180 } }
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Qt.rgba(1, 1, 1, 0.3 * root.p), Theme.ink) }
         visible: opacity > 0        // also with an app fullscreen (user request)
         opacity: root.expanded || root.locked ? 1 : Math.min(1, root.showK * 2.5) * Status.barOpacity   // quick settings coming down
         transform: Scale {
@@ -414,13 +415,24 @@ PanelWindow {
                     model: root.pages.length
                     Rectangle {
                         required property int index
-                        width: index === pager.currentIndex ? 16 : 6; height: 6; radius: Theme.r(3)
-                        color: index === pager.currentIndex ? Theme.fg : Theme.pick("#444444", "#b8b8b8")
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: index === pager.currentIndex ? Theme.hue(22, 16) : Theme.hue(8, 6); height: Theme.hue(2, 6); radius: Theme.r(3)
+                        color: index === pager.currentIndex ? Theme.hue(Theme.orange, Theme.fg) : Theme.pick("#444444", "#b8b8b8")
                         Behavior on width { NumberAnimation { duration: 200 } }
                     }
                 }
             }
         }
+    }
+
+    // "negro": the orange corners close on the card as it finishes opening
+    Corners {
+        x: capsule.x; y: capsule.y; width: capsule.width; height: capsule.height
+        radius: capsule.radius
+        readonly property real near: Math.max(0, Math.min(1, (root.p - 0.6) / 0.4))
+        gap: 3 + 13 * (1 - near)
+        opacity: near
+        visible: opacity > 0
     }
 
     Component { id: datePage; DatePage { viewWidth: card.width } }

@@ -19,7 +19,7 @@ Rectangle {
     implicitHeight: col.implicitHeight
     radius: Theme.r(24)
     color: Theme.qsTile
-    border { width: Theme.line(0); color: Theme.ink }
+    border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
     clip: true
 
     readonly property string when: {
@@ -62,7 +62,7 @@ Rectangle {
                 text: "expand_more"
                 rotation: card.open ? 180 : 0
                 font.pixelSize: 24
-                color: Theme.qsSoft
+                color: Theme.hue(Theme.orange, Theme.qsSoft)
                 Behavior on rotation { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
             }
             MouseArea { anchors.fill: parent; onClicked: card.open = !card.open }
@@ -122,7 +122,7 @@ Rectangle {
                         radius: Theme.r(ma.pressed ? 16 : 25)
                         color: main ? (ma.pressed ? Theme.qsWhitePress : Theme.qsMint)
                                     : (ma.pressed ? Theme.qsRowPress : Theme.qsRow)
-                        border { width: Theme.line(0); color: Theme.ink }
+                        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                         opacity: !main && Updates.checking ? 0.5 : 1
                         Text {
                             anchors.centerIn: parent

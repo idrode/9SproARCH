@@ -2,11 +2,13 @@
 // SysHtopView), text only (no graphs or core bars, user request):
 // monospaced like htop's header, the total CPU, memory and swap, tasks and
 // load, uptime and the three processes using most CPU. Colours by threshold; the labels
-// (CPU, Mem, Swp...) in mint.
+// (CPU, Mem, Swp...) in mint. "negro" says the same in thin
+// lines (SysLines.qml).
 import QtQuick
 
 Row {
     id: view
+    readonly property var htop: view
 
     required property var sysState      // SysInfo.qml
     property real viewWidth:  480
@@ -21,6 +23,7 @@ Row {
 
     Column {
         id: info
+        visible: !Theme.mango
         anchors.verticalCenter: parent.verticalCenter
         width: view.viewWidth
         spacing: 3
@@ -93,4 +96,6 @@ Row {
                 + "<font color='" + Theme.cpuLine(p.cpu) + "'>" + Math.round(p.cpu) + "%</font>").join("  ")
         }
     }
+
+    SysLines { view: htop; visible: Theme.mango }
 }

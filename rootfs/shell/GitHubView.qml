@@ -53,7 +53,7 @@ Item {
         Column {
             anchors { left: face.right; leftMargin: 12; right: keys.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             spacing: 1
-            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: 22; weight: Font.Medium }
+            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: Theme.hue(20, 22); weight: Theme.hue(Font.Normal, Font.Medium); letterSpacing: Theme.hue(1, 0) }
                     text: page.r ? page.r.name : GitHub.user ? GitHub.user.name : "GitHub" }
             Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: 13; weight: Font.Normal } color: Theme.qsMuted
                     text: page.r ? page.r.nameWithOwner.split("/")[0] + (page.r.isPrivate ? "  ·  privado" : "  ·  público")
@@ -89,17 +89,17 @@ Item {
                 readonly property color ink: on ? Theme.qsMintInk : Theme.qsRowInk
                 width: tabs.room * (on ? 0.4 : 0.2); height: 50
                 Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
-                radius: Theme.r(on ? 25 : tabTap.pressed ? 25 : 16)
+                radius: Theme.r(on !== Theme.mango || tabTap.pressed ? 25 : 16)
                 Behavior on radius { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                 color: on ? Theme.qsMint : tabTap.pressed ? Theme.qsRowPress : Theme.qsTile
                 Behavior on color { ColorAnimation { duration: 160 } }
-                border { width: Theme.line(0); color: Theme.ink }
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 clip: true
                 Row {
                     anchors.centerIn: parent
                     spacing: 7
                     Thick { anchors.verticalCenter: parent.verticalCenter; text: tabKey.modelData.i; font.pixelSize: 25; color: tabKey.ink }
-                    Label { visible: text !== ""; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 14; color: tabKey.ink
+                    Label { visible: text !== ""; anchors.verticalCenter: parent.verticalCenter; font { pixelSize: 14; weight: Theme.hue(Font.Normal, Font.Medium) } color: tabKey.ink
                             text: (tabKey.on ? tabKey.modelData.t : "") + (tabKey.modelData.n > 0 ? (tabKey.on ? "  " : "") + tabKey.modelData.n : "") }
                 }
                 MouseArea { id: tabTap; anchors.fill: parent; onClicked: page.goTab(tabKey.index) }
@@ -147,7 +147,7 @@ Item {
                     spacing: 12
                     Row {
                         spacing: 8
-                        Label { id: yearN; text: GitHub.user.year; font.pixelSize: 30; color: Theme.qsRowInk }
+                        Label { id: yearN; text: GitHub.user.year; font { pixelSize: Theme.hue(46, 30); weight: Theme.hue(Font.Thin, Font.Medium) } color: Theme.qsRowInk }
                         Label { anchors.baseline: yearN.baseline; text: "contribuciones en el último año"; font { pixelSize: 14; weight: Font.Normal } color: Theme.qsRowInkDim }
                     }
             Canvas {
@@ -156,7 +156,9 @@ Item {
                 readonly property real cell: width / weeks
                 readonly property var days: GitHub.days
                 readonly property color ink: Theme.qsRowInk
-                readonly property color on: Theme.pick("#00ffb7", "#008f66")
+                readonly property color on: Theme.hue(Theme.sky, Theme.pick("#00ffb7", "#008f66"))
+                readonly property bool mark: Theme.mango        // today, in orange
+                onMarkChanged: requestPaint()
                 width: parent.width; height: Math.ceil(cell * 7)
                 onDaysChanged: requestPaint()
                 onInkChanged: requestPaint()
@@ -172,6 +174,10 @@ Item {
                         c.beginPath()
                         c.roundedRect(Math.floor(i / 7) * cell, (i % 7) * cell, s, s, Theme.r(2.5), Theme.r(2.5))
                         c.fill()
+                        if (mark && i === days.length - 1) {
+                            c.strokeStyle = Theme.orange; c.lineWidth = 1.5
+                            c.stroke()
+                        }
                     })
                 }
             }
@@ -288,10 +294,10 @@ Item {
     }
 
     // ── Pieces ──────────────────────────────────────────────────────────
-    component Head: Label { leftPadding: 6; topPadding: 6; font.pixelSize: 14; color: Theme.qsMintText }
+    component Head: Label { leftPadding: 6; topPadding: 6; font { pixelSize: Theme.hue(12, 14); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(2, 0) } color: Theme.qsMintText }
     component Thick: Text {         // as in Badge.qml
         renderType: Text.NativeRendering
-        font { family: Theme.icons; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) }
+        font { family: Theme.icons; variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(300, 700), "opsz": 24 }) }
     }
     component Rows: Column { width: parent ? parent.width : 0; spacing: Theme.pick(4, -3) }     // neo: they share their line
     // a row, or a card of its own: big corners at the ends of its block (index
@@ -311,7 +317,7 @@ Item {
         Behavior on topLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         Behavior on bottomLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         color: press ? Theme.qsRowPress : Theme.qsTile
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         Rise { id: cardRise; item: card; order: card.order; wait: 40 }
         Connections { target: page; function onEntering() { cardRise.restart() } }
         Component.onCompleted: if (page.fresh) { k = 0; cardRise.start() }
@@ -327,11 +333,11 @@ Item {
         property string icon
         property real turn: 0
         signal tapped()
-        width: 48; height: 48; radius: Theme.r(rkTap.pressed ? 24 : 16)
+        width: 48; height: 48; radius: Theme.r(rkTap.pressed !== Theme.mango ? 24 : 16)
         Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         opacity: enabled ? 1 : 0.4
         color: rkTap.pressed ? Theme.qsRowPress : Theme.qsRow
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         Thick { anchors.centerIn: parent; text: rk.icon; font.pixelSize: 26; color: Theme.qsRowInk; rotation: rk.turn }
         MouseArea { id: rkTap; anchors.fill: parent; onClicked: rk.tapped() }
     }
@@ -343,7 +349,7 @@ Item {
         signal tapped()
         width: chipRow.implicitWidth + 22; height: 38; radius: Theme.r(14)
         color: Theme.qsTile
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         Row {
             id: chipRow
             anchors.centerIn: parent

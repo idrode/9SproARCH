@@ -32,7 +32,7 @@ Item {
                 icon: page.rows.length ? "notifications_active" : "notifications"; kind: page.rows.length ? "mint" : "dark" }
         Column {
             anchors { left: bell.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
-            Label { text: "Avisos"; font.pixelSize: 24 }
+            Label { text: "Avisos"; font { pixelSize: Theme.hue(17, 24); weight: Theme.hue(Font.Normal, Font.Medium); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) } }
             Label { visible: page.rows.length > 0; text: page.rows.length + " sin leer"
                     font { pixelSize: 13; weight: Font.Normal } color: Theme.qsMuted }
         }
@@ -43,14 +43,14 @@ Item {
             radius: Theme.r(clear.pressed ? 16 : 24)
             Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             color: clear.pressed ? Theme.qsRowPress : Theme.qsRow
-            border { width: Theme.line(0); color: Theme.ink }
+            border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
             Row {
                 id: clearRow
                 anchors.centerIn: parent
                 spacing: 8
                 Text { anchors.verticalCenter: parent.verticalCenter; text: "delete_sweep"; color: Theme.qsRowInk; renderType: Text.NativeRendering
-                       font { family: Theme.icons; pixelSize: 24; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) } }
-                Label { anchors.verticalCenter: parent.verticalCenter; text: "Borrar todo"; color: Theme.qsRowInk; font.pixelSize: 14 }
+                       font { family: Theme.icons; pixelSize: 24; variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(300, 700), "opsz": 24 }) } }
+                Label { anchors.verticalCenter: parent.verticalCenter; text: "Borrar todo"; color: Theme.qsRowInk; font { pixelSize: 14; weight: Theme.hue(Font.Normal, Font.Medium) } }
             }
             MouseArea { id: clear; anchors.fill: parent; onClicked: page.rows.forEach(n => n.dismiss()) }
         }

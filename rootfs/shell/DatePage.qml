@@ -74,17 +74,34 @@ ColumnLayout {
             Text {
                 text: page.sel.getDate()
                 color: Theme.fg
-                font { family: Theme.barFont; pixelSize: 72; weight: Font.Light }
+                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(84, 72); weight: Theme.hue(Font.Thin, Font.Light) }
             }
             Text {
                 text: page.cap(page.sel.toLocaleDateString(page.loc, "dddd"))
                 color: Theme.qsMintText
-                font { family: Theme.barFont; pixelSize: 18; bold: true }
+                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(14, 18); weight: Theme.hue(Font.Medium, Font.Bold); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) }
             }
             Text {
                 text: page.sel.toLocaleDateString(page.loc, "MMMM yyyy")
                 color: Theme.qsMuted
-                font { family: Theme.barFont; pixelSize: 15 }
+                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(11, 15); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(2, 0) }
+            }
+            Item { visible: Theme.mango; width: 1; height: 12 }
+            Row {       // "negro": the month as a rule, a mark for each day
+                id: monthRule
+                visible: Theme.mango
+                height: 12; spacing: 2.8
+                readonly property int day: page.sel.getDate()
+                Repeater {
+                    model: Theme.mango ? new Date(page.sel.getFullYear(), page.sel.getMonth() + 1, 0).getDate() : 0
+                    Rectangle {
+                        required property int index
+                        readonly property bool here: index + 1 === monthRule.day
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1.5; height: here ? 12 : (index + 1) % 7 === 0 ? 8 : 4; radius: 0.75
+                        color: here ? Theme.orange : index + 1 < monthRule.day ? Theme.sky : "#3dffffff"
+                    }
+                }
             }
         }
 
@@ -105,19 +122,19 @@ ColumnLayout {
                 Icon {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     width: 40; height: 30
-                    text: "chevron_left"; font.pixelSize: 24; color: Theme.qsSoft
+                    text: "chevron_left"; font.pixelSize: 24; color: Theme.hue(Theme.orange, Theme.qsSoft)
                     TapHandler { onTapped: page.shiftMonth(-1) }
                 }
                 Text {
                     anchors.centerIn: parent
                     text: page.cap(new Date(month.year, month.mon, 1).toLocaleDateString(page.loc, "MMMM yyyy"))
                     color: Theme.fg
-                    font { family: Theme.barFont; pixelSize: 14; bold: true }
+                    font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(12, 14); weight: Theme.hue(Font.Medium, Font.Bold); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(2, 0) }
                 }
                 Icon {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     width: 40; height: 30
-                    text: "chevron_right"; font.pixelSize: 24; color: Theme.qsSoft
+                    text: "chevron_right"; font.pixelSize: 24; color: Theme.hue(Theme.orange, Theme.qsSoft)
                     TapHandler { onTapped: page.shiftMonth(1) }
                 }
             }
@@ -130,7 +147,7 @@ ColumnLayout {
                         horizontalAlignment: Text.AlignHCenter
                         text: modelData
                         color: Theme.qsFaint
-                        font { family: Theme.barFont; pixelSize: 12; bold: true }
+                        font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(11, 12); weight: Theme.hue(Font.Normal, Font.Bold) }
                     }
                 }
             }
@@ -151,10 +168,10 @@ ColumnLayout {
                         width: month.cellW; height: 30
                         Rectangle {
                             anchors.centerIn: parent
-                            width: 28; height: 28; radius: Theme.r(14)
+                            width: 28; height: 28; radius: Theme.r(Theme.hue(10, 14))
                             color: parent.today ? Theme.qsMint : "transparent"
-                            border.width: parent.picked && !parent.today || Theme.neo ? 2 : 0
-                            border.color: Theme.edge(Theme.qsMint)
+                            border.width: parent.picked && !parent.today || Theme.neo ? Theme.hue(1.5, 2) : 0
+                            border.color: Theme.hue(Theme.orange, Theme.edge(Theme.qsMint))
                             visible: parent.today || parent.picked
                         }
                         Text {
@@ -162,13 +179,13 @@ ColumnLayout {
                             visible: parent.inMonth
                             text: parent.day
                             color: parent.today ? Theme.qsMintInk : Theme.fg
-                            font { family: Theme.barFont; pixelSize: 14; bold: parent.today || parent.picked }
+                            font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 14; weight: parent.today || parent.picked ? Theme.hue(Font.Medium, Font.Bold) : Theme.hue(Font.Light, Font.Normal) }
                         }
                         Rectangle {     // has events
                             visible: parent.busy
                             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 0 }
                             width: 4; height: 4; radius: Theme.r(2)
-                            color: parent.today ? Theme.fg : Theme.qsMintText
+                            color: Theme.hue(Theme.orange, parent.today ? Theme.fg : Theme.qsMintText)
                         }
                         TapHandler {
                             enabled: parent.inMonth && !page.adding
@@ -193,22 +210,22 @@ ColumnLayout {
                 Layout.fillWidth: true
                 implicitHeight: 44
                 radius: Theme.r(14)
-                color: Theme.pick("#141716", "#ffffff")
-                border { width: Theme.line(0); color: Theme.ink }
+                color: Theme.hue("transparent", Theme.pick("#141716", "#ffffff"))
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 RowLayout {
                     anchors { fill: parent; leftMargin: 14; rightMargin: 4 }
                     spacing: 12
                     Text {
                         text: Qt.formatDateTime(new Date(modelData.at), "HH:mm")
                         color: Theme.qsMintText
-                        font { family: Theme.barFont; pixelSize: 16; bold: true }
+                        font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 16; weight: Theme.hue(Font.Normal, Font.Bold) }
                     }
                     Text {
                         Layout.fillWidth: true
                         text: modelData.title
                         elide: Text.ElideRight
                         color: Theme.fg
-                        font { family: Theme.barFont; pixelSize: 16 }
+                        font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 16 }
                     }
                     Icon {
                         visible: modelData.alarm >= 0
@@ -220,7 +237,7 @@ ColumnLayout {
                         visible: modelData.alarm > 0
                         text: modelData.alarm >= 60 ? (modelData.alarm / 60) + " h" : modelData.alarm + "′"
                         color: Theme.qsMuted
-                        font { family: Theme.barFont; pixelSize: 13 }
+                        font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 13 }
                     }
                     Icon {
                         Layout.preferredWidth: 40; Layout.preferredHeight: 40
@@ -238,13 +255,13 @@ ColumnLayout {
                 visible: page.selEvents.length === 0
                 text: "Sin eventos"
                 color: Theme.qsFaint
-                font { family: Theme.barFont; pixelSize: 15 }
+                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 15 }
             }
             Item { Layout.fillWidth: true; visible: page.selEvents.length > 0 }
             Rectangle {
                 implicitWidth: addRow.implicitWidth + 32; implicitHeight: 40; radius: Theme.r(20)
-                color: Theme.qsMint
-                border { width: Theme.line(0); color: Theme.ink }
+                color: Theme.hue(addTap.pressed ? "#29ffffff" : "transparent", Theme.qsMint)
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 HardShadow { off: 4 }
                 scale: addTap.pressed ? 0.95 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.animFast } }
@@ -252,12 +269,12 @@ ColumnLayout {
                     id: addRow
                     anchors.centerIn: parent
                     spacing: 6
-                    Icon { text: "add"; font.pixelSize: 20; color: Theme.qsMintInk }
+                    Icon { text: "add"; font.pixelSize: 20; color: Theme.hue(Theme.orange, Theme.qsMintInk) }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Añadir evento"
-                        color: Theme.qsMintInk
-                        font { family: Theme.barFont; pixelSize: 15; bold: true }
+                        color: Theme.hue("#ffffff", Theme.qsMintInk)
+                        font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 15; weight: Theme.hue(Font.Normal, Font.Bold) }
                     }
                 }
                 TapHandler { id: addTap; onTapped: page.startAdd() }
@@ -276,15 +293,15 @@ ColumnLayout {
             Layout.fillWidth: true
             implicitHeight: 46
             radius: Theme.r(23)
-            color: Theme.qsField
+            color: Theme.hue("transparent", Theme.qsField)
             border.width: Theme.line(1)
-            border.color: Theme.edge(titleIn.activeFocus ? Theme.qsMint : "#333333")
+            border.color: titleIn.activeFocus ? Theme.edge(Theme.qsMint) : Theme.hue(Theme.hair, Theme.edge("#333333"))
             TextInput {
                 id: titleIn
                 anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.fg
-                font { family: Theme.barFont; pixelSize: 16 }
+                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 16 }
                 clip: true
                 selectByMouse: false
                 onAccepted: page.save()
@@ -317,8 +334,8 @@ ColumnLayout {
                     Text {     // the colon between hour and minute
                         visible: index === 1
                         text: ":"
-                        color: Theme.fg
-                        font { family: Theme.barFont; pixelSize: 40; weight: Font.Light }
+                        color: Theme.hue(Theme.orange, Theme.fg)
+                        font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(46, 40); weight: Theme.hue(Font.Thin, Font.Light) }
                     }
                     Repeater {
                         model: [-1, 0, 1]
@@ -337,14 +354,14 @@ ColumnLayout {
                                 anchors.centerIn: parent
                                 text: page.two(parent.unit === "h" ? page.fHour : page.fMin)
                                 color: Theme.fg
-                                font { family: Theme.barFont; pixelSize: 40; weight: Font.Light }
+                                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(46, 40); weight: Theme.hue(Font.Thin, Font.Light) }
                             }
                             Rectangle {
                                 visible: parent.modelData !== 0
                                 anchors.centerIn: parent
                                 width: 46; height: 46; radius: Theme.r(23)
-                                color: stepTap.pressed ? Theme.pick("#2e3331", Theme.mint) : Theme.qsField
-                                border { width: Theme.line(0); color: Theme.ink }
+                                color: stepTap.pressed ? Theme.hue("#29ffffff", Theme.pick("#2e3331", Theme.mint)) : Theme.hue("transparent", Theme.qsField)
+                                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                                 Icon {
                                     anchors.centerIn: parent
                                     text: stepper.modelData < 0 ? "remove" : "add"
@@ -376,15 +393,15 @@ ColumnLayout {
                     required property var modelData
                     readonly property bool on: page.fAlarm === modelData.v
                     width: chip.implicitWidth + 26; height: 34; radius: Theme.r(17)
-                    color: on ? Theme.qsMint : Theme.qsField
-                    border { width: Theme.neo ? 2 : 0; color: Theme.ink }
+                    color: on ? Theme.qsMint : Theme.hue("transparent", Theme.qsField)
+                    border { width: Theme.neo ? 2 : Theme.hue(on ? 0 : 1, 0); color: Theme.hue(Theme.hair, Theme.ink) }
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
                     Text {
                         id: chip
                         anchors.centerIn: parent
                         text: parent.modelData.t
                         color: parent.on ? Theme.qsMintInk : Theme.fg
-                        font { family: Theme.barFont; pixelSize: 14; bold: parent.on }
+                        font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 14; weight: Theme.hue(Font.Normal, parent.on ? Font.Bold : Font.Normal) }
                     }
                     TapHandler { onTapped: page.fAlarm = parent.modelData.v }
                 }
@@ -401,15 +418,15 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     implicitHeight: 46; radius: Theme.r(23)
-                    color: modelData.k === "save" ? Theme.qsMint : Theme.qsField
-                    border { width: Theme.line(0); color: Theme.ink }
+                    color: modelData.k === "save" ? Theme.qsMint : Theme.hue("transparent", Theme.qsField)
+                    border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                     scale: btnTap.pressed ? 0.96 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                     Text {
                         anchors.centerIn: parent
                         text: parent.modelData.t
                         color: parent.modelData.k === "save" ? Theme.qsMintInk : Theme.fg
-                        font { family: Theme.barFont; pixelSize: 16; bold: true }
+                        font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: 16; weight: Theme.hue(Font.Medium, Font.Bold) }
                     }
                     TapHandler {
                         id: btnTap

@@ -20,11 +20,12 @@ Singleton {
     // "tarjeta" and "negro": the black cards of QuickPanelCard.qml. Only
     // while the quick settings are up, so island and bars stay as they are
     property bool cardOpen: false
-    readonly property bool glass: !neo && cardOpen
+    property bool islandCard: false        // the island open (Island.qml): "negro" only
+    readonly property bool glass: mango || !neo && cardOpen
     function win(c, other) { return glass ? c : other }
     // "negro" has colours of its own there, after github.com/yojeero/mango_astro:
     // pale cyan, orange, white and black, drawn with thin lines
-    readonly property bool mango: name === "negro" && cardOpen
+    readonly property bool mango: name === "negro" && (cardOpen || islandCard)
     function hue(c, other) { return mango ? c : other }
     readonly property color slab:        "#f5000000"     // its cards
     readonly property color hair:        "#4dffffff"     // and its lines
@@ -134,11 +135,11 @@ Singleton {
 
     // CPU / memory colours by threshold (the laptop's M3.cpuLine & co.):
     // blue, yellow past 50 / 60 %, red past 80 / 85 %
-    function cpuLine(v) { return neo ? (v > 80 ? magentaText : v > 50 ? "#6a006a" : ink)
+    function cpuLine(v) { return mango ? (v > 80 ? orange : "#ffffff") : neo ? (v > 80 ? magentaText : v > 50 ? "#6a006a" : ink)
                                : v > 80 ? "#f87171" : v > 50 ? "#fbbf24" : "#7dd3fc" }
     function cpuFill(v) { return neo ? (v > 80 ? magenta : v > 50 ? mint : cyan)
                                : v > 80 ? "#dc2626" : v > 50 ? "#f59e0b" : "#0ea5e9" }
-    function memLine(v) { return neo ? (v > 85 ? magentaText : v > 60 ? "#6a006a" : ink)
+    function memLine(v) { return mango ? (v > 85 ? orange : "#ffffff") : neo ? (v > 85 ? magentaText : v > 60 ? "#6a006a" : ink)
                                : v > 85 ? "#f87171" : v > 60 ? "#fbbf24" : "#a5f3fc" }
     function memFill(v) { return neo ? (v > 85 ? magenta : v > 60 ? mint : cyan)
                                : v > 85 ? "#dc2626" : v > 60 ? "#f59e0b" : "#06b6d4" }

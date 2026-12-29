@@ -2,17 +2,19 @@
 // input mask is only the edge strips, so the rest of the screen goes to the
 // windows; the feedback (pill, back membrane) is drawn anywhere on it.
 //
-//   bottom edge, short quick flick up  with an app open: minimises it (to an
-//                                      empty workspace, the app stays open)
-//   bottom edge, long or held swipe .. workspace overview (ScrollOverview,
+//   The bottom bar, only by where it starts and how far it goes, never by
+//   how long it takes:
+//   short swipe up ................... minimises the app (to an empty
+//                                      workspace, the app stays open)
+//   long swipe up, let go ............ workspace overview (ScrollOverview,
 //                                      the laptop's plugin; touch inside it:
 //                                      drag scrolls, tap opens, hold+drag moves)
-//   bottom-left corner, swipe up ..... new workspace (first empty one)
-//   bottom edge, sideways (or up and
-//   then sideways) ................... the apps go with the finger, to the one
+//   left part, swipe up .............. new blank workspace (first empty one)
+//   sideways ......................... the apps go with the finger, to the one
 //                                      on that side (the plugin moves them,
 //                                      PhoneTouch.cpp: hyprctl tape); let go,
 //                                      the next one takes its place
+//   A swipe that began upwards stays so, even if the thumb drifts sideways.
 //   (the dock is no longer on this edge: two fingers up in the lower half
 //   of the screen pin it, see Status.dockStep; the floating dock is only
 //   reachable over IPC now, `qs ipc call gestures dock`)
@@ -157,12 +159,13 @@ PanelWindow {
     }
 
     // ── Bottom edge ─────────────────────────────────────────────────────
-    readonly property int homeDistance: 40      // px up to count as a swipe
-    readonly property real cornerShare: 0.18    // left part = new workspace
+    readonly property int homeDistance: 28      // px up to count as a swipe
+    readonly property real cornerShare: 0.25    // left part = new workspace
     readonly property int scrubStart: 14        // px sideways that make it a walk through the apps
-    // a swipe up shorter than this and quicker than that only minimises
-    readonly property int longDistance: 200
-    readonly property int quickTime: 350        // ms
+    // up to here it minimises, from here on it is the overview (the pill
+    // widens there); real short swipes measured 60 .. 210 px, long ones 250+
+    readonly property int longDistance: 230
+    readonly property int turnHeight: 60        // px up from which it no longer turns sideways
 
     Item {
         id: bottomZone
@@ -174,12 +177,12 @@ PanelWindow {
 
         property int corner: 0      // -1 left (new workspace), 0 elsewhere
         property real travel: 0     // px moved up (kept after release)
+        property real highest: 0    // the most it went up
         property real dx: 0         // px moved sideways
         property bool scrubbing: false  // went up, then sideways: walking the windows
         property bool lifted: false     // the app's picture goes with the finger
 
         property bool swiping: false    // a swipe going on, from here or from the dock
-        property double started: 0      // ms, when the swipe began
         property var track: []          // the last 90 ms, for the speed when it lifts
         function speed(k) {             // px/s
             const now = Date.now(), t = track.filter(s => now - s.t < 90)
@@ -206,11 +209,11 @@ PanelWindow {
         function begin(c) {
             corner = c
             travel = 0
+            highest = 0
             dx = 0
             scrubbing = false
             lifted = false
             swiping = true
-            started = Date.now()
             track = []
             Hyprland.refreshToplevels()     // where the window is, for minimise()
         }
@@ -220,10 +223,13 @@ PanelWindow {
             const now = Date.now()
             track = track.filter(s => now - s.t < 90).concat([{ t: now, x: x, y: y }])
             if (!scrubbing && !lifted) {
-                if (Math.abs(x) >= root.scrubStart && Math.abs(x) > 1.2 * y) scrub()
+                // on the left part a thumb goes up in a curve: only clearly sideways
+                if (corner === 0 ? Math.abs(x) >= root.scrubStart && Math.abs(x) > 1.2 * y
+                                 : Math.abs(x) >= 3 * root.scrubStart && Math.abs(x) > 2 * y) scrub()
                 else if (corner === 0 && y > 6) { lifted = true; if (root.appOpen()) mini.begin() }
-            } else if (lifted && !scrubbing && Math.abs(x) >= root.scrubStart * 2
-                       && (y >= root.homeDistance || Math.abs(x) > 1.2 * y)) scrub()
+            } else if (lifted && !scrubbing && y < root.turnHeight && highest < root.turnHeight
+                       && Math.abs(x) >= root.scrubStart * 2 && Math.abs(x) > 1.2 * y) scrub()
+            highest = Math.max(highest, y)
             if (lifted) mini.follow(y, x)
         }
         function finish() {
@@ -232,9 +238,10 @@ PanelWindow {
             if (mini.rising && travel > root.homeDistance) { mini.turnBack(); return }
             if (scrubbing || travel <= root.homeDistance) { mini.cancel(); return }
             if (corner === -1) root.home()
-            else if (travel < root.longDistance && Date.now() - started < root.quickTime && root.appOpen())
-                root.minimise(speed("x"), -speed("y"))
-            else { root.overview(); mini.toOverview() }
+            else if (travel < root.longDistance) {
+                if (root.appOpen()) root.minimise(speed("x"), -speed("y"))
+                else root.closeAll()        // already on an empty workspace
+            } else { root.overview(); mini.toOverview() }
         }
 
         // From here on the plugin reads the finger by itself.
@@ -254,7 +261,7 @@ PanelWindow {
         // wider once the swipe is long enough for the overview
         width: bottomZone.corner !== 0 && bottomZone.swiping ? 40
                : bottomZone.scrubbing && bottomZone.swiping ? 60
-               : bottomZone.swiping && bottomZone.travel > root.homeDistance ? 170 : 110
+               : bottomZone.swiping && bottomZone.travel >= root.longDistance ? 190 : 110
         height: Theme.pick(4, 5)
         radius: Theme.r(2)
         color: Theme.edge("#d0d0d0")

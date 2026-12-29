@@ -1,14 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <!-- Mensajes: own drawing, GPL-3.0-or-later. -->
-  <defs>
-    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#26282b"/><stop offset="1" stop-color="#0b0c0d"/>
-    </linearGradient>
-    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1fffc2"/><stop offset="1" stop-color="#00c892"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" fill="url(#b)"/>
-  <path fill="url(#g)" d="M46 30h36a22 22 0 0 1 22 22v14a22 22 0 0 1-22 22H58L41 101.500a3 3 0 0 1-5-2.200V85.600A22 22 0 0 1 24 66V52a22 22 0 0 1 22-22z"/>
-  <g fill="#0b0c0d"><circle cx="46" cy="59" r="5.500"/><circle cx="64" cy="59" r="5.500"/><circle cx="82" cy="59" r="5.500"/></g>
+  <rect width="128" height="128" fill="#fff"/>
+  <path fill="#000" d="M64 28C41.400 28 24 42.300 24 60.500c0 10.600 5.900 19.900 15.200 25.800-.5 4.600-2.700 8.700-6 11.900-1.500 1.500-.5 4 1.600 3.900 8.200-.4 15.500-3.600 21-9.600 2.700.4 5.400.6 8.200.6 22.600 0 40-14.300 40-32.600S86.600 28 64 28z"/>
 </svg>

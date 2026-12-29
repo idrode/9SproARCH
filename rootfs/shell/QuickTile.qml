@@ -16,6 +16,8 @@ Rectangle {
     id: tile
     property string icon
     property string label
+    property string line: ""         // its icon in thin line (Material Symbols), in the "negro" theme
+    readonly property bool thin: line !== "" && Theme.mango
     property string kind: "mint"
     property bool active: false
     property bool available: true    // false: no backend yet, dimmed
@@ -61,14 +63,16 @@ Rectangle {
     property real roundness: on ? 0.32 : 0.5
     Behavior on roundness { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
     radius: Theme.r(Math.min(width, height) * roundness)
-    color: Theme.glass ? (tap.pressed ? Qt.lighter(bg, 1.25) : bg) : tap.pressed && available && !Theme.neo ? Qt.lighter(bg, 1.35) : bg
-    border.width: Theme.glass ? 0 : Theme.line(1)
+    color: Theme.mango && !on && tap.pressed && available ? "#29ffffff" : Theme.glass ? (tap.pressed ? Qt.lighter(bg, 1.25) : bg) : tap.pressed && available && !Theme.neo ? Qt.lighter(bg, 1.35) : bg
+    border.width: Theme.mango ? (on ? 0 : 1) : Theme.glass ? 0 : Theme.line(1)
     GlassEdge { sunken: tap.pressed; drop: 3; shadow: "#000000" }
     border.color: Theme.edge(edge)
     // neo: pressed, it sinks onto its shadow
     readonly property real sunk: Theme.neo && tap.pressed && !tap.lifted && available ? 4 : 0
     HardShadow { off: 5 - tile.sunk; visible: Theme.neo && tile.available }
     transform: Translate { x: tile.sunk; y: tile.sunk }
+    // the shape says it too: a pill while off, squarer when on
+    Behavior on radius { enabled: Theme.mango && tile.stretch === 0; NumberAnimation { duration: 320; easing.type: Easing.OutBack } }
     Behavior on color { ColorAnimation { duration: 140 } }
     Behavior on border.color { ColorAnimation { duration: 140 } }
     opacity: available || Theme.neo ? 1 : 0.4
@@ -92,16 +96,18 @@ Rectangle {
     }
 
     SymIcon {
-        visible: !tile.glyph
+        visible: !tile.glyph || tile.thin
+        line: tile.line
+        weight: tile.on ? 400 : 300     // dark on light looks thinner
         anchors.centerIn: parent
         name: tile.icon
-        size: tile.iconSize
+        size: tile.thin ? 30 : tile.iconSize
         color: tile.ink
         Behavior on color { ColorAnimation { duration: 140 } }
     }
     Loader {
         anchors.centerIn: parent
-        sourceComponent: tile.glyph
+        sourceComponent: tile.thin ? null : tile.glyph
         scale: tile.iconSize / 40
     }
     Text {

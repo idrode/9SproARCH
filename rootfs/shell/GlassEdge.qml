@@ -9,7 +9,7 @@ Rectangle {
     property color shadow: "transparent"
     anchors.fill: parent
     z: 8
-    visible: Theme.glass
+    visible: Theme.glass && !Theme.mango
     radius: parent && parent.radius !== undefined ? parent.radius : 26
     color: "transparent"
     border { width: 1; color: "#1fffffff" }

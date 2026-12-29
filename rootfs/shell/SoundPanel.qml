@@ -1,4 +1,4 @@
-// The sound panel of the "tarjeta" and "neo" themes (QuickPanelCard.qml): a card that
+// The sound panel (QuickPanelCard.qml): a card that
 // takes the room the clock card gives up, with one upright fader for each
 // kind of sound (Sounds.qml), thick and round as Android's. Each has its icon
 // in a squircle at its foot (off when it is at 0), which the level grows out
@@ -33,7 +33,7 @@ Item {
         anchors.fill: parent
         radius: sp.corner
         GlassEdge {}
-        color: Theme.pick("#e6000000", Theme.white)
+        color: Theme.hue(Theme.slab, Theme.pick("#e6000000", Theme.white))
         border { width: Theme.line(1); color: Theme.edge("transparent") }
         clip: sp.e < 0.98
 
@@ -73,7 +73,8 @@ Item {
                     Text {
                         id: pct
                         anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
-                        height: 24
+                        visible: !Theme.mango       // "negro": no figures (user request)
+                        height: visible ? 24 : 0
                         verticalAlignment: Text.AlignVCenter
                         text: Math.round(fader.frac * 100)
                         color: fader.held ? Theme.pick(Theme.qsAccent, Theme.magentaText) : Theme.qsInk
@@ -83,23 +84,27 @@ Item {
                     }
                     Rectangle {
                         id: track
-                        anchors { top: pct.bottom; topMargin: 6; bottom: parent.bottom
+                        anchors { top: pct.bottom; topMargin: pct.visible ? 6 : 0; bottom: parent.bottom
                                   left: parent.left; right: parent.right }
-                        radius: Theme.r(24)
-                        color: Theme.win("#24ffffff", Theme.qsTrack)
-                        border { width: Theme.line(0); color: Theme.ink }
+                        radius: Theme.hue(width / 2, Theme.r(24))
+                        color: Theme.hue("transparent", Theme.win("#24ffffff", Theme.qsTrack))
+                        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                         readonly property real foot: 60       // the icon's squircle: the level starts at its top
                         readonly property real travel: height - foot
                         Rectangle {        // grows out of the foot
-                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                            height: Math.max(0, Math.min(track.height, track.foot + track.travel * fader.frac * fader.k))
+                            // "negro": a shape of its own inside the line of the track
+                            readonly property real inset: Theme.hue(5, 0)
+                            visible: fader.on || !Theme.mango
+                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: inset }
+                            height: -2 * inset + Math.max(0, Math.min(track.height, track.foot + track.travel * fader.frac * fader.k))
                             Behavior on height { enabled: !drag.pressed && !rise.running; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                            radius: Theme.r(24)
+                            radius: Theme.mango ? (fader.held ? 14 : width / 2) : Theme.r(24)
+                            Behavior on radius { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                             color: !fader.on ? Theme.win("#24ffffff", Theme.qsRow) : fader.modelData.kind === "media" ? Theme.pick(Theme.qsMint, Theme.mint) : Theme.qsWhite
-                            border { width: Theme.line(0); color: Theme.ink }
+                            border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                             Behavior on color { ColorAnimation { duration: 180 } }
                             Rectangle {     // the grip
-                                visible: fader.on
+                                visible: fader.on && !Theme.mango
                                 anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 7 }
                                 width: fader.held ? 28 : 18; height: 4; radius: Theme.r(2)
                                 Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
@@ -112,7 +117,7 @@ Item {
                             renderType: Text.NativeRendering      // as in Badge.qml
                             color: fader.on ? "#101012" : Theme.qsInk
                             scale: (0.4 + 0.6 * fader.k) * (fader.held ? 1.12 : 1)
-                            font { family: Theme.icons; pixelSize: 32; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) }
+                            font { family: Theme.icons; pixelSize: Theme.hue(28, 32); variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(fader.on ? 400 : 300, 700), "opsz": 24 }) }
                         }
                     }
                     MouseArea {

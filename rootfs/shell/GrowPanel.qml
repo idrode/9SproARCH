@@ -74,7 +74,7 @@ Item {
 
     Rectangle {
         id: box
-        GlassEdge { visible: Theme.glass && gp.square }
+        GlassEdge { visible: Theme.glass && !Theme.mango && gp.square }
         readonly property real bw: gp.button ? gp.button.width : 60
         readonly property real bh: gp.button ? gp.button.height : 60
         readonly property real bx: gp.button ? gp.button.parent.x + gp.button.x : 0
@@ -86,8 +86,8 @@ Item {
         y: by + bh - height - (gp.square ? Math.max(bh + 12, gp.lift) : gp.lift) * gp.e
         opacity: gp.square ? Math.min(1, gp.e * 4) : 1      // fades in over its button
         radius: gp.square ? Theme.r(18 + 12 * gp.e) : Theme.r(bh / 2 + (32 - bh / 2) * gp.e)
-        color: gp.square ? Theme.pick("#f2000000", Theme.white) : Theme.qsPanel
-        border { width: gp.square ? Theme.line(1) : Theme.line(1); color: gp.square ? Theme.edge("transparent") : Theme.edge("#333333") }
+        color: gp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
+        border { width: Theme.line(1); color: gp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.edge("#333333") }
         HardShadow { off: 6; opacity: gp.e }
         MouseArea { anchors.fill: parent }      // not a tap outside
 

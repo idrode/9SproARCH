@@ -48,22 +48,23 @@ Item {
         // no room below (a low row, the screen on its side): it moves up
         y: root.from.y - Math.max(0, root.from.y + root.tall + 12 - root.height) * Math.min(1, root.e)
         radius: Theme.r(Math.min(width, height) / 2)
-        color: Theme.glass ? "#2a2a2c" : Theme.qsOff
+        color: Theme.mango ? Theme.slab : Theme.glass ? "#2a2a2c" : Theme.qsOff
         border { width: Theme.line(1); color: Theme.edge(Theme.qsHairline) }
         HardShadow { off: 5; visible: Theme.neo }
 
         Rectangle {
             id: lit
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: Math.min(body.height, root.thick + (body.height - root.thick) * Torch.level)
-            radius: body.radius
-            color: Torch.on ? Theme.qsMint : "transparent"
+            readonly property real inset: Theme.hue(5, 0)
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: inset }
+            height: Math.min(body.height, root.thick + (body.height - root.thick) * Torch.level) - 2 * inset
+            radius: Theme.hue(Math.min(width, height) / 2, body.radius)
+            color: Torch.on ? Theme.hue(Theme.orange, Theme.qsMint) : "transparent"
             border { width: Theme.line(0); color: Theme.ink }
         }
         SymIcon {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: (root.thick - height) / 2 }
-            name: "flashlight-bold"
-            size: 40
+            name: "flashlight-bold"; line: "flashlight_on"
+            size: Theme.hue(30, 40)
             color: Torch.on ? Theme.qsMintInk : Theme.qsOffInk
         }
         MouseArea {

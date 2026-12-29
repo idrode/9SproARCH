@@ -1,4 +1,4 @@
-// The "tarjeta" and "neo" themes: one mint edge for the panel in focus, which slides and
+// One edge (mint, orange in "negro") for the panel in focus, which slides and
 // changes size from a panel to the next, as if it followed a mouse.
 import QtQuick
 
@@ -16,7 +16,7 @@ Rectangle {
     width: from.width + (to.width - from.width) * u
     height: from.height + (to.height - from.height) * u
     color: "transparent"
-    border { width: Theme.pick(2, 8); color: Theme.pick("#00ffb7", Theme.magenta) }
+    border { width: Theme.hue(1.5, Theme.pick(2, 8)); color: Theme.focus }
     readonly property real push: Theme.pick(0, 11)      // neo: a second, magenta shadow under the black one
 
     onWantChanged: {

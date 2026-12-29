@@ -129,7 +129,7 @@ PanelWindow {
     // an icon being carried: the places are those of the fixed ones
     readonly property bool carrying: hosting && DockApps.moved
     onCarryingChanged: if (carrying) slideTo(0)
-    onMaxSlideChanged: if (!hosting && slide > maxSlide) slideTo(maxSlide)
+    onMaxSlideChanged: if (!hosting && slide > maxSlide) slideTo(Math.max(0, maxSlide))     // negative while the window has no width yet
 
     // this window on the screen: both docks end at the bottom bar's top
     readonly property real originY: screen ? screen.height - Theme.navHeight - height : 0

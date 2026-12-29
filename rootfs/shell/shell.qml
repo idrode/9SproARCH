@@ -24,10 +24,8 @@ ShellRoot {
             Wallpaper { screen: perScreen.modelData; locked: island.locked }   // at the bottom, under everything
             Home { id: homeScreen; screen: perScreen.modelData; drawer: drawer; panel: perScreen.quickPanel }   // apps and folders over the wallpaper
             Island { id: island; screen: perScreen.modelData }
-            // one quick settings per look; the one not in use takes no input
-            QuickPanel { id: classicPanel; screen: perScreen.modelData; off: Theme.name !== "negro" }
-            QuickPanelCard { id: cardPanel; screen: perScreen.modelData; off: Theme.name === "negro" }
-            readonly property var quickPanel: Theme.name === "negro" ? classicPanel : cardPanel
+            QuickPanelCard { id: cardPanel; screen: perScreen.modelData; off: false }     // the three themes
+            readonly property var quickPanel: cardPanel
             AppDrawer { id: drawer; screen: perScreen.modelData }
             SelectionMenu { screen: perScreen.modelData }
             SelectionHandles { screen: perScreen.modelData }
@@ -75,8 +73,8 @@ ShellRoot {
                 function full()   { perScreen.quickPanel.openFull() }
                 function close()  { perScreen.quickPanel.close() }
                 function wifi()   { perScreen.quickPanel.openWifi() }
-                function sound()  { if (perScreen.quickPanel === cardPanel) cardPanel.openSound() }
-                function power()  { if (perScreen.quickPanel === cardPanel) cardPanel.openPower() }
+                function sound()  { cardPanel.openSound() }
+                function power()  { cardPanel.openPower() }
                 function bluetooth() { perScreen.quickPanel.openBluetooth() }
                 function tailscale() { perScreen.quickPanel.openTailscale() }
                 function settings() { perScreen.quickPanel.openSettings() }

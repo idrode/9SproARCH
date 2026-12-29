@@ -26,9 +26,9 @@ GrowPanel {
         readonly property real room: width - 2 * spacing
         Repeater {
             model: [
-                { key: "lock",   icon: "lock-bold" },
-                { key: "reboot", icon: "reboot-bold" },
-                { key: "off",    icon: "shutdown-bold" },
+                { key: "lock",   icon: "lock-bold", line: "lock" },
+                { key: "reboot", icon: "reboot-bold", line: "restart_alt" },
+                { key: "off",    icon: "shutdown-bold", line: "power_settings_new" },
             ]
             delegate: Item {
                 id: opt
@@ -37,7 +37,7 @@ GrowPanel {
                 property real k: 1
                 readonly property bool armed: pm.confirmKey === modelData.key
                 readonly property bool white: modelData.key === "lock"
-                readonly property color ink: armed || white ? "#101012" : Theme.qsRowInk
+                readonly property color ink: Theme.mango && !armed ? (modelData.key === "off" ? Theme.orange : "#ffffff") : armed || white ? "#101012" : Theme.qsRowInk
                 width: keys.room * (pm.confirmKey === "" ? 1 / 3 : armed ? 0.44 : 0.28)
                 Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
                 height: 88
@@ -48,16 +48,16 @@ GrowPanel {
                 Rectangle {
                     id: face
                     anchors.fill: parent
-                    radius: Theme.r(tap.pressed ? 44 : opt.armed ? 24 : 30)
+                    radius: Theme.mango ? (opt.armed ? 22 : height / 2) : Theme.r(tap.pressed ? 44 : opt.armed ? 24 : 30)
                     Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    color: opt.armed ? Theme.qsArmed : opt.white ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
+                    color: opt.armed ? Theme.qsArmed : opt.white && !Theme.mango ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
                          : tap.pressed ? Theme.qsRowPress : Theme.qsRow
                     Behavior on color { ColorAnimation { duration: 140 } }
-                    border { width: Theme.line(0); color: Theme.ink }
+                    border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                     scale: 0.6 + 0.4 * opt.k
                     SymIcon {
                         anchors.centerIn: parent
-                        name: opt.modelData.icon; size: 38; color: opt.ink
+                        name: opt.modelData.icon; line: opt.modelData.line; size: Theme.hue(32, 38); color: opt.ink
                         scale: opt.armed ? 1.12 : 1
                         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
                     }

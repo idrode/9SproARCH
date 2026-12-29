@@ -1,6 +1,6 @@
-// Quick settings of the "tarjeta" and "neo" themes ("negro" keeps
-// QuickPanel.qml): the same panels and movements, black glass cards or white
-// ones with thick lines and hard shadows on cyan. One stage, pulled down like the other:
+// Quick settings of the three themes: the same panels and movements, black
+// cards (mint in "tarjeta"; pale cyan, orange and white in "negro") or white
+// ones with thick lines and hard shadows on cyan. Pulled down from the top:
 //   · a card with the clock, the date under it and, on its last line, the
 //     brightness slider
 //   · under it a plate from side to side: USB · Wi‑Fi · Datos · Tailscale
@@ -340,7 +340,7 @@ PanelWindow {
                 height: soundRow.rest + ((panel.low ? 170 : 188) - soundRow.rest) * soundPanel.t + (panel.square - soundRow.rest) * panel.drop
                 y: (soundRow.height - height) / 2 * (1 - panel.drop)
                 radius: panel.corner
-                color: Theme.pick("#e6000000", Theme.white)
+                color: Theme.hue(Theme.slab, Theme.pick("#e6000000", Theme.white))
 
 
                 // the card.s edge
@@ -348,7 +348,7 @@ PanelWindow {
                     anchors.fill: parent
                     radius: parent.radius
                     color: "transparent"
-                    border { width: Theme.line(0); color: Theme.ink }
+                    border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 }
                 ColumnLayout {
                     id: clockCol
@@ -359,7 +359,7 @@ PanelWindow {
                         Layout.alignment: Qt.AlignHCenter
                         text: Qt.formatDateTime(Status.now, "HH:mm")
                         font.family: Theme.textFont
-                        font.weight: Theme.pick(Font.Medium, Font.Bold)
+                        font.weight: Theme.hue(Font.Light, Theme.pick(Font.Medium, Font.Bold))
                         font.pixelSize: panel.low ? 72 : 112
                         color: Theme.qsInk
                     }
@@ -369,7 +369,7 @@ PanelWindow {
                         font.family: Theme.textFont
                         font.weight: Theme.pick(Font.Medium, Font.Bold)
                         font.pixelSize: 15
-                        color: Theme.qsInk
+                        color: Theme.hue(Theme.sky, Theme.qsInk)
                     }
                 }
                 // narrow: the hour over the minutes
@@ -386,9 +386,9 @@ PanelWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: Qt.formatDateTime(Status.now, modelData)
                             font.family: Theme.textFont
-                        font.weight: Theme.pick(Font.Medium, Font.Bold)
+                            font.weight: Theme.hue(Font.Light, Theme.pick(Font.Medium, Font.Bold))
                             font.pixelSize: panel.low ? 52 : 60
-                            color: Theme.qsInk
+                            color: modelData === "mm" ? Theme.hue(Theme.sky, Theme.qsInk) : Theme.qsInk
                         }
                     }
                 }
@@ -413,8 +413,8 @@ PanelWindow {
                             // open, the right one points back
                             rotation: arrow.modelData < 0 ? 180 : 180 * soundPanel.e
                             ShapePath {
-                                strokeWidth: Theme.pick(3, 5); capStyle: Theme.pick(ShapePath.RoundCap, ShapePath.SquareCap); joinStyle: Theme.pick(ShapePath.RoundJoin, ShapePath.MiterJoin)
-                                strokeColor: Theme.pick("#b3ffffff", Theme.ink)
+                                strokeWidth: Theme.hue(1.75, Theme.pick(3, 5)); capStyle: Theme.pick(ShapePath.RoundCap, ShapePath.SquareCap); joinStyle: Theme.pick(ShapePath.RoundJoin, ShapePath.MiterJoin)
+                                strokeColor: Theme.hue(Theme.orange, Theme.pick("#b3ffffff", Theme.ink))
                                 fillColor: "transparent"
                                 startX: 3; startY: 3
                                 PathLine { x: 13; y: 13 }
@@ -473,8 +473,8 @@ PanelWindow {
                 height: row.implicitHeight + 28
                 opacity: 1 - Math.min(1, panel.drop * 1.6)
                 radius: panel.corner
-                color: Theme.pick("#e6000000", Theme.white)
-                border { width: Theme.line(0); color: Theme.ink }
+                color: Theme.hue(Theme.slab, Theme.pick("#e6000000", Theme.white))
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 RowLayout {
                     id: row
                     anchors { fill: parent; margins: 14 }
@@ -501,8 +501,8 @@ PanelWindow {
                 visible: panel.more > 0.001
                 opacity: Math.min(1, panel.more * 1.5) * (1 - Math.min(1, panel.drop * 1.6))
                 radius: panel.corner
-                color: Theme.pick("#e6000000", Theme.white)
-                border { width: Theme.line(0); color: Theme.ink }
+                color: Theme.hue(Theme.slab, Theme.pick("#e6000000", Theme.white))
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 clip: panel.more < 0.999 && !panel.dragOn
                 GridLayout {
                     id: moreGrid
@@ -605,10 +605,10 @@ PanelWindow {
             QuickTile {
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: Theme.r(24)
+                radius: Theme.hue(on ? 16 : height / 2, Theme.r(24))
                 iconSize: 32
                 icon: "usb-bold"
-                label: "USB"
+                label: "USB"; line: "usb"
                 active: Status.usbLinked
                 onTapped: if (Status.usbLinked) Status.copyUsbSsh()
             }
@@ -619,7 +619,7 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.wifiButton = wifiTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: Theme.r(24)
+                radius: Theme.hue(on ? 16 : height / 2, Theme.r(24))
                 iconSize: 32
                 kind: "white"
                 glyph: Component {
@@ -630,7 +630,7 @@ PanelWindow {
                         color: wifiTile.ink
                     }
                 }
-                label: "Wi‑Fi"
+                label: "Wi‑Fi"; line: !Status.wifiPowered ? "wifi_off" : ["signal_wifi_0_bar", "wifi_1_bar", "wifi_2_bar", "wifi"][Status.wifiBars()]
                 active: Status.wifiPowered
                 onTapped: Status.setWifi(!Status.wifiPowered)
                 holdable: true
@@ -642,7 +642,7 @@ PanelWindow {
                 id: cellTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: Theme.r(24)
+                radius: Theme.hue(on ? 16 : height / 2, Theme.r(24))
                 iconSize: 32
                 kind: "white"
                 glyph: Component {
@@ -653,7 +653,7 @@ PanelWindow {
                         color: cellTile.ink
                     }
                 }
-                label: "Datos"
+                label: "Datos"; line: !Status.cellOn ? "signal_disconnected" : ["signal_cellular_0_bar", "signal_cellular_alt_1_bar", "signal_cellular_alt_2_bar", "signal_cellular_alt", "signal_cellular_alt"][Status.cellBars()]
                 active: Status.dataSwitch ? Status.dataOn
                                           : Status.cell !== null && Status.cell.state === "connected"
                 onTapped: Status.setData(!Status.dataOn)
@@ -665,7 +665,7 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.tsButton = tsTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: Theme.r(24)
+                radius: Theme.hue(on ? 16 : height / 2, Theme.r(24))
                 iconSize: 32
                 kind: "vpn"
                 glyph: Component {
@@ -684,9 +684,9 @@ PanelWindow {
             }
         }
         property Component torch: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: torchTile
-                icon: "flashlight-bold"; label: "Linterna"
+                icon: "flashlight-bold"; label: "Linterna"; line: "flashlight_on"
                 available: Torch.available
                 active: Torch.on
                 onTapped: Torch.set(!Torch.on)
@@ -698,11 +698,11 @@ PanelWindow {
             }
         }
         property Component bt: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: btTile
                 kind: "white"
                 glyph: Component { BtIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: btTile.ink } }
-                label: "Bluetooth"
+                label: "Bluetooth"; line: Status.btOn ? "bluetooth" : "bluetooth_disabled"
                 active: Status.btOn
                 onTapped: Status.setBluetooth(!Status.btOn)
                 holdable: true
@@ -710,20 +710,20 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.btButton = btTile
             }
         }
-        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; available: false } }
+        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; line: "translate"; available: false } }
         property Component rotation: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: rotTile
                 glyph: Component { RotateIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: rotTile.ink } }
-                label: "Rotación"
+                label: "Rotación"; line: Status.rotationLocked ? "screen_lock_rotation" : "screen_rotation"
                 active: !Status.rotationLocked
                 onTapped: Status.setRotationLocked(!Status.rotationLocked)
             }
         }
-        property Component alarm: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8; icon: "alarm-bold"; label: "Alarma"; available: false } }
+        property Component alarm: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8; icon: "alarm-bold"; label: "Alarma"; line: "alarm"; available: false } }
         property Component record: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
-                icon: "record-bold"; label: "Grabar"
+            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+                icon: "record-bold"; label: "Grabar"; line: "radio_button_checked"
                 active: Recorder.active
                 onTapped: {
                     if (Recorder.active) Recorder.stop()
@@ -732,30 +732,30 @@ PanelWindow {
             }
         }
         property Component mic: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: micTile
                 glyph: Component { MicIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: micTile.ink } }
-                label: "Micro"
+                label: "Micro"; line: Status.micMuted ? "mic_off" : "mic"
                 available: Status.source !== null
                 active: !Status.micMuted
                 onTapped: Status.setMicMuted(!Status.micMuted)
             }
         }
-        property Component qr: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8; icon: "qr-bold"; label: "QR"; available: false } }
+        property Component qr: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8; icon: "qr-bold"; label: "QR"; line: "qr_code_2"; available: false } }
         property Component awake: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: awakeTile
                 glyph: Component { CupIcon { implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: awakeTile.ink } }
-                label: "Pantalla encendida"
+                label: "Pantalla encendida"; line: "coffee"
                 active: KeepAwake.on
                 onTapped: KeepAwake.set(!KeepAwake.on)
             }
         }
         property Component charge: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.r(24); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
                 id: chargeTile
                 glyph: Component { BarGlyph { text: "\u{F0081}"; font.pixelSize: 40; color: chargeTile.ink } }
-                label: "Carga hasta el 80 %"
+                label: "Carga hasta el 80 %"; line: "battery_5_bar"
                 active: ChargeLimit.on
                 onTapped: ChargeLimit.set(!ChargeLimit.on)
             }
@@ -777,29 +777,29 @@ PanelWindow {
             id: powerButton
             opacity: Math.max(0, 1 - powerMenu.e * 4)     // it becomes its panel
             square: true
-            radius: Theme.r(18)
+            radius: Theme.hue(height / 2, Theme.r(18))
             anchors.right: parent.right
             size: 60
             ready: lastRow.ready
             onTapped: powerMenu.open()
-            SymIcon { anchors.centerIn: parent; name: "shutdown-bold"; size: 38; color: powerButton.ink }
+            SymIcon { anchors.centerIn: parent; name: "shutdown-bold"; line: "power_settings_new"; size: Theme.hue(30, 38); color: Theme.hue(Theme.orange, powerButton.ink) }
         }
         QuickRound {
             id: photoButton
             square: true
-            radius: Theme.r(18)
+            radius: Theme.hue(height / 2, Theme.r(18))
             anchors { right: powerButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
             size: 50
             dark: true
             opacity: Math.max(0, 1 - profilePanel.e * 4) * (1 - hyprPanel.e)
             ready: lastRow.ready
             onTapped: profilePanel.open()
-            ProfilePhoto { anchors { fill: parent; margins: 7 } radius: Theme.r(4) }
+            ProfilePhoto { anchors { fill: parent; margins: Theme.hue(5, 7) } radius: Theme.hue(height / 2, Theme.r(4)) }
         }
         QuickRound {
             id: fetchBar
             square: true
-            radius: Theme.r(18)
+            radius: Theme.hue(height / 2, Theme.r(18))
             opacity: Math.max(0, 1 - fetchPanel.e * 4) * (1 - hyprPanel.e)
             anchors.verticalCenter: parent.verticalCenter
             size: 50
@@ -808,7 +808,7 @@ PanelWindow {
             ready: lastRow.ready
             onTapped: fetchPanel.open()
             BarGlyph { x: 18; anchors.verticalCenter: parent.verticalCenter
-                       text: "\u{F303}"; font.pixelSize: 23; color: fetchBar.ink }
+                       text: "\u{F303}"; font.pixelSize: 23; color: Theme.hue(Theme.sky, fetchBar.ink) }
             Label { x: 54; anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - 44; elide: Text.ElideRight
                     text: fetchPanel.os || "Sistema"; font.pixelSize: 15; color: fetchBar.ink }

@@ -43,7 +43,7 @@ Item {
     property bool square: false
     property real corner: 40
     readonly property int easeMs: 420
-    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
 
     function openFrom(tile) {
         from = tile.mapToItem(bp, 0, 0, tile.width, tile.height)
@@ -285,8 +285,8 @@ Item {
             GlassEdge {}
             anchors.fill: parent
             radius: box.radius
-            border { width: bp.square ? Theme.line(1) : Theme.line(0); color: bp.square ? Theme.edge("transparent") : Theme.ink }
-            color: bp.square ? Theme.pick("#f2000000", Theme.white) : Theme.qsPanel
+            border { width: bp.square ? Theme.line(1) : Theme.line(0); color: bp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.ink }
+            color: bp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
         }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
@@ -588,8 +588,8 @@ Item {
             radius: bp.rad(height / 2)
             color: row.linked ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
                  : tap.pressed ? Theme.qsRowPress : Theme.qsRow
-            border.width: Theme.line(row.pairing ? 1 : 0)
-            border.color: Theme.edge(Theme.qsMint)
+            border.width: Theme.hue(1, Theme.line(row.pairing ? 1 : 0))
+            border.color: Theme.mango && !row.pairing ? Theme.hair : Theme.edge(Theme.qsMint)
             Behavior on color { ColorAnimation { duration: 120 } }
 
             MouseArea { id: tap; anchors.fill: parent; onClicked: row.tapped() }
@@ -689,10 +689,10 @@ Item {
         implicitHeight: tile ? bp.tileH : 48
         radius: bp.rad(tile ? Math.round(Math.min(width, height) * 0.4) : 24)
         color: primary ? (tap.pressed ? Qt.darker(Theme.qsMint, 1.2) : Theme.qsMint)
-                       : (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
+                       : (tap.pressed ? Theme.qsPlainPress : Theme.qsPlain)
         Behavior on color { ColorAnimation { duration: 120 } }
         opacity: enabled ? 1 : 0.4
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         HardShadow { off: 4; visible: Theme.neo && pb.enabled && pb.tile }
         scale: tap.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
@@ -704,13 +704,13 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: pb.icon
                 font.pixelSize: pb.tile ? 32 : 20
-                color: Theme.qsMintInk
+                color: pb.primary ? Theme.qsMintInk : Theme.qsPlainInk
             }
             Text {
                 visible: pb.label !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: pb.label
-                color: Theme.qsMintInk
+                color: pb.primary ? Theme.qsMintInk : Theme.qsPlainInk
                 font { family: Theme.textFont; pixelSize: pb.tile ? 17 : 15; weight: Font.DemiBold }
             }
         }

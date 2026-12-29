@@ -46,7 +46,7 @@ Item {
     property bool square: false
     property real corner: 40
     readonly property int easeMs: 420
-    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
 
     function openFrom(tile) {
         from = tile.mapToItem(tp, 0, 0, tile.width, tile.height)
@@ -207,8 +207,8 @@ Item {
             color: Theme.qsShadow
             opacity: tp.e
         }
-        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: tp.square ? Theme.pick("#f2000000", Theme.white) : Theme.qsPanel
-                    border { width: tp.square ? Theme.line(1) : Theme.line(0); color: tp.square ? Theme.edge("transparent") : Theme.ink } }
+        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: tp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
+                    border { width: tp.square ? Theme.line(1) : Theme.line(0); color: tp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.ink } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
             radius: box.radius
@@ -354,9 +354,9 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: 56
                         radius: tp.rad(24)
-                        border { width: Theme.line(0); color: Theme.ink }
-                        color: backTap.pressed ? Theme.qsWhitePress : Theme.qsWhite
-                        Icon { anchors.centerIn: parent; text: "arrow_back"; font.pixelSize: 28; color: Theme.qsWhiteInk }
+                        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
+                        color: backTap.pressed ? Theme.qsPlainPress : Theme.qsPlain
+                        Icon { anchors.centerIn: parent; text: "arrow_back"; font.pixelSize: 28; color: Theme.qsPlainInk }
                         MouseArea { id: backTap; anchors.fill: parent; onClicked: tp.close() }
                     }
                 }
@@ -411,7 +411,7 @@ Item {
         Layout.fillWidth: true
         implicitHeight: 58
         radius: tp.rad(29)
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         color: chosen ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite) : tap.pressed ? Theme.qsRowPress : Theme.qsRow
         Behavior on color { ColorAnimation { duration: 120 } }
 

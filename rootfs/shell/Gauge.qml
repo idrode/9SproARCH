@@ -21,13 +21,13 @@ Item {
         scale: 0.7 + 0.3 * g.k
         component Arc: ShapePath {
             property real sweep: 270
-            fillColor: "transparent"; strokeWidth: 8; capStyle: ShapePath.RoundCap
+            fillColor: "transparent"; strokeWidth: Theme.hue(2.5, 8); capStyle: ShapePath.RoundCap
             PathAngleArc { centerX: 38; centerY: 38; radiusX: 33; radiusY: 33; startAngle: 135; sweepAngle: sweep }
         }
         Shape {
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
-            Arc { strokeColor: Theme.win("#33ffffff", Theme.pick("#3a3a3c", "#dcdcdc")) }
+            Arc { strokeColor: Theme.hue("#33ffffff", Theme.win("#33ffffff", Theme.pick("#3a3a3c", "#dcdcdc"))) }
             Arc { strokeColor: Theme.neo ? Theme.ink : g.tint; sweep: Math.max(0.1, 270 * Math.min(1, g.frac) * Math.max(0, g.k)) }
         }
         Text {
@@ -35,7 +35,7 @@ Item {
             text: g.icon
             renderType: Text.NativeRendering
             color: Theme.qsRowInk
-            font { family: Theme.icons; pixelSize: 30; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) }
+            font { family: Theme.icons; pixelSize: 30; variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(300, 700), "opsz": 24 }) }
         }
         Label {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: -5 }

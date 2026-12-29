@@ -185,7 +185,7 @@ GrowPanel {
                 color: Theme.qsRow
                 Image { anchors.fill: parent; source: "file://" + pic.modelData; asynchronous: true
                         sourceSize.width: 220; fillMode: Image.PreserveAspectCrop; clip: true }
-                border { width: Theme.line(0); color: Theme.ink }
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 scale: choose.pressed ? 0.93 : 1
                 Behavior on scale { NumberAnimation { duration: 120 } }
             }
@@ -216,7 +216,7 @@ GrowPanel {
         width: parent ? parent.width : 0; height: 60
         radius: Theme.r(22)
         color: lnTap.pressed ? Theme.qsRowPress : Theme.qsTile
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         opacity: Math.min(1, k)
         Rise { id: lnRise; item: ln; order: ln.order }
         Connections { target: pp; function onEntering() { lnRise.restart() } }
@@ -241,8 +241,8 @@ GrowPanel {
         radius: Theme.r(rkTap.pressed ? 24 : 16)
         Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         color: rkTap.pressed ? Theme.qsRowPress : Theme.qsRow
-        border { width: Theme.line(0); color: Theme.ink }
-        Icon { renderType: Text.NativeRendering; anchors.centerIn: parent; text: rk.icon; font { pixelSize: 27; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) } color: Theme.qsRowInk }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
+        Icon { renderType: Text.NativeRendering; anchors.centerIn: parent; text: rk.icon; font { pixelSize: 27; variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(300, 700), "opsz": 24 }) } color: Theme.qsRowInk }
         MouseArea { id: rkTap; anchors.fill: parent; onClicked: rk.tapped() }
     }
     component TextKey: Rectangle {
@@ -261,11 +261,11 @@ GrowPanel {
         radius: Theme.r(tkTap.pressed ? 18 : 27)
         Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         color: main ? Theme.qsMint : tkTap.pressed ? Theme.qsRowPress : Theme.qsRow
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         Row {
             anchors.centerIn: parent
             spacing: 10
-            Icon { renderType: Text.NativeRendering; anchors.verticalCenter: parent.verticalCenter; text: tk.icon; font { pixelSize: 26; variableAxes: ({ "FILL": 1, "wght": 700, "opsz": 24 }) } scale: 0.4 + 0.6 * tk.k; color: tk.ink }
+            Icon { renderType: Text.NativeRendering; anchors.verticalCenter: parent.verticalCenter; text: tk.icon; font { pixelSize: 26; variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(300, 700), "opsz": 24 }) } scale: 0.4 + 0.6 * tk.k; color: tk.ink }
             Label { anchors.verticalCenter: parent.verticalCenter; text: tk.text; font.pixelSize: 15; color: tk.ink }
         }
         MouseArea { id: tkTap; anchors.fill: parent; onClicked: tk.tapped() }

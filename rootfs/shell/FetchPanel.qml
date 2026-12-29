@@ -83,7 +83,7 @@ GrowPanel {
         width: parent.width; height: 148
         radius: Theme.r(24)
         color: Theme.qsTile
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         Row {
             anchors { fill: parent; topMargin: 14 }
             Repeater {
@@ -97,7 +97,7 @@ GrowPanel {
                     title: modelData.t; icon: modelData.icon
                     frac: modelData.re ? fp.frac(modelData.re) : Status.batteryPct / 100
                     hint: modelData.re ? fp.used(modelData.re) : Status.charging ? "Cargando" : "Sin cargar"
-                    tint: index === 1 ? Theme.qsWhite : Theme.qsMint
+                    tint: index === 1 ? Theme.qsWhite : index === 2 ? Theme.hue(Theme.orange, Theme.qsMint) : Theme.qsMint
                     Rise { id: gaugeRise; item: gauge; order: 1 + gauge.index * 2 }
                     Connections { target: fp; function onEntering() { gaugeRise.restart() } }
                 }
@@ -129,7 +129,7 @@ GrowPanel {
                 bottomLeftRadius: Math.floor(index / 2) === lastRow && index % 2 === 0 ? big : small
                 bottomRightRadius: index === n - 1 ? big : small
                 color: Theme.qsTile
-                border { width: Theme.line(0); color: Theme.ink }
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 opacity: Math.min(1, k)
                 Rise { id: tileRise; item: tile; order: 3 + Math.floor(tile.index / 2) }
                 Connections { target: fp; function onEntering() { tileRise.restart() } }

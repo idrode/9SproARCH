@@ -15,8 +15,8 @@ Rectangle {
     Layout.rightMargin: Theme.neo ? 5 : 0       // its shadow
     implicitHeight: 168
     radius: Theme.r(20)
-    color: themeTap.pressed ? Theme.pick("#2c2c2e", Theme.mint) : current ? Theme.pick("#3a3a3c", Theme.qsWhite) : Theme.pick("#1c1c1e", "#ffffff")
-    border { width: Theme.neo ? 3 : current ? 2 : 0; color: Theme.edge(Theme.qsMint) }
+    color: themeTap.pressed ? Theme.hue("#29ffffff", Theme.pick("#2c2c2e", Theme.mint)) : current ? Theme.hue("transparent", Theme.pick("#3a3a3c", Theme.qsWhite)) : Theme.hue("transparent", Theme.pick("#1c1c1e", "#ffffff"))
+    border { width: Theme.neo ? 3 : current ? Theme.hue(1.5, 2) : Theme.hue(1, 0); color: Theme.mango && !current ? Theme.hair : Theme.edge(Theme.qsMint) }
     HardShadow { off: 5 }
 
     Rectangle {
@@ -44,6 +44,7 @@ Rectangle {
             columns: 2; spacing: 8
             Repeater {
                 model: tc.brutal ? ["#00ffff", "#ffffff", "#00ffb7", "#00ffff"]
+                                 : tc.key === "negro" ? ["#74c9c6", "#ffffff", "#26282a", "#fb8b24"]
                                  : ["#00ffb7", "#ffffff", "#1a1a1a", "#00ffb7"]
                 Item {
                     required property string modelData

@@ -35,7 +35,7 @@ Item {
     // like the sound faders next to it
     property bool square: false
     readonly property int easeMs: 420
-    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
     // size of the quick settings' buttons (QuickPanel passes the Wi-Fi tile's):
     // the bottom buttons take it
     property real tileW: 120
@@ -227,8 +227,8 @@ Item {
             GlassEdge {}
             anchors.fill: parent
             radius: box.radius
-            color: wp.square ? Theme.pick("#f2000000", Theme.white) : Theme.qsPanel    // black, like the quick settings card
-            border { width: wp.square ? Theme.line(1) : Theme.line(0); color: wp.square ? Theme.edge("transparent") : Theme.ink }
+            color: wp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel    // black, like the quick settings card
+            border { width: wp.square ? Theme.line(1) : Theme.line(0); color: wp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.ink }
         }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
@@ -483,8 +483,8 @@ Item {
             radius: wp.rad(height / 2)          // a pill
             color: row.current ? Theme.qsWhite
                  : rowTap.pressed ? Theme.qsRowPress : Theme.qsRow
-            border.width: Theme.line(row.asking ? 1 : 0)
-            border.color: Theme.edge(Theme.qsMint)
+            border.width: Theme.hue(1, Theme.line(row.asking ? 1 : 0))
+            border.color: Theme.mango && !row.asking ? Theme.hair : Theme.edge(Theme.qsMint)
             Behavior on color { ColorAnimation { duration: 120 } }
 
             RowLayout {
@@ -492,6 +492,7 @@ Item {
                 spacing: 14
                 SymIcon {
                     name: row.net ? wp.sigIcon(row.net.dbm) : ""
+                    line: ({ "wifi-bold-3": "wifi", "wifi-bold-2": "wifi_2_bar", "wifi-bold-1": "wifi_1_bar" })[name] ?? ""
                     size: 24
                     color: row.current ? Theme.qsWhiteInk : Theme.qsRowInk
                 }
@@ -520,7 +521,7 @@ Item {
                 }
                 SymIcon {
                     visible: row.net !== null && row.net.security !== "open"
-                    name: "lock-min"
+                    name: "lock-min"; line: "lock"
                     size: 18
                     color: row.current ? Qt.rgba(0, 0, 0, 0.55) : Theme.qsRowInkDim70
                 }
@@ -608,9 +609,9 @@ Item {
         radius: wp.rad(tile ? Math.round(Math.min(width, height) * 0.4) : 24)
         // white with black text; the bottom "Hecho" mint
         color: mint ? (tap.pressed ? Qt.darker(Theme.qsMint, 1.2) : Theme.qsMint)
-                    : (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
+                    : (tap.pressed ? Theme.qsPlainPress : Theme.qsPlain)
         opacity: enabled ? 1 : 0.4
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         HardShadow { off: 4; visible: Theme.neo && pb.enabled && pb.tile }
         scale: tap.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
@@ -622,13 +623,13 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: pb.icon
                 font.pixelSize: pb.label === "" ? (pb.tile ? 32 : 26) : 20
-                color: pb.mint ? Theme.qsMintInk : Theme.qsWhiteInk
+                color: pb.mint ? Theme.qsMintInk : Theme.qsPlainInk
             }
             Text {
                 visible: pb.label !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: pb.label
-                color: pb.mint ? Theme.qsMintInk : Theme.qsWhiteInk
+                color: pb.mint ? Theme.qsMintInk : Theme.qsPlainInk
                 font { family: Theme.textFont; pixelSize: pb.tile ? 17 : 15; weight: Font.DemiBold }
             }
         }

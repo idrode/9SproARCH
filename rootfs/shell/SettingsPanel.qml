@@ -44,24 +44,24 @@ Item {
     property bool square: false
     property real toY: 80
     property real corner: 6
-    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, 26) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 26) : Math.min(n, 6) : Theme.r(n) }
 
     // ── the style ───────────────────────────────────────────────────────
     QtObject {
         id: m3
         readonly property color primary:       Theme.qsMint
         readonly property color primaryInk:     "#000000"
-        readonly property color secondary:     Theme.win("#2effffff", Theme.pick("#3a3a3c", "#ffffff"))    // unselected buttons, slider tracks
+        readonly property color secondary:     Theme.hue("transparent", Theme.win("#2effffff", Theme.pick("#3a3a3c", "#ffffff")))    // unselected buttons, slider tracks
         readonly property color secondaryInk:   Theme.win("#ffffff", Theme.pick("#ffffff", "#000000"))
         readonly property color surface:       Theme.win("#f2000000", Theme.pick("#0c0c0d", Theme.qsPanel))
-        readonly property color row:           Theme.win("#1fffffff", Theme.pick("#1c1c1e", "#ffffff"))
-        readonly property color rowPressed:    Theme.win("#47ffffff", Theme.pick("#2c2c2e", Theme.mint))
-        readonly property color track:         Theme.win("#33ffffff", Theme.pick("#2c2c2e", "#ffffff"))    // a switch that is off
+        readonly property color row:           Theme.hue("transparent", Theme.win("#1fffffff", Theme.pick("#1c1c1e", "#ffffff")))
+        readonly property color rowPressed:    Theme.hue("#29ffffff", Theme.win("#47ffffff", Theme.pick("#2c2c2e", Theme.mint)))
+        readonly property color track:         Theme.hue("transparent", Theme.win("#33ffffff", Theme.pick("#2c2c2e", "#ffffff")))    // a switch that is off
         readonly property color text:          Theme.win("#ffffff", Theme.pick("#ffffff", "#000000"))
         readonly property color textDim:       Theme.win("#b4b4ba", Theme.pick("#a6a6ab", Theme.qsMuted))
         readonly property color outline:       Theme.win("#8e8e93", Theme.pick("#8e8e93", "#000000"))
-        readonly property color badge:         Theme.win("#2effffff", Theme.pick("#3a3a3c", Theme.qsAction))      // round icons
-        readonly property color slide:         Theme.win("#00ffb7", Theme.pick(Theme.qsMint, Theme.qsAccent))
+        readonly property color badge:         Theme.hue("transparent", Theme.win("#2effffff", Theme.pick("#3a3a3c", Theme.qsAction)))      // round icons
+        readonly property color slide:         Theme.hue(Theme.orange, Theme.win("#00ffb7", Theme.pick(Theme.qsMint, Theme.qsAccent)))
         readonly property color primaryText:   Theme.qsMintText
         readonly property int outer: hp.rad(24)     // corners of a group, and between its rows
         readonly property int inner: hp.rad(8)
@@ -106,13 +106,13 @@ Item {
         }
         return "dark"
     }
-    Component { id: wifiGlyph; WifiIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.wifiPowered; bars: Status.wifiBars(); color: parent ? parent.ink : "white" } }
-    Component { id: cellGlyph; CellIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.cellOn; bars: Status.cellBars(); color: parent ? parent.ink : "white" } }
-    Component { id: btGlyph; BtIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: parent ? parent.ink : "white" } }
+    Component { id: wifiGlyph; Lined { line: !Status.wifiPowered ? "wifi_off" : ["signal_wifi_0_bar", "wifi_1_bar", "wifi_2_bar", "wifi"][Status.wifiBars()]; WifiIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.wifiPowered; bars: Status.wifiBars(); color: parent ? parent.ink : "white" } } }
+    Component { id: cellGlyph; Lined { line: Status.cellOn ? "signal_cellular_alt" : "signal_disconnected"; CellIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.cellOn; bars: Status.cellBars(); color: parent ? parent.ink : "white" } } }
+    Component { id: btGlyph; Lined { line: Status.btOn ? "bluetooth" : "bluetooth_disabled"; BtIcon { implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: parent ? parent.ink : "white" } } }
     Component { id: tsGlyph; TailscaleIcon { dot: 9; gap: 5; connecting: Status.tailscaleConnecting; color: parent ? parent.ink : "white" } }
-    Component { id: micGlyph; MicIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: parent ? parent.ink : "white" } }
-    Component { id: cupGlyph; CupIcon { implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: parent ? parent.ink : "white" } }
-    Component { id: turnGlyph; RotateIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: parent ? parent.ink : "white" } }
+    Component { id: micGlyph; Lined { line: Status.micMuted ? "mic_off" : "mic"; MicIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: parent ? parent.ink : "white" } } }
+    Component { id: cupGlyph; Lined { line: "coffee"; CupIcon { implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: parent ? parent.ink : "white" } } }
+    Component { id: turnGlyph; Lined { line: Status.rotationLocked ? "screen_lock_rotation" : "screen_rotation"; RotateIcon { implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: parent ? parent.ink : "white" } } }
     readonly property var glyphs: ({ net: wifiGlyph, devices: btGlyph })
     signal entering(int lvl)        // the rows of that level come in one by one (Rise.qml)
     // the way to the page shown: one key for each level. The keys past `level`
@@ -282,8 +282,8 @@ Item {
             color: Theme.qsShadow
             opacity: hp.e
         }
-        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: hp.square ? Theme.pick("#f2000000", Theme.white) : m3.surface
-                    border { width: hp.square ? Theme.line(1) : Theme.line(1); color: hp.square ? Theme.edge("transparent") : Theme.edge("#333333") } }
+        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: hp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : m3.surface
+                    border { width: hp.square ? Theme.line(1) : Theme.line(1); color: hp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.edge("#333333") } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
             radius: box.radius
@@ -640,9 +640,9 @@ Item {
             NavRow { icon: "wallpaper"; kind: "mint"; title: "Fondo de pantalla"; hint: "Elegir entre tus imágenes"
                      onClicked: hp.ask("wallpapers", null) }
         }
-        ThemeChoice { key: "negro"; title: "Negro"; hint: "Negro OLED, esquinas redondas y menta" }
+        ThemeChoice { key: "negro"; title: "Negro"; hint: "Negro OLED, con cian, naranja y blanco en el panel rápido" }
         ThemeChoice { key: "neo"; title: "Neobrutalista"; hint: "Esquinas cuadradas, sombras duras, cian, blanco y negro" }
-        ThemeChoice { key: "tarjeta"; title: "Tarjetas"; hint: "Negro, con el panel rápido nuevo (en pruebas)" }
+        ThemeChoice { key: "tarjeta"; title: "Tarjetas"; hint: "Negro, con esquinas redondas y menta en el panel rápido" }
         Item { implicitHeight: 1 }
     } }
     Component { id: windowsPage; Page {
@@ -828,7 +828,7 @@ Item {
                 rowRise.restart()
             }
         }
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         Behavior on color { Fade {} }
     }
     component Bar: Rectangle {
@@ -836,11 +836,11 @@ Item {
         property real frac: 0
         readonly property real k: parent ? parent.k : 1      // it fills as the row comes in
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 20; rightMargin: 20; bottomMargin: 20 }
-        height: 22; radius: hp.rad(11)
-        color: m3.secondary
-        border { width: Theme.line(0); color: Theme.ink }
+        height: Theme.hue(6, 22); radius: hp.rad(11)
+        color: Theme.hue("#3dffffff", m3.secondary)
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         Rectangle { width: Math.max(parent.height, parent.width * Math.min(1, parent.frac) * Math.max(0, Math.min(1, bk.k))); height: parent.height; radius: parent.radius
-                    color: m3.slide; border { width: Theme.line(0); color: Theme.ink } }
+                    color: m3.slide; border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) } }
     }
     // Nothing to touch: a name with its value at the right, or under it
     component InfoRow: Row_ {
@@ -969,7 +969,7 @@ Item {
             anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
             width: 52; height: 32; radius: hp.rad(16)
             color: sw.on ? m3.primary : m3.track
-            border.width: Theme.neo ? 3 : sw.on ? 0 : 2
+            border.width: Theme.neo ? 3 : sw.on ? 0 : Theme.hue(1, 2)
             border.color: m3.outline
             Behavior on color { Fade {} }
             Rectangle {
@@ -1034,7 +1034,7 @@ Item {
                     Behavior on topLeftRadius { Spatial {} }
                     Behavior on topRightRadius { Spatial {} }
                     color: current ? Theme.qsWhite : m3.secondary
-                    border { width: Theme.line(0); color: Theme.ink }
+                    border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                     Behavior on color { Fade {} }
                     Row {
                         anchors.centerIn: parent
@@ -1152,7 +1152,7 @@ Item {
             Rectangle {
                 width: parent.width; height: 48; radius: hp.rad(24)
                 color: m3.surface
-                border { width: Theme.line(0); color: Theme.ink }
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 Text {
                     anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
                     textFormat: Text.StyledText
@@ -1179,7 +1179,7 @@ Item {
                         readonly property bool ok: modelData === "ok"
                         width: (editor.width - 30) / 6; height: 46
                         radius: hp.rad(capTap.pressed ? 10 : 16)
-                        border { width: Theme.line(0); color: Theme.ink }
+                        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                         color: ok ? Theme.qsWhite : capTap.pressed ? Theme.pick(m3.outline, Theme.mint) : m3.secondary
                         Text {
                             anchors.centerIn: parent
@@ -1251,22 +1251,22 @@ Item {
             readonly property real hx: sl.frac * Math.min(1, Math.max(0, sl.k)) * (width - 4)       // left of the handle's place
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, track.hx - 6); height: 28
+                width: Math.max(0, track.hx - 6); height: Theme.hue(4, 28)
                 visible: width > 2
                 topLeftRadius: Math.min(hp.rad(14), width / 2); bottomLeftRadius: topLeftRadius; topRightRadius: hp.rad(4); bottomRightRadius: topRightRadius
                 color: m3.slide
-                border { width: Theme.line(0); color: Theme.ink }
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 x: track.hx + 10
-                width: Math.max(0, track.width - x); height: 28
+                width: Math.max(0, track.width - x); height: Theme.hue(4, 28)
                 visible: width > 2
                 topLeftRadius: hp.rad(4); bottomLeftRadius: topLeftRadius; topRightRadius: Math.min(hp.rad(14), width / 2); bottomRightRadius: topRightRadius
-                color: m3.secondary
-                border { width: Theme.line(0); color: Theme.ink }
+                color: Theme.hue("#3dffffff", m3.secondary)
+                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 Rectangle {
-                    visible: parent.width > 18
+                    visible: parent.width > 18 && !Theme.mango
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     width: 4; height: 4; radius: hp.rad(2)
                     color: Theme.edge(m3.primary)
@@ -1275,7 +1275,7 @@ Item {
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 x: track.hx + 2 - width / 2
-                width: Theme.neo ? 6 : drag.sliding ? 2 : 4; height: 42; radius: hp.rad(width / 2)
+                width: Theme.neo ? 6 : drag.sliding ? 2 : 4; height: Theme.hue(26, 42); radius: hp.rad(width / 2)
                 Behavior on width { Spatial {} }
                 color: Theme.edge(m3.primary)
             }
@@ -1311,16 +1311,16 @@ Item {
         property bool filled: false
         property bool white: false
         signal clicked()
-        readonly property color ink: filled || white ? m3.primaryInk : m3.secondaryInk
+        readonly property color ink: white ? Theme.hue("#ffffff", m3.primaryInk) : filled ? m3.primaryInk : m3.secondaryInk
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 1
         radius: hp.rad(pbTap.pressed ? 14 : height / 2)        // Material: squarer while pressed
         Behavior on radius { Spatial {} }
-        color: white ? (pbTap.pressed ? Theme.qsWhitePress : Theme.qsWhite) : filled ? m3.primary : m3.secondary
+        color: white ? (pbTap.pressed ? Theme.qsPlainPress : Theme.qsPlain) : filled ? m3.primary : m3.secondary
         Behavior on color { Fade {} }
         opacity: enabled ? 1 : 0.38
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
         Row {
             anchors.centerIn: parent
             spacing: 8

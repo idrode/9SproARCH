@@ -154,9 +154,11 @@ Singleton {
     // centre it sits. The pull zone of the quick settings (right)
     // ends at its edge.
     readonly property int islandWidth:  180
+    readonly property int islandShort:  124      // "negro", with nothing to say: only its orange line
+    property real islandNow: islandWidth         // as it is (Island.qml)
     readonly property int islandHeight: 48
     readonly property int islandShift:  -20
-    function islandRight(screenW) { return screenW / 2 + islandShift + islandWidth / 2 }
+    function islandRight(screenW) { return screenW / 2 + islandShift + islandNow / 2 }
     readonly property int barText:     13   // default size of Label (whole shell)
     readonly property int barIcon:     17   // default size of Icon (whole shell)
     // The status bar's own text and glyphs: kitty's font (Nerd Font icons).

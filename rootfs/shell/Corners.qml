@@ -1,5 +1,6 @@
 // "negro": four orange corners just outside what has the focus, a card
-// (FocusRing.qml) or the open island (Island.qml).
+// (FocusRing.qml) the open island (Island.qml)
+// or the dock (Dock.qml).
 import QtQuick
 import QtQuick.Shapes
 
@@ -7,8 +8,9 @@ Item {
     id: cs
     property real radius: 24        // of what they hold
     property real gap: 3            // how far out of it
+    property bool on: Theme.mango   // the dock's are always there
     Repeater {
-        model: Theme.mango ? 4 : 0
+        model: cs.on ? 4 : 0
         Shape {
             id: corner
             required property int index
@@ -21,7 +23,7 @@ Item {
             rotation: index * 90
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
-                strokeColor: Theme.focus; strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                strokeColor: Theme.orange; strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                 startX: 0; startY: corner.width
                 PathLine { x: 0; y: corner.r }
                 PathArc { x: corner.r; y: 0; radiusX: corner.r; radiusY: corner.r }

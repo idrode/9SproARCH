@@ -151,8 +151,9 @@ PanelWindow {
         const i = DockApps.ids.findIndex(a => ids.includes(a)), c = DockApps.ids.length
         if (i < 0) return null
         const x = (width - plateWidth(c)) / 2 + Theme.dockPad + (i + 0.5) * pitch(c) - slide
-        return { x: x, y: originY + Theme.dockHeight / 2, s: Theme.dockIcon }
+        return { x: x, y: originY + plate.y + Theme.dockHeight / 2, s: Theme.dockIcon }
     }
+    readonly property int headroom: 6       // over the plate, for its corners (Corners.qml)
 
     WlrLayershell.namespace: floating ? "nx769j-dock-floating" : "nx769j-dock"
     TouchLog { name: floating ? "nx769j-dock-floating" : "nx769j-dock" }   // press log (TouchLog.qml)
@@ -172,7 +173,7 @@ PanelWindow {
     // the dock can hide it; no input at all while hidden.
     anchors { bottom: true; left: true; right: true; top: floating }
     margins.bottom: Theme.navHeight   // on top of the bottom bar
-    implicitHeight: Theme.dockHeight + Theme.dockMargin
+    implicitHeight: Theme.dockHeight + Theme.dockMargin + headroom
     color: "transparent"
     // hitArea, not plate: the plate's Scale animation is not part of its
     // geometry, and a Region taken while it was still small stayed small
@@ -253,7 +254,7 @@ PanelWindow {
         id: plate
         property real p: 0          // 0 hidden .. 1 open (past 1 while bouncing)
         anchors.horizontalCenter: parent.horizontalCenter
-        y: !root.floating ? 0 : root.height - Theme.dockHeight - Theme.dockMargin
+        y: !root.floating ? root.headroom : root.height - Theme.dockHeight - Theme.dockMargin
         visible: p > 0.001
         // pinned, it stays while the home screen goes and comes
         readonly property real come: root.floating || Status.dockShown ? 1 : DockApps.reveal
@@ -271,6 +272,7 @@ PanelWindow {
         color: Theme.pick("#000000", Theme.dockBack)    // the island's black, no border
         border { width: Theme.line(0); color: Theme.ink }
         HardShadow { off: 5 }
+        Corners { anchors.fill: parent; radius: plate.radius; on: Theme.name === "negro" }
 
         // The window onto the row: inside the plate's margins, where its round
         // corners do not reach the icons.

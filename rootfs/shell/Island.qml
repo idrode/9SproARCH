@@ -250,7 +250,12 @@ PanelWindow {
     // closed: size and place in Theme (islandWidth / Height / Shift)
     readonly property int compactHeight: Theme.islandHeight
     readonly property int compactShift: Theme.islandShift
-    readonly property int compactWidth: Theme.islandWidth
+    // "negro": short, but for a song or a price
+    readonly property bool bare: Theme.name === "negro" && !Media.shown && !Crypto.inIsland
+    readonly property int restWidth: bare ? Theme.islandShort : Theme.islandWidth
+    Binding { target: Theme; property: "islandNow"; value: root.restWidth }
+    property real compactWidth: restWidth
+    Behavior on compactWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
     readonly property real compactY: Theme.barTop + (Theme.barHeight - Theme.barTop - compactHeight) / 2
     readonly property real openHeight: card.implicitHeight + 36
     function mix(a, b) { return a + (b - a) * root.p }
@@ -316,7 +321,7 @@ PanelWindow {
             Behavior on opacity { enabled: !root.expanded; NumberAnimation { duration: Theme.animNormal } }
             CoverArt { size: 30; radius: Theme.r(15) }
             Label {
-                width: root.compactWidth - 30 - 9 - 9 - 16
+                width: Theme.islandWidth - 30 - 9 - 9 - 16
                 anchors.verticalCenter: parent.verticalCenter
                 text: Media.title
                 textFormat: Text.PlainText
@@ -339,6 +344,16 @@ PanelWindow {
                 Label { text: coin.d.last; font.family: Theme.barFont; font.pixelSize: 16; font.weight: Font.Bold }
                 Label { text: coin.d.base + "  " + coin.d.pct; font.pixelSize: 11; color: Crypto.upColor(coin.d.up) }
             }
+        }
+
+        // Closed, "negro", nothing to say: an orange line
+        Rectangle {
+            anchors.centerIn: parent
+            width: 28; height: 2.5; radius: height / 2
+            color: Theme.orange
+            opacity: root.bare ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) : 0
+            visible: opacity > 0
+            Behavior on opacity { enabled: !root.expanded; NumberAnimation { duration: Theme.animNormal } }
         }
 
         // Closed, the side switch just moved: silenced or not.

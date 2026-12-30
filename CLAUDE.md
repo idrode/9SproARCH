@@ -44,6 +44,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 - Closed, tap and drag are on `capsuleHit` (8 px bigger); the capsule's own drag handler is for the open card. The quick settings' pull zone starts where it did (`Theme.islandRight`).
 - Checked with a drag injected into the touch panel (/dev/input/event2) and grim: circle, capsule, release, card, closing, GitHub remembered, tap, quick settings. Not checked: a real finger, a song, a pinned price, the side switch, the lock screen, other themes. The last page is forgotten when qs restarts (calendar). Backup `.bak-isla-circulo/`.
 
+### 2026-12-30: no Pegar pill on the home screen (on the phone, installed 18:44)
+
+- A long press on the home screen brought the widget menu and the Pegar / Seleccionar todo pill together: any long press showed it if the clipboard had something. `SelectionMenu.qml`: the pill of a long press with nothing selected now needs a window with focus and a text field in use (`hyprctl textfield`), or a terminal. Selected text shows the full pill as before.
+- Checked with `taptest` on the home screen: pill before, none after. Not checked: a finger, a text field in an app, kitty. Backup `SelectionMenu.qml.bak-2026-12-30-escritorio`.
+
 ### 2026-12-30 (17:25): text selection menu and highlight (on the phone)
 
 - User request: bigger Copiar / Pegar pill in grey, as in GrapheneOS, and a highlight that is seen. `SelectionMenu.qml`: `#3a3a3d` pill without border, 58 px high (was 44), text 17 (was 13), buttons 46 px, pressed `#5c5c61`, grows a little as it comes up; neo keeps its white and black line. The four buttons measure 435 of 558 px.

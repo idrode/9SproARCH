@@ -22,8 +22,9 @@
 //   - it stays until you choose or touch somewhere else (phonetouch>>down;
 //     touches on the pill itself are not reported), or the window changes;
 //   - a long press (phonetouch>>hold) that selects nothing brings a "Pegar"
-//     bubble (with "Seleccionar todo" outside terminals), if the clipboard
-//     has something;
+//     bubble (with "Seleccionar todo" outside terminals) only in a terminal
+//     or with a text field in use (`hyprctl textfield`), if the clipboard has
+//     something; never on the home screen, whose long press is its own menu;
 //   - kitty: a long press selects the word and SelectionHandles.qml draws
 //     handles at its ends; after Copiar / Pegar `hyprctl kselclear` drops the
 //     selection in kitty and the handles.
@@ -119,7 +120,7 @@ PanelWindow {
             if (d[0] === "down" || d[0] === "hgrab") {
                 settle.stop()
                 root.hide()
-            } else if (d[0] === "hold" && !root.ownMenu) {
+            } else if (d[0] === "hold" && !root.ownMenu && root.appId !== "") {
                 // if the app selects something the watcher shows the full pill;
                 // if nothing changes, it was a long press to paste
                 root.hide()
@@ -132,13 +133,14 @@ PanelWindow {
             }
         }
     }
-    Timer { id: pasteTimer; interval: 700; onTriggered: (root.android ? fieldCheck : clipCheck).running = true }
+    Timer { id: pasteTimer; interval: 700; onTriggered: (root.terminal ? clipCheck : fieldCheck).running = true }
     Process {
         id: fieldCheck
         command: ["hyprctl", "textfield"]
         stdout: StdioCollector {
             onStreamFinished: {
-                if (!text.startsWith("active")) return
+                if (!text.startsWith("active") || root.appId === "") return
+                if (!root.android) { clipCheck.running = true; return }
                 root.pasteOnly = false
                 root.shown = true
             }

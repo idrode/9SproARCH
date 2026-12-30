@@ -188,12 +188,18 @@ PanelWindow {
     // ── The pill ────────────────────────────────────────────────────────
     Rectangle {
         id: pill
+        // a grey pill, like the one of GrapheneOS
         width: row.implicitWidth + 12
-        height: 44
-        radius: Theme.r(22)
-        color: Theme.island
+        height: 58
+        radius: Theme.r(height / 2)
+        color: Theme.pick("#3a3a3d", "#ffffff")
         border.color: Theme.islandEdge
-        border.width: Theme.line(1)
+        border.width: Theme.neo ? 3 : 0
+        // it grows a little as it comes up
+        opacity: root.shown ? 1 : 0
+        scale: root.shown ? 1 : 0.88
+        Behavior on opacity { enabled: root.shown; NumberAnimation { duration: 120 } }
+        Behavior on scale { enabled: root.shown; NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
 
         Row {
             id: row
@@ -207,15 +213,15 @@ PanelWindow {
                 ].filter(b => (b.term || !root.terminal) && (b.paste || !root.pasteOnly))
                 delegate: Rectangle {
                     required property var modelData
-                    width: lbl.implicitWidth + 24
-                    height: 36
-                    radius: Theme.r(18)
-                    color: tap.pressed ? Theme.pick(Theme.tile, Theme.mint) : "transparent"
+                    width: lbl.implicitWidth + 34
+                    height: 46
+                    radius: Theme.r(height / 2)
+                    color: tap.pressed ? Theme.pick("#5c5c61", Theme.mint) : "transparent"
                     Label {
                         id: lbl
                         anchors.centerIn: parent
                         text: modelData.label
-                        font.pixelSize: 13
+                        font.pixelSize: 17
                     }
                     TapHandler {
                         id: tap

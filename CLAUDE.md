@@ -26,6 +26,7 @@ file, copy it here (the repo is the source of truth for the laptop).
 | `~/.config/kitty/kitty.conf` | `rootfs/kitty/kitty.conf` |
 | `~/src/hyprland-scroll-overview` (Hyprland plugin, aarch64 fork of ScrollOverview; our changes are uncommitted there, `PhoneTouch.cpp` = touch gestures) | `rootfs/hypr/scrolloverview-phone.patch`, regenerated with `git -C ~/src/hyprland-scroll-overview diff HEAD -- . ':!*.bak*' > rootfs/hypr/scrolloverview-phone.patch` |
 | `~/src/nx769j-vpointer` (virtual mouse, `make`) | `rootfs/vpointer/` |
+| `~/src/droidloom-insets` (Hyprland plugin: keyboard height for Android windows, `make`) | `rootfs/droidloom-insets/` |
 | `/usr/local/bin/nx769j-*` | `rootfs/bin/`, `rootfs/greeter/`, ... (see `rootfs/README.md`) |
 | `~/src/wvkbd` (on-screen keyboard) | `rootfs/wvkbd/` |
 | `/usr/local/bin/nx769j-{greeter,charger,pin,rotate,radio-status,wait-sns}` (Rust binaries; the old Python ones are kept in `/usr/local/lib/nx769j-python/`) | `rust/` (Cargo workspace; built on the laptop, same aarch64 + glibc, `cargo build --release`, then copy `target/release/nx769j-*`; the greeter needs `gtk4-layer-shell` installed on the laptop too) |
@@ -33,6 +34,34 @@ file, copy it here (the repo is the source of truth for the laptop).
 Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
+
+### 2026-12-30 (17:25): text selection menu and highlight (on the phone)
+
+- User request: bigger Copiar / Pegar pill in grey, as in GrapheneOS, and a highlight that is seen. `SelectionMenu.qml`: `#3a3a3d` pill without border, 58 px high (was 44), text 17 (was 13), buttons 46 px, pressed `#5c5c61`, grows a little as it comes up; neo keeps its white and black line. The four buttons measure 435 of 558 px.
+- Highlight in kitty: with a dark system kitty reads `dark-theme.auto.conf`, which wins over `kitty.conf` and `nx769j-theme.conf` (so neo's colours do not reach it either). Its selection was `#2e303e` on `#1c1e26`; now white on `#0a6fdb`, near the handles' blue. Copy in `rootfs/kitty/`.
+- Checked with `hyprctl kseltest` and grim. Not checked: a finger, Android Firefox (its highlight is Firefox's own). Backups `~/.config/quickshell/.bak-menu-gris/`, `dark-theme.auto.conf.bak-2026-12-30-resaltado`.
+
+### 2026-12-30: a Tor button for Android's Firefox (on the phone, installed 17:17)
+
+- User request: Firefox through Tor from the quick settings, without Tor Browser; option chosen: the DNS of all of Android goes through Tor too while it is on.
+- `rust/nx769j-tor` (service), `rootfs/systemd/nx769j-tor.service`, `rootfs/tor/` (`setup.sh`, polkit rule for start / stop without a password), `Tor.qml`, `TorIcon.qml` and the button (`QuickPanelCard.qml`, `QuickOrder.qml`). The user runs `sudo sh ~/tor.sh`, which installs, tests and leaves it off; until then the button is dimmed. `sudo sh ~/tor.sh quitar` removes it.
+- First run by the user (15:50): "Firefox no está instalado". The path was wrong: Android's `/data` is `/var/lib/droidloom/users/1000/data/data` (seen in system_server's mountinfo). Fixed and rebuilt; an unreadable list now gives its own message.
+- `TorIcon.qml` is now Tor Browser's logo (user request). Turning on: the three rings are drawn from the inside out, then the left half closes the disc (1.1 s); a wave through the rings while it still connects; a small beat when connected. Checked off-screen with `qmltestrunner`; live. Previous icon in `~/.config/quickshell/.bak-tor-icono/`.
+- **Firefox opened nothing with Tor on (17:10).** Droidloom's own table drops all that Android sends to the host (`iifname "dlh1000" drop`, input chain; template inside `droidloomd`), and an accept in our table does not undo it: the redirected SYNs never reached tor. The service now puts a pass in that chain (`open_walls`, comment `nx769j-tor`, only `ct status dnat` to tor's two ports), looks again for 15 s after each Droidloom restart, and takes it out when turned off. Also: netd's encrypted DNS (TCP 443 / 853) is refused, or Google / Cloudflare would be asked for the .onion. Checked with real nft and tor in a simulated network, then on the phone (17:20): names over tor in ~1 s, other apps go out directly, all normal again when off; the user saw check.torproject.org say yes. To test from Android without root: `adb -s 10.177.0.2:5555 shell ping -c1 example.org`, `dumpsys dnsresolver`.
+- .onion: tor answers those names (`AutomapHostsOnResolve`), but Firefox blocks them unless `network.dns.blockDotOnion` is `false`. `about:config` and `chrome://geckoview/content/config.xhtml` do not open in the normal version, so `rootfs/tor/onion.sh` (`sudo sh ~/onion.sh`, `quitar` undoes it) writes `user.js` in its profile and closes Firefox. Checked on a fake profile only.
+- How: nft rules in Droidloom's network namespace label each packet (DSCP) by the app's user id; the host sends the labelled ones to tor (`TransPort`, `DNSPort`). The redirection has to be on the host: tor asks its own conntrack for the original address. The DNS is asked by netd for every app, so it cannot be split by app.
+- Fails closed: what has no label does not leave (Droidloom just restarted), Firefox's UDP and IPv6 are refused, and if the service fails the rules stay until it is turned off.
+- The kernel only allows changing a packet's DSCP from the initial user namespace (`nft_payload.c`), so an unprivileged test cannot load the real rules.
+- Checked: host rules and labelling rules separately, in simulated networks without root; tor's settings, and that it connects from the phone (5 s). **Not checked: the whole thing with Droidloom and Firefox (`setup.sh` does), Droidloom restarting while it is on, battery while asleep, a finger on the button.** Previous version in `~/.config/quickshell/.bak-tor/`.
+
+### 2026-12-29 (night): Android windows keep their size with the keyboard open (on the phone)
+
+- Symptom: on Reddit's login the keyboard opened on the email field and closed at once. The keyboard's exclusive zone shrank the window, Android took it for a new screen size (`wm_relaunch_resume_activity ... 400`) and restarted the activity, so the field lost the focus.
+- New Hyprland plugin `~/src/droidloom-insets` (`make`, 5 s; copy in `rootfs/droidloom-insets/`; loaded from `nx769j.lua`): offers Denial's `denial-insets-v1` protocol, which Droidloom already speaks. Android windows get the keyboard's height as an IME inset, as on any phone. `hyprctl kbdinset`: `1 <height>` = the focused window takes it, `0` = it does not.
+- **wvkbd** `main.c` (patch regenerated): exclusive zone 0 while `kbdinset` says 1, checked on show and on focus changes; other windows still shrink. Backups `*.bak-2026-12-29-insets` (main.c, binary, `nx769j.lua`).
+- **After a Hyprland update both plugins have to be rebuilt.** Droidloom binds the protocol only when it starts: after unloading or reloading this plugin, `droidloomctl restart`.
+- Side effect: Droidloom now takes tiled windows for a phone's, so an app that hides the status bar (videos, games) asks for fullscreen by itself. Not tried.
+- Checked: Reddit with real touches through Hyprland (email and password fields, no restart); nested Hyprland for a Linux window next to an Android one.
 
 ### 2026-12-29 (19:00): translator, offline (from the laptop)
 

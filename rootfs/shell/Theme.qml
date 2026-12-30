@@ -155,10 +155,13 @@ Singleton {
     // ends at its edge.
     readonly property int islandWidth:  180
     readonly property int islandShort:  124      // "negro", with nothing to say: only its orange line
-    property real islandNow: islandWidth         // as it is (Island.qml)
+    readonly property int islandDot:    40       // at rest: a circle, right of the clock / coffee cup
+    readonly property int islandLong:   248      // the circle pulled out, before the card
+    property bool islandStays: false             // left as a long capsule (Island.qml)
+    property real islandX: 100                   // its left edge (StatusBar.qml says)
     readonly property int islandHeight: 48
     readonly property int islandShift:  -20
-    function islandRight(screenW) { return screenW / 2 + islandShift + islandNow / 2 }
+    function islandRight(screenW) { return Math.max(screenW / 2 + islandShift + islandShort / 2, islandStays ? islandX + islandLong + 8 : 0) }    // the quick settings' pull zone starts here
     readonly property int barText:     13   // default size of Label (whole shell)
     readonly property int barIcon:     17   // default size of Icon (whole shell)
     // The status bar's own text and glyphs: kitty's font (Nerd Font icons).

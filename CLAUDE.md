@@ -35,6 +35,15 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-30: the island rests as a circle (on the phone, installed 18:51)
+
+- User request. At rest: a 40 px circle with the orange line, 44 px right (first 10, then 22; more room asked for twice) of the coffee cup (of the clock without it; `StatusBar.qml` sets `Theme.islandX`). Pulled down, the first 90 px (`pillPull`) make it grow long to the right, its left end still, into a 248 px capsule (`Theme.islandLong`, `pill` 0..1); pulled to the right its end goes with the finger; then the capsule opens into the card (`progress`) on the page seen last. Let go past half way it stays a capsule (`stays`, user request 19:04), also after opening and closing the card, until it is dragged left or up; 40 px further down it opens. While it stays, the quick settings' pull zone starts at its right end. (A first version took a short capsule to the centre.) A tap opens the card.
+- "Like dough, no cuts" (user, 18:59): no more chained animations. `mass` (a FrameAnimation in `Island.qml`) moves `progress`, `pill` and `mini` with springs that keep the finger's speed, and the four edges of the capsule each with its own spring; the corner between the two stretches is rounded (`soft()`), and the card's content scales with the capsule. Measured on the phone while dragging: 8 ms a frame (120 Hz), only the first one of each gesture about 20 ms.
+- Trap: a TapHandler enabled again as a drag ends took the release for a tap and opened the card; `gripDrag.ended` guards it.
+- With a song: its cover in the circle. With a price pinned in hyperV: a capsule next to the clock. Side switch: a capsule there for 2 s. Locked: the centred capsule, as before.
+- Closed, tap and drag are on `capsuleHit` (8 px bigger); the capsule's own drag handler is for the open card. The quick settings' pull zone starts where it did (`Theme.islandRight`).
+- Checked with a drag injected into the touch panel (/dev/input/event2) and grim: circle, capsule, release, card, closing, GitHub remembered, tap, quick settings. Not checked: a real finger, a song, a pinned price, the side switch, the lock screen, other themes. The last page is forgotten when qs restarts (calendar). Backup `.bak-isla-circulo/`.
+
 ### 2026-12-30 (17:25): text selection menu and highlight (on the phone)
 
 - User request: bigger Copiar / Pegar pill in grey, as in GrapheneOS, and a highlight that is seen. `SelectionMenu.qml`: `#3a3a3d` pill without border, 58 px high (was 44), text 17 (was 13), buttons 46 px, pressed `#5c5c61`, grows a little as it comes up; neo keeps its white and black line. The four buttons measure 435 of 558 px.

@@ -1,5 +1,11 @@
-// The island: a black capsule over the centre of the status bar, wide like
-// the iPhone's Dynamic Island. It is meant to become a control centre for
+// The island: at rest a black circle with an orange line, right of the clock
+// (and of the coffee cup, when the screen is kept on). Pulled down with the
+// finger (or to the right) it first grows long, its left end still, into a
+// capsule (`pill` 0..1, the first `pillPull` px), and then the capsule opens
+// into the card (`progress`), on the page seen last. Let go as a capsule it
+// stays so (`stays`), also after opening and closing the card, until it is
+// pushed back (to the left or up) into the circle.
+// Over the lock screen it stays a capsule in the centre. It is meant to become a control centre for
 // the open apps; for now it opens into a black card with the system view of
 // the laptop's island (SysHtopView: an htop-like header, text only) and the
 // calendar (DatePage). More panels go into the card's column; `mode` picks the one
@@ -7,14 +13,13 @@
 // from the quick settings or `qs ipc call island wallpapers`). Back to
 // "sys" once closed.
 //
-// It follows the finger, like the quick settings: `progress` goes 0
+// It moves as one mass (`mass`). It follows the finger, like the quick settings: `progress` goes 0
 // (closed) .. 1 (open) and drives its size, place, corners and fades.
 // Pulled past open it stretches downwards like a rubber band; let go, it
-// springs to open (with a little bounce) or eases closed, depending on the
-// direction you were pulling. Open, a drag up anywhere (card or screen)
+// goes on to open (with a little bounce) or closed, with the speed it had. Open, a drag up anywhere (card or screen)
 // closes it the same way. A tap opens it, a tap outside closes it.
-// With a song playing in Lemon (Media.qml) the closed capsule shows its
-// cover and title, and a tap grows it only a little, into a small player
+// With a song playing in Lemon (Media.qml) the circle shows its cover (the
+// capsule, the title too), and a tap grows it only a little, into a small player
 // (`mini`, MiniPlayer.qml); a pull down still opens the whole card.
 // (Quick settings live in QuickPanel.qml, pulled from the bar's right part.)
 //
@@ -59,19 +64,15 @@ PanelWindow {
     property bool miniOpen: false
     property real mini: 0
     readonly property real m: Math.max(0, Math.min(1, mini))
-    SpringAnimation { id: miniSpring; target: root; property: "mini"; to: 1
-                      spring: 3.2; damping: 0.32; mass: 1; epsilon: 0.002 }
-    NumberAnimation { id: miniEase; target: root; property: "mini"; to: 0
-                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
     function openMini() {
         if (!Media.shown) return
         miniOpen = true
-        miniEase.stop(); miniSpring.restart()
+        mass.wake()
     }
     function closeMini() {
         if (!miniOpen) return
         miniOpen = false
-        miniSpring.stop(); miniEase.restart()
+        mass.wake()
     }
     Binding { target: Media; property: "held"; value: root.miniOpen }
     Binding { target: Theme; property: "islandCard"; value: root.cardOpen }
@@ -82,12 +83,85 @@ PanelWindow {
     readonly property real p: Math.max(0, Math.min(1, progress))   // the morph, 0..1
     readonly property real stretchPx: Math.max(0, progress - 1) * 220
 
-    // open: a spring (overshoots into the stretch: the bounce);
-    // closed: eased, so the capsule never goes below its size
-    SpringAnimation { id: springOpen; target: root; property: "progress"; to: 1
-                      spring: 3.2; damping: 0.3; mass: 1; epsilon: 0.002 }
-    NumberAnimation { id: easeClose; target: root; property: "progress"; to: 0
-                      duration: Theme.animShrink; easing.type: Easing.OutCubic }
+    // circle 0 .. 1 long capsule
+    property real pill: 0
+    readonly property int pillPull: 90          // finger px from the circle to the capsule
+
+    // ── One mass ────────────────────────────────────────────────────────
+    // Nothing here is a chain of animations: the finger or open() / close()
+    // only say where to go, and every frame each value moves there from where
+    // it is with the speed it has. So a change of mind half way (or from one
+    // shape to the next) never stops or starts again. On top, each edge of the
+    // capsule has its own spring: the lower one is quick, with the finger, the
+    // sides come behind and get thinner while it is pulled, like dough.
+    property bool wantOpen: false
+    property bool stays: false          // at rest: a long capsule, not the circle
+    onStaysChanged: mass.wake()
+    Binding { target: Theme; property: "islandStays"; value: root.stays && !root.locked }
+    property real eL: 0; property real eR: 0; property real eT: 0; property real eB: 0    // the edges as drawn
+    onGLChanged: mass.wake()
+    onGRChanged: mass.wake()
+    onGTChanged: mass.wake()
+    onGBChanged: mass.wake()
+    FrameAnimation {
+        id: mass
+        property var v: ({ progress: 0, pill: 0, mini: 0, eL: 0, eR: 0, eT: 0, eB: 0 })
+        property bool placed: false
+        property real lastP: 0
+        property real lastPill: 0
+        function wake() { if (!running) { lastP = root.progress; lastPill = root.pill; start() } }
+        // one step of a spring: w its speed, z its damping (1: no bounce)
+        function pull(o, k, to, w, z, dt) {
+            v[k] += (w * w * (to - o[k]) - 2 * z * w * v[k]) * dt
+            o[k] += v[k] * dt
+        }
+        function near(k, to, d) { return Math.abs(root[k] - to) < d && Math.abs(v[k]) < d * 20 }
+        onTriggered: {
+            if (root.width < 100) return
+            if (!placed) {          // the first time: there at once
+                root.eL = root.gL; root.eR = root.gR; root.eT = root.gT; root.eB = root.gB
+                placed = true
+            }
+            const time = Math.min(0.04, Math.max(0.001, frameTime))
+            const n = Math.ceil(time / 0.004), dt = time / n
+            const o = { progress: root.progress, pill: root.pill, mini: root.mini }
+            const open = root.wantOpen
+            if (root.dragging) {    // the finger moves them: keep its speed for the release
+                v.progress += (Math.max(-9, Math.min(9, (o.progress - lastP) / time)) - v.progress) * 0.35
+                v.pill += (Math.max(-9, Math.min(9, (o.pill - lastPill) / time)) - v.pill) * 0.35
+            }
+            for (let i = 0; i < n; i++) {
+                if (!root.dragging) {
+                    pull(o, "progress", open ? 1 : 0, open ? 17 : 16, open ? 0.74 : 1, dt)
+                    if (o.progress < 0) { o.progress = 0; v.progress = 0 }
+                    // closing, it is a capsule again before it is a circle
+                    pull(o, "pill", open || root.stays || o.progress > 0.3 ? 1 : 0, 15, 0.9, dt)
+                }
+                pull(o, "mini", root.miniOpen ? 1 : 0, 17, root.miniOpen ? 0.7 : 1, dt)
+                if (o.mini < 0) { o.mini = 0; v.mini = 0 }
+            }
+            root.progress = o.progress; root.pill = Math.max(0, Math.min(1, o.pill)); root.mini = o.mini
+            lastP = root.progress; lastPill = root.pill
+            // the edges, after the shape those say
+            const e = { eL: root.eL, eR: root.eR, eT: root.eT, eB: root.eB }
+            for (let i = 0; i < n; i++) {
+                const thin = Math.max(-8, Math.min(14, v.eB * 0.007))
+                pull(e, "eL", root.gL + thin, 30, 0.72, dt)
+                pull(e, "eR", root.gR - thin, 34, 0.68, dt)
+                pull(e, "eT", root.gT, 40, 0.9, dt)
+                pull(e, "eB", root.gB, 46, 0.8, dt)
+            }
+            root.eL = e.eL; root.eR = e.eR; root.eT = e.eT; root.eB = e.eB
+            if (!root.dragging && near("progress", open ? 1 : 0, 0.001) && near("pill", open || root.stays ? 1 : 0, 0.002)
+                && near("mini", root.miniOpen ? 1 : 0, 0.001) && near("eL", root.gL, 0.2) && near("eR", root.gR, 0.2)
+                && near("eT", root.gT, 0.2) && near("eB", root.gB, 0.2)) {
+                root.progress = open ? 1 : 0; root.pill = open || root.stays ? 1 : 0; root.mini = root.miniOpen ? 1 : 0
+                root.eL = root.gL; root.eR = root.gR; root.eT = root.gT; root.eB = root.gB
+                v = { progress: 0, pill: 0, mini: 0, eL: 0, eR: 0, eT: 0, eB: 0 }
+                stop()
+            }
+        }
+    }
     // pages, swiped sideways: date, system, notices, GitHub, then the wallpapers 8 by 8
     property int page: 0                       // the last one seen: reopens there
     readonly property var pages: {
@@ -124,7 +198,7 @@ PanelWindow {
     }
     Timer { id: bellTimer; interval: 2000; onTriggered: root.bellOn = false }
 
-    function open()   { closeMini(); easeClose.stop(); springOpen.restart() }
+    function open()   { closeMini(); wantOpen = true; mass.wake() }
     function pageOf(k) { return pages.findIndex(x => x.k === k) }
     function openWallpapers() { openPage(pageOf("wall")) }
     function openNotices() { openPage(pageOf("notif")) }
@@ -145,21 +219,37 @@ PanelWindow {
         }
     }
     function openPage(i) { if (locked) i = 0; page = i; pager.positionViewAtIndex(i, ListView.Beginning); pager.currentIndex = i; open() }
-    function close()  { closeMini(); springOpen.stop(); easeClose.restart() }
-    function toggle() { progress > 0.5 ? close() : open() }
+    function close()  { closeMini(); wantOpen = false; mass.wake() }
+    function toggle() { wantOpen ? close() : open() }
 
     // ── Dragging: finger px <-> progress ────────────────────────────────
     readonly property real openDistance: Math.max(120, openHeight - compactHeight)
     property real _from: 0
     property real _lastDy: 0
+    property real _way: 0           // px pulled from the circle
+    property real _peak: 0          // the furthest it was pulled
+    // max(0, x), but round at the corner: one shape flows into the next
+    function soft(x, w) { return x <= -w ? 0 : x >= w ? x : (x + w) * (x + w) / (4 * w) }
     function dragStart() {
-        springOpen.stop(); easeClose.stop()
-        _from = progress; _lastDy = 0
+        // the small player and the lock screen have no circle to come from
+        if (miniOpen || locked || progress > 0.001) pill = 1
+        // the way done so far, in px: circle to capsule, then to the card
+        _from = pill * pillPull + Math.min(1, progress) * openDistance
+        _way = _from
+        _lastDy = 0; _peak = 0
         dragging = true
+        mass.wake()
     }
-    function dragMove(dy) {
+    function dragMove(dy, dx) {
         _lastDy = dy
-        const raw = Math.min(_from, 1) + dy / openDistance
+        // sideways only makes the capsule, or (to the left) takes it back:
+        // its end goes with the finger
+        const side = Math.max(stays ? -1 : 0, Math.min(stays ? 0 : 1, (dx || 0) / (Theme.islandLong - Theme.islandDot))) * pillPull
+        const way = _from + dy + side
+        _way = way
+        _peak = Math.max(_peak, way)
+        if (!miniOpen && !locked) pill = stays ? Math.max(0, Math.min(1, way / pillPull)) : Math.max(0, 1 - soft(1 - way / pillPull, 0.25))
+        const raw = soft(way - pillPull, 34) / openDistance
         if (raw <= 1) { progress = Math.max(0, raw); return }
         const over = raw - 1            // rubber band past open
         progress = 1 + 0.25 * (1 - 1 / (1 + 2.5 * over))
@@ -167,9 +257,16 @@ PanelWindow {
     function dragEnd() {
         if (!dragging) return
         dragging = false
-        // past a quarter in the direction pulled: go on; less: back
+        // far enough in the direction pulled: go on; less: back
         if (progress >= 1) open()
-        else if (_lastDy > 0) progress > 0.25 ? open() : close()
+        else if (gripDrag.fromCircle) {
+            // pulled down past the capsule: the card, unless it was being
+            // taken back; else it stays a capsule, or goes back to the circle
+            if (_way > pillPull + 40 && _peak - _way < 40) { open(); return }
+            stays = _way > pillPull * (stays ? 0.7 : 0.5)
+            close()
+        }
+        else if (_lastDy > 0) progress > 0.15 ? open() : close()
         else progress < 0.75 ? close() : open()
     }
 
@@ -187,7 +284,32 @@ PanelWindow {
     // change, so the region taken while it was small stayed small.
     mask: Region { item: root.expanded ? scrim : (Status.barHidden && !root.locked ? noInput : capsuleHit) }
     Item { id: noInput; width: 0; height: 0 }
-    Item { id: capsuleHit; x: capsule.x; y: capsule.y; width: capsule.width; height: capsule.height }
+    // Closed, the finger goes to this one, a bit bigger than the circle.
+    // Once it drags the card is "open", but the drag must stay here.
+    Item {
+        id: capsuleHit
+        z: 1
+        x: capsule.x - 8; y: 0
+        width: capsule.width + 16; height: capsule.y + capsule.height + 8
+        // letting go of a drag over the capsule also came as a tap
+        TapHandler { enabled: !root.expanded
+                     onTapped: if (Date.now() - gripDrag.ended > 150) { Media.shown ? root.openMini() : root.open() }
+                     onLongPressed: if (!root.locked && !Media.shown && Crypto.inIsland) Crypto.open(Crypto.inIsland) }
+        DragHandler {
+            id: gripDrag
+            property bool fromCircle: false
+            property double ended: 0
+            enabled: !root.expanded || active
+            target: null
+            dragThreshold: 6
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            onActiveChanged: {
+                if (active) { fromCircle = !root.locked; root.dragStart() }
+                else { ended = Date.now(); root.dragEnd(); fromCircle = false }
+            }
+            onActiveTranslationChanged: if (active) root.dragMove(activeTranslation.y, fromCircle ? activeTranslation.x : 0)
+        }
+    }
     onExpandedChanged: {
         if (expanded) lockCheck.running = true
         Status.islandOpen = expanded
@@ -234,7 +356,7 @@ PanelWindow {
             }
         }
         DragHandler {
-            enabled: root.cardOpen
+            enabled: root.cardOpen && !gripDrag.active
             grabPermissions: root.dragGrab
             target: null
             xAxis.enabled: false
@@ -250,18 +372,38 @@ PanelWindow {
     // closed: size and place in Theme (islandWidth / Height / Shift)
     readonly property int compactHeight: Theme.islandHeight
     readonly property int compactShift: Theme.islandShift
-    // "negro": short, but for a song or a price
+    // the capsule. "negro": short, but for a song or a price
     readonly property bool bare: Theme.name === "negro" && !Media.shown && !Crypto.inIsland
     readonly property int restWidth: bare ? Theme.islandShort : Theme.islandWidth
-    Binding { target: Theme; property: "islandNow"; value: root.restWidth }
-    property real compactWidth: restWidth
-    Behavior on compactWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-    readonly property real compactY: Theme.barTop + (Theme.barHeight - Theme.barTop - compactHeight) / 2
+    property real pillWidth: restWidth
+    Behavior on pillWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    // a pinned price is there to be read: a capsule next to the clock
+    property real priced: Crypto.inIsland && !Media.shown ? 1 : 0
+    Behavior on priced { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    // how much of a capsule it is
+    readonly property real shape: locked ? 1 : Math.max(pill, bell, priced)
+    property real restX: Theme.islandX
+    Behavior on restX { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    readonly property real compactWidth: locked ? pillWidth
+        : Theme.islandDot + Math.max((Theme.islandLong - Theme.islandDot) * pill,
+                                     (pillWidth - Theme.islandDot) * Math.max(bell, priced))
+    readonly property real compactH: Theme.islandDot + (compactHeight - Theme.islandDot) * shape
+    // its centre: the left end stays where the circle is
+    readonly property real compactX: locked ? width / 2 + compactShift : restX + compactWidth / 2
+    readonly property real compactY: Theme.barTop + (Theme.barHeight - Theme.barTop - compactH) / 2
     readonly property real openHeight: card.implicitHeight + 36
     function mix(a, b) { return a + (b - a) * root.p }
     // what the card grows from: the capsule or the small player
     function base(a, b) { return a + (b - a) * root.mini }
     readonly property real miniHeight: player.implicitHeight + 32
+
+    // where the edges go (mass)
+    readonly property real gW: mix(base(compactWidth, cardWidth), cardWidth) + stretchPx * 0.06
+    readonly property real gMid: mix(base(compactX, width / 2), width / 2)
+    readonly property real gL: gMid - gW / 2
+    readonly property real gR: gMid + gW / 2
+    readonly property real gT: mix(base(compactY, 8), 8)
+    readonly property real gB: gT + mix(base(compactH, miniHeight), openHeight) + stretchPx
 
     Rectangle {     // neo: its hard shadow (a child would be clipped)
         visible: Theme.neo && capsule.visible
@@ -278,13 +420,11 @@ PanelWindow {
     }
     Rectangle {
         id: capsule
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.horizontalCenterOffset: root.mix(root.base(root.compactShift, 0), 0)
-        y: root.mix(root.base(root.compactY, 8), 8)
-        // stretched: longer, and a touch wider, like a membrane pulled down
-        width:  root.mix(root.base(root.compactWidth, root.cardWidth), root.cardWidth) + root.stretchPx * 0.06
-        height: root.mix(root.base(root.compactHeight, root.miniHeight), root.openHeight) + root.stretchPx
-        radius: Theme.r(root.mix(root.base(root.compactHeight / 2, 34), 40))
+        x: root.eL
+        y: root.eT
+        width: Math.max(20, root.eR - root.eL)
+        height: Math.max(20, root.eB - root.eT)
+        radius: Theme.r(root.mix(root.base(root.compactH / 2, 34), 40))
         // black, no border (iPhone); neo: white
         color: !Theme.neo ? "#000000" : root.expanded ? Theme.qsPanel : Theme.islandBack
         Behavior on color { enabled: Theme.neo; ColorAnimation { duration: 180 } }
@@ -299,9 +439,8 @@ PanelWindow {
         }
         clip: true
 
-        TapHandler { enabled: !root.expanded; onTapped: Media.shown ? root.openMini() : root.open()
-                     onLongPressed: if (!root.locked && !Media.shown && Crypto.inIsland) Crypto.open(Crypto.inIsland) }
-        DragHandler {
+        DragHandler {       // open; closed: capsuleHit
+            enabled: root.expanded && !gripDrag.active
             grabPermissions: root.dragGrab
             target: null
             xAxis.enabled: false
@@ -310,10 +449,10 @@ PanelWindow {
             onActiveTranslationChanged: if (active) root.dragMove(activeTranslation.y)
         }
 
-        // Closed: empty, just the black capsule (user request), but for the
-        // song playing: cover and title.
+        // Closed: the song playing, its cover in the circle and the title
+        // too in the capsule.
         Row {
-            x: 9
+            x: 5 + 4 * root.shape
             anchors.verticalCenter: parent.verticalCenter
             spacing: 9
             opacity: Media.shown ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) : 0
@@ -321,6 +460,7 @@ PanelWindow {
             Behavior on opacity { enabled: !root.expanded; NumberAnimation { duration: Theme.animNormal } }
             CoverArt { size: 30; radius: Theme.r(15) }
             Label {
+                opacity: Math.max(0, root.shape * 2 - 1)
                 width: Theme.islandWidth - 30 - 9 - 9 - 16
                 anchors.verticalCenter: parent.verticalCenter
                 text: Media.title
@@ -346,12 +486,12 @@ PanelWindow {
             }
         }
 
-        // Closed, "negro", nothing to say: an orange line
+        // Closed, nothing to say: a line ("negro": orange)
         Rectangle {
             anchors.centerIn: parent
-            width: 28; height: 2.5; radius: height / 2
-            color: Theme.orange
-            opacity: root.bare ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) : 0
+            width: 18 + 10 * root.shape; height: 2.5; radius: height / 2
+            color: Theme.name === "negro" ? Theme.orange : Theme.fg
+            opacity: !Media.shown && !Crypto.inIsland ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) : 0
             visible: opacity > 0
             Behavior on opacity { enabled: !root.expanded; NumberAnimation { duration: Theme.animNormal } }
         }
@@ -389,11 +529,14 @@ PanelWindow {
         // ── Open: the card (one panel after another, in a column) ───────
         ColumnLayout {
             id: card
-            x: 18
-            y: 18 + root.stretchPx / 2      // stays in the middle while stretched
+            // in the middle of the mass, and growing with it
+            x: (capsule.width - width) / 2
+            y: 18 + root.stretchPx / 2
+            scale: Math.min(1, capsule.width / root.cardWidth)     // never cut at the sides
+            transformOrigin: Item.Top
             width: root.cardWidth - 36      // fixed: no reflow while it grows
             spacing: 14
-            opacity: Math.max(0, Math.min(1, (root.p - 0.35) / 0.65))   // in the last two thirds
+            opacity: Math.max(0, Math.min(1, (root.p - 0.2) / 0.6))
             visible: opacity > 0
 
             ListView {
@@ -457,15 +600,6 @@ PanelWindow {
     Component { id: githubPage; GitHubView { viewWidth: card.width; maxHeight: root.height * 0.75; onLeave: root.close()
                                              active: root.cardOpen && !root.locked && !!root.pages[root.page] && root.pages[root.page].k === "github" } }
     Component { id: wallPage; WallpaperPage { files: wallFiles; viewWidth: card.width; start: parent ? parent.wallStart : 0 } }
-
-    // a drag whose "let go" got lost (touch grab taken away): never stay
-    // half open
-    Timer {
-        interval: 700; repeat: true
-        running: !root.dragging && !springOpen.running && !easeClose.running
-                 && root.progress > 0.001 && Math.abs(root.progress - 1) > 0.002
-        onTriggered: root.progress > 0.5 ? root.open() : root.close()
-    }
 
     // ── System state, polled only while the card is open ────────────────
     SysInfo {

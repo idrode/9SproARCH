@@ -3,7 +3,7 @@
 // below it, and stays when an app goes fullscreen. Text, Bluetooth and the
 // charging bolt in kitty's font (CaskaydiaCove Nerd Font); wifi, signal and
 // battery are drawn (WifiIcon, CellIcon, BatteryGlyph).
-// The island (Island.qml) sits over its centre; a pull down on its right
+// The island (Island.qml) rests as a circle right of the clock; a pull down on its right
 // part opens the quick settings (QuickPanel.qml).
 import Quickshell
 import Quickshell.Wayland
@@ -46,11 +46,14 @@ PanelWindow {
     }
 
     BarGlyph {
+        id: cup
         opacity: bar.contentOpacity
         visible: KeepAwake.on                               // quick settings: the screen never turns off alone
         anchors { left: clock.right; leftMargin: 6; verticalCenter: clock.verticalCenter }
         text: "\u{F0176}"                                   // coffee
     }
+    // the island's circle rests right after them (Island.qml)
+    Binding { target: Theme; property: "islandX"; value: (cup.visible ? cup.x + cup.width : clock.x + clock.width) + 44 }
 
     BarIcons {
         opacity: bar.contentOpacity

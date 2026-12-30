@@ -156,6 +156,9 @@ end)
 -- after the config is read and the config is read again: on the first pass
 -- hl.plugin.scrolloverview does not exist yet, hence the if.
 hl.plugin.load(os.getenv("HOME") .. "/src/hyprland-scroll-overview/scrolloverview.so")
+-- Tells Android windows the keyboard's height, so it does not resize them
+-- (a resize restarts some screens: Reddit's login lost the text field).
+hl.plugin.load(os.getenv("HOME") .. "/src/droidloom-insets/droidloom-insets.so")
 if hl.plugin.scrolloverview then
     hl.config({
         plugin = {

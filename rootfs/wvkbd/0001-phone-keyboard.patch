@@ -2477,7 +2477,7 @@ index d42c19f..ec7644e 100644
    {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
    {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
 diff --git a/main.c b/main.c
-index 221fecc..db6750d 100644
+index 221fecc..5619dfc 100644
 --- a/main.c
 +++ b/main.c
 @@ -11,6 +11,10 @@
@@ -2491,7 +2491,7 @@ index 221fecc..db6750d 100644
  #include <poll.h>
  #include <unistd.h>
  #include <wayland-client-protocol.h>
-@@ -52,6 +56,19 @@ static bool popup_xdg_surface_configured;
+@@ -52,6 +56,23 @@ static bool popup_xdg_surface_configured;
  static bool layer_surface_configured;
  
  static uint32_t available_width, available_height = 0;
@@ -2506,12 +2506,16 @@ index 221fecc..db6750d 100644
 + * fullscreen / workspace events. */
 +static uint32_t side_margin = KBD_SIDE_MARGIN;
 +static bool hypr_active_fullscreen(void);
++/* The focused window is an Android one that is told the keyboard's height
++ * (Hyprland plugin droidloom-insets): the board covers it, reserving no room. */
++static bool over_window;
++static bool hypr_window_takes_inset(void);
 +static int hypr_events_connect(void);
 +static void hypr_events_read(int fd);
  static void refresh_available_dimension();
  
  /* drawing */
-@@ -69,11 +86,34 @@ static uint32_t anchor = ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
+@@ -69,11 +90,34 @@ static uint32_t anchor = ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
  static bool run_display = true;
  static int cur_x = -1, cur_y = -1;
  static bool cur_press = false;
@@ -2546,7 +2550,7 @@ index 221fecc..db6750d 100644
  static uint32_t custom_width = 0;
  static double width_ratio = 1.0;
  static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
-@@ -189,10 +229,33 @@ wl_surface_leave(void *data, struct wl_surface *wl_surface,
+@@ -189,10 +233,33 @@ wl_surface_leave(void *data, struct wl_surface *wl_surface,
                   struct wl_output *wl_output) {
  }
  
@@ -2580,7 +2584,7 @@ index 221fecc..db6750d 100644
  }
  
  void
-@@ -266,9 +329,14 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+@@ -266,9 +333,14 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
      touch_x = wl_fixed_to_int(x);
      touch_y = wl_fixed_to_int(y);
  
@@ -2596,7 +2600,7 @@ index 221fecc..db6750d 100644
      if (next_key) {
          kbd_press_key(&keyboard, next_key, time);
      } else if (keyboard.compose) {
-@@ -282,6 +350,9 @@ void
+@@ -282,6 +354,9 @@ void
  wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
              uint32_t time, int32_t id)
  {
@@ -2606,7 +2610,7 @@ index 221fecc..db6750d 100644
      if(!layer_surface_configured || !popup_xdg_surface_configured) {
          return;
      }
-@@ -293,12 +364,18 @@ void
+@@ -293,12 +368,18 @@ void
  wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
                  int32_t id, wl_fixed_t x, wl_fixed_t y)
  {
@@ -2625,7 +2629,7 @@ index 221fecc..db6750d 100644
      touch_x = wl_fixed_to_int(x);
      touch_y = wl_fixed_to_int(y);
  
-@@ -317,7 +394,8 @@ wl_touch_cancel(void *data, struct wl_touch *wl_touch)
+@@ -317,7 +398,8 @@ wl_touch_cancel(void *data, struct wl_touch *wl_touch)
          return;
      }
  
@@ -2635,7 +2639,7 @@ index 221fecc..db6750d 100644
  }
  
  void
-@@ -381,6 +459,8 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer, uint32_t serial,
+@@ -381,6 +463,8 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer, uint32_t serial,
  
      if (cur_press && cur_x >= 0 && cur_y >= 0) {
          next_key = kbd_get_key(&keyboard, cur_x, cur_y);
@@ -2644,7 +2648,7 @@ index 221fecc..db6750d 100644
          if (next_key) {
              kbd_press_key(&keyboard, next_key, time);
          } else if (keyboard.compose) {
-@@ -445,6 +525,40 @@ static const struct xdg_wm_base_listener xdg_wm_base_listener = {
+@@ -445,6 +529,40 @@ static const struct xdg_wm_base_listener xdg_wm_base_listener = {
      .ping = xdg_wm_base_ping,
  };
  
@@ -2685,7 +2689,7 @@ index 221fecc..db6750d 100644
  void
  handle_global(void *data, struct wl_registry *registry, uint32_t name,
                const char *interface, uint32_t version)
-@@ -454,6 +568,10 @@ handle_global(void *data, struct wl_registry *registry, uint32_t name,
+@@ -454,6 +572,10 @@ handle_global(void *data, struct wl_registry *registry, uint32_t name,
              wl_registry_bind(registry, name, &wl_compositor_interface, 6);
      } else if (strcmp(interface, wl_shm_interface.name) == 0) {
          draw_ctx.shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
@@ -2696,7 +2700,7 @@ index 221fecc..db6750d 100644
      } else if (strcmp(interface, wl_seat_interface.name) == 0) {
          seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
          wl_seat_add_listener(seat, &seat_listener, NULL);
-@@ -519,6 +637,7 @@ wp_fractional_scale_preferred_scale(
+@@ -519,6 +641,7 @@ wp_fractional_scale_preferred_scale(
      uint32_t scale)
  {
      keyboard.preferred_fractional_scale = (double)scale / 120;
@@ -2704,7 +2708,7 @@ index 221fecc..db6750d 100644
  }
  
  static const struct wp_fractional_scale_v1_listener
-@@ -529,19 +648,34 @@ static const struct wp_fractional_scale_v1_listener
+@@ -529,19 +652,34 @@ static const struct wp_fractional_scale_v1_listener
  void
  im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
  {
@@ -2741,7 +2745,7 @@ index 221fecc..db6750d 100644
  }
  
  void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
-@@ -552,11 +686,36 @@ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_meth
+@@ -552,11 +690,36 @@ void im_text_change_cause(void *data, struct zwp_input_method_v2 *zwp_input_meth
  void im_content_type(void *data, struct zwp_input_method_v2 *zwp_input_method_v2,
                       uint32_t hint, uint32_t purpose)
  {
@@ -2778,7 +2782,7 @@ index 221fecc..db6750d 100644
  }
  
  void
-@@ -582,10 +741,13 @@ redimension_keyboard()
+@@ -582,10 +745,13 @@ redimension_keyboard()
          keyboard.w = custom_width;
      } else if (dock_mode != DOCK_FULL) {
          keyboard.w = (uint32_t)((double)available_width * width_ratio);
@@ -2792,7 +2796,7 @@ index 221fecc..db6750d 100644
      keyboard.layout = &keyboard.layouts[layer];
      keyboard.layer_index = 0;
      keyboard.prevlayout = keyboard.layout;
-@@ -606,8 +768,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+@@ -606,8 +772,10 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
      // Not what we expected, or redimension, refresh and restart
      if (keyboard.w != w || keyboard.h != h) {
          zwlr_layer_surface_v1_ack_configure(surface, serial);
@@ -2803,7 +2807,7 @@ index 221fecc..db6750d 100644
          return;
      };
  
-@@ -656,6 +820,7 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
+@@ -656,6 +824,7 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
  
      zwlr_layer_surface_v1_ack_configure(surface, serial);
  
@@ -2811,7 +2815,7 @@ index 221fecc..db6750d 100644
      kbd_resize(&keyboard, layouts, NumLayouts);
      drwsurf_attach(&draw_surf);
  }
-@@ -752,7 +917,11 @@ hide()
+@@ -752,7 +921,11 @@ hide()
  
      // Ensure active keys are released, so they're not repeated infinitely.
      uint32_t time = (uint32_t) (monotime() + keyboard.last_press_offset);
@@ -2823,7 +2827,7 @@ index 221fecc..db6750d 100644
  
      if (wfs_draw_surf) {
          wp_fractional_scale_v1_destroy(wfs_draw_surf);
-@@ -793,6 +962,52 @@ hide()
+@@ -793,6 +966,52 @@ hide()
      draw_surf.attached = false;
  
      hidden = true;
@@ -2876,18 +2880,19 @@ index 221fecc..db6750d 100644
  }
  
  void
-@@ -803,6 +1018,10 @@ show()
+@@ -803,6 +1022,11 @@ show()
      }
  
      refresh_available_dimension();
 +    side_margin = hypr_active_fullscreen() ? 0 : KBD_SIDE_MARGIN;
++    over_window = hypr_window_takes_inset();
 +    read_theme();
 +    // over a fullscreen app the board is square too: it fills the screen
 +    keyboard.board_rounding = side_margin && !drw_neo ? KBD_BOARD_ROUNDING : 0;
      redimension_keyboard();
  
      draw_surf.surf = wl_compositor_create_surface(compositor);
-@@ -836,13 +1055,115 @@ show()
+@@ -836,13 +1060,140 @@ show()
      }
      zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
      zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
@@ -2897,9 +2902,11 @@ index 221fecc..db6750d 100644
 +        zwlr_layer_surface_v1_set_margin(layer_surface, 0, side_margin, 0,
 +                                         side_margin);
      if (keyboard.exclusive) {
+-        zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, height);
 +        // the top row (⌃ and its keys) is part of the board: windows
 +        // end above the whole keyboard
-         zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, height);
++        zwlr_layer_surface_v1_set_exclusive_zone(layer_surface,
++                                                 over_window ? 0 : height);
      }
      zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface, false);
      zwlr_layer_surface_v1_add_listener(layer_surface, &layer_surface_listener,
@@ -2931,9 +2938,9 @@ index 221fecc..db6750d 100644
 +    return fd;
 +}
 +
-+/* Is the focused window fullscreen (any mode)? No Hyprland: false. */
++/* One request to Hyprland, its answer in buf; false: no answer. */
 +static bool
-+hypr_active_fullscreen(void)
++hypr_ask(const char *req, char *buf, size_t size)
 +{
 +    int fd = hypr_socket(".socket.sock");
 +    if (fd < 0)
@@ -2941,23 +2948,37 @@ index 221fecc..db6750d 100644
 +    struct timeval tv = {.tv_sec = 0, .tv_usec = 300000};
 +    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
 +    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-+    static const char req[] = "j/activewindow";
-+    if (write(fd, req, sizeof req - 1) != sizeof req - 1) {
++    if (write(fd, req, strlen(req)) != (ssize_t)strlen(req)) {
 +        close(fd);
 +        return false;
 +    }
-+    char buf[16384];
 +    size_t len = 0;
 +    ssize_t n;
-+    while (len < sizeof buf - 1 &&
-+           (n = read(fd, buf + len, sizeof buf - 1 - len)) > 0)
++    while (len < size - 1 && (n = read(fd, buf + len, size - 1 - len)) > 0)
 +        len += n;
 +    close(fd);
 +    buf[len] = 0;
++    return len > 0;
++}
++
++/* Is the focused window fullscreen (any mode)? No Hyprland: false. */
++static bool
++hypr_active_fullscreen(void)
++{
++    char buf[16384];
++    if (!hypr_ask("j/activewindow", buf, sizeof buf))
++        return false;
 +    char *p = strstr(buf, "\"fullscreen\":");
 +    if (!p)
 +        return false;
 +    return atoi(p + strlen("\"fullscreen\":")) > 0;
++}
++
++static bool
++hypr_window_takes_inset(void)
++{
++    char buf[64];
++    return hypr_ask("kbdinset", buf, sizeof buf) && buf[0] == '1';
 +}
 +
 +static int
@@ -2969,7 +2990,7 @@ index 221fecc..db6750d 100644
 +    return fd;
 +}
 +
-+/* socket2 lines: on a fullscreen or workspace change while shown, redo the
++/* socket2 lines: on a focus, fullscreen or workspace change while shown, redo the
 + * layer surface if the side margin no longer matches. */
 +static void
 +hypr_events_read(int fd)
@@ -2988,11 +3009,21 @@ index 221fecc..db6750d 100644
 +        line[len] = 0;
 +        len = 0;
 +        if (!strncmp(line, "fullscreen>>", 12) ||
++            !strncmp(line, "activewindowv2>>", 16) ||
 +            !strncmp(line, "workspacev2>>", 13))
 +            check = true;
 +    }
 +    if (!check || hidden || !layer_surface)
 +        return;
++    bool over = hypr_window_takes_inset();
++    if (over != over_window) {
++        over_window = over;
++        if (keyboard.exclusive) {
++            zwlr_layer_surface_v1_set_exclusive_zone(layer_surface,
++                                                     over ? 0 : height);
++            wl_surface_commit(draw_surf.surf);
++        }
++    }
 +    uint32_t want = hypr_active_fullscreen() ? 0 : KBD_SIDE_MARGIN;
 +    if (want == side_margin)
 +        return;
@@ -3003,7 +3034,7 @@ index 221fecc..db6750d 100644
  }
  
  void
-@@ -922,6 +1243,7 @@ main(int argc, char **argv)
+@@ -922,6 +1273,7 @@ main(int argc, char **argv)
      keyboard.layers = (enum layout_id *)&layers;
      keyboard.landscape_layers = (enum layout_id *)&landscape_layers;
      keyboard.schemes = schemes;
@@ -3011,7 +3042,7 @@ index 221fecc..db6750d 100644
      keyboard.landscape = true;
      keyboard.layer_index = 0;
      keyboard.preferred_scale = 1;
-@@ -930,6 +1252,9 @@ main(int argc, char **argv)
+@@ -930,6 +1282,9 @@ main(int argc, char **argv)
      keyboard.corner_radius = 0;
      keyboard.show_popup = true;
      keyboard.show_highlight = true;
@@ -3021,7 +3052,7 @@ index 221fecc..db6750d 100644
  
      uint8_t alpha = 0;
      bool alpha_defined = false;
-@@ -1262,10 +1587,15 @@ main(int argc, char **argv)
+@@ -1262,10 +1617,15 @@ main(int argc, char **argv)
      kbd_init(&keyboard, (struct layout *)&layouts, layer_names_list,
               landscape_layer_names_list);
  
@@ -3037,7 +3068,7 @@ index 221fecc..db6750d 100644
      }
  
      for (i = 0; i < countof(schemes); i++) {
-@@ -1275,8 +1605,10 @@ main(int argc, char **argv)
+@@ -1275,8 +1635,10 @@ main(int argc, char **argv)
  
      if (!hidden)
          show();
@@ -3049,7 +3080,7 @@ index 221fecc..db6750d 100644
      int WAYLAND_FD = 0;
      int SIGNAL_FD = 1;
      fds[WAYLAND_FD].events = POLLIN;
-@@ -1292,6 +1624,8 @@ main(int argc, char **argv)
+@@ -1292,6 +1654,8 @@ main(int argc, char **argv)
      sigaddset(&signal_mask, SIGUSR1);
      sigaddset(&signal_mask, SIGUSR2);
      sigaddset(&signal_mask, SIGRTMIN);
@@ -3058,7 +3089,7 @@ index 221fecc..db6750d 100644
      sigaddset(&signal_mask, SIGPIPE);
      if (sigprocmask(SIG_BLOCK, &signal_mask, NULL) == -1) {
          die("Failed to disable handled signals: %d\n", errno);
-@@ -1302,9 +1636,54 @@ main(int argc, char **argv)
+@@ -1302,9 +1666,54 @@ main(int argc, char **argv)
          die("Failed to get signalfd: %d\n", errno);
      }
  
@@ -3114,7 +3145,7 @@ index 221fecc..db6750d 100644
  
          if (fds[WAYLAND_FD].revents & POLLIN)
              wl_display_dispatch(display);
-@@ -1315,17 +1694,54 @@ main(int argc, char **argv)
+@@ -1315,17 +1724,54 @@ main(int argc, char **argv)
              die("Wayland socket has been disconnected.\n");
          }
  

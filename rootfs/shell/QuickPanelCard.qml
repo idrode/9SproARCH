@@ -63,7 +63,7 @@ PanelWindow {
         fetchPanel.refresh()
         wifiPanel.refresh()      // the list is there before it unrolls
         tsPanel.refresh()
-        Status.refreshRotation(); Torch.refresh()
+        Status.refreshRotation(); Torch.refresh(); Tor.refresh()
     }
     function opening() {
         if (progress !== 0) return
@@ -773,6 +773,18 @@ PanelWindow {
                 label: "Carga hasta el 80 %"; line: "battery_5_bar"
                 active: ChargeLimit.on
                 onTapped: ChargeLimit.set(!ChargeLimit.on)
+            }
+        }
+        property Component tor: Component {
+            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+                id: torTile
+                kind: "vpn"
+                glyph: Component { TorIcon { connecting: Tor.connecting; on: Tor.on; color: torTile.ink } }
+                label: "Tor"
+                // Android's Firefox through Tor (Tor.qml)
+                available: Tor.available
+                active: Tor.on || Tor.connecting
+                onTapped: Tor.toggle()
             }
         }
     }

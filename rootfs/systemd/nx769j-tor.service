@@ -1,0 +1,18 @@
+# Firefox (Droidloom) and Android's DNS through Tor, while it runs. Turned on
+# and off by the quick settings' button (Tor.qml), without a password thanks to
+# 50-nx769j-tor.rules. Not enabled: after a boot it is off.
+[Unit]
+Description=Firefox for Android through Tor
+After=network.target droidloomd.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/nx769j-tor run
+# takes the rules away, but only if it was turned off: after a failure they
+# stay, and Firefox has no network instead of the normal one
+ExecStopPost=/usr/local/bin/nx769j-tor cleanup
+RuntimeDirectory=nx769j-tor
+RuntimeDirectoryPreserve=restart
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=8

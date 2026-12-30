@@ -13,7 +13,7 @@ Singleton {
     readonly property int main: 8
     readonly property var defaults: [
         "usb", "wifi", "cell", "tailscale", "torch", "bt", "translate", "rotation",
-        "alarm", "record", "mic", "qr", "awake", "charge"]
+        "alarm", "record", "mic", "qr", "awake", "charge", "tor"]
     property var ids: defaults
 
     function move(from, to) {

@@ -35,6 +35,12 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-31 (16:20): the right time on the PIN screen (on the phone)
+
+- The PIN screen at boot showed the time the phone went off (30 December: 11:06 when it was 15:24). The PMIC's clock counts with the phone off but from 1970 and cannot be set, so systemd started from timesyncd's last file.
+- `rust/nx769j-clock`: `save` notes the difference after each network sync (`nx769j-clock-save.path`), `restore` adds it back before `sysinit.target`; only ever forwards, so a PMIC that lost its count is ignored (then the old time shows until there is network).
+- Installed with `sudo sh ~/hora.sh`. Unit tests pass; not checked: a real boot.
+
 ### 2026-12-30: the island rests as a circle (on the phone, installed 18:51)
 
 - User request. At rest: a 40 px circle with the orange line, 44 px right (first 10, then 22; more room asked for twice) of the coffee cup (of the clock without it; `StatusBar.qml` sets `Theme.islandX`). Pulled down, the first 90 px (`pillPull`) make it grow long to the right, its left end still, into a 248 px capsule (`Theme.islandLong`, `pill` 0..1); pulled to the right its end goes with the finger; then the capsule opens into the card (`progress`) on the page seen last. Let go past half way it stays a capsule (`stays`, user request 19:04), also after opening and closing the card, until it is dragged left or up; 40 px further down it opens. While it stays, the quick settings' pull zone starts at its right end. (A first version took a short capsule to the centre.) A tap opens the card.
@@ -48,6 +54,11 @@ if it changes the status table, to `README.md` and `README.es.md`.
 
 - A long press on the home screen brought the widget menu and the Pegar / Seleccionar todo pill together: any long press showed it if the clipboard had something. `SelectionMenu.qml`: the pill of a long press with nothing selected now needs a window with focus and a text field in use (`hyprctl textfield`), or a terminal. Selected text shows the full pill as before.
 - Checked with `taptest` on the home screen: pill before, none after. Not checked: a finger, a text field in an app, kitty. Backup `SelectionMenu.qml.bak-2026-12-30-escritorio`.
+
+### 2026-12-30 (17:43): pacman -Syu, Droidloom 75
+
+- Droidloom 0.1.0-74 -> 75, linux-firmware, vim; no Hyprland, Qt, Quickshell or ModemManager, so nothing of ours to rebuild. Android starts; the firewall template is the same and the Tor button works on and off (tested over adb).
+- Android's keyboard bridge: our patched APK (made for 74) replaced by the official one of 75, which brings the Firefox fix. Back to ours: `sh ~/src/droidloom-ime-fix/install.sh`. Not checked: typing in Firefox.
 
 ### 2026-12-30 (17:25): text selection menu and highlight (on the phone)
 

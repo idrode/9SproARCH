@@ -1,0 +1,16 @@
+# /etc/systemd/system/. The right time before the PIN screen: the PMIC's
+# clock plus the difference noted by nx769j-clock-save.service.
+[Unit]
+Description=Time from the PMIC's clock
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/nx769j-clock
+Before=systemd-timesyncd.service time-set.target sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/nx769j-clock restore
+
+[Install]
+WantedBy=sysinit.target

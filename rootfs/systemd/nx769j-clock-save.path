@@ -1,0 +1,10 @@
+# /etc/systemd/system/. timesyncd touches this file each time the network
+# gives it the time.
+[Unit]
+Description=Watch for the time from the network (nx769j-clock)
+
+[Path]
+PathChanged=/run/systemd/timesync/synchronized
+
+[Install]
+WantedBy=multi-user.target

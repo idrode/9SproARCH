@@ -1,0 +1,7 @@
+# /etc/systemd/system/. Started by nx769j-clock-save.path.
+[Unit]
+Description=Note the difference between the real time and the PMIC's clock
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nx769j-clock save

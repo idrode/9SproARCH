@@ -155,18 +155,19 @@ Singleton {
     // ends at its edge.
     readonly property int islandWidth:  180
     readonly property int islandShort:  124      // "negro", with nothing to say: only its orange line
-    readonly property int islandDot:    40       // at rest: a circle, right of the clock / coffee cup
+    readonly property int islandDot:    40       // at rest: a circle, between the clock and the icons
     // the circle pulled out, before the card: up to the icons' pill
     readonly property int islandLong:   Math.max(100, Math.min(248, islandRoom))
     property real islandRoom: 248                // how long it can get (StatusBar.qml says)
-    property real islandEnd: 140                 // its right edge as drawn (Island.qml says)
+    property real islandStart: 230               // its edges as drawn (Island.qml says)
+    property real islandEnd: 270
     property real barIconsX: 1000                // that pill's left edge (StatusBar.qml says)
     readonly property int barGap:       22      // clock, island, icons: between each two
-    readonly property real clockX:      barEdge + 10     // the clock's pill
+    property real clockX: 100                    // the clock's pill (StatusBar.qml says)
     property real clockW: 80
     property bool clockOpen: false               // the calendar is out of it (ClockCard.qml)
     property bool islandStays: false             // left as a long capsule (Island.qml)
-    property real islandX: 100                   // its left edge (StatusBar.qml says)
+    property real islandMid: 250                 // its centre, still while it grows to both sides (StatusBar.qml says)
     readonly property int islandHeight: 48
     readonly property int islandShift:  -20
     function islandRight(screenW) { return Math.min(barIconsX, screenW) - 10 }    // the quick settings' pull zone starts here: the icons

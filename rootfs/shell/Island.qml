@@ -1,6 +1,6 @@
-// The island: at rest a black circle with an orange line, right of the clock
-// (and of the coffee cup, when the screen is kept on). Pulled down with the
-// finger (or to the right) it first grows long, its left end still, into a
+// The island: at rest a circle with an orange line, between the clock and the icons
+// (StatusBar.qml), the three in the middle of the screen. Pulled down with the
+// finger (or to the right) it first grows long, pushing both aside, into a
 // capsule (`pill` 0..1, the first `pillPull` px), and then the capsule opens
 // into the card (`progress`), on the page seen last. Let go as a capsule it
 // stays so (`stays`), also after opening and closing the card, until it is
@@ -77,7 +77,8 @@ PanelWindow {
     }
     Binding { target: Media; property: "held"; value: root.miniOpen }
     Binding { target: Theme; property: "islandCard"; value: root.cardOpen || clock.shown }
-    Binding { target: Theme; property: "islandEnd"; value: root.locked || root.eR < 40 ? Theme.islandX + Theme.islandDot : root.eR }
+    Binding { target: Theme; property: "islandEnd"; value: root.locked || root.eR < 40 ? Theme.islandMid + Theme.islandDot / 2 : root.eR }
+    Binding { target: Theme; property: "islandStart"; value: root.locked || root.eR < 40 ? Theme.islandMid - Theme.islandDot / 2 : root.eL }
     Connections {
         target: Media
         function onShownChanged() { if (!Media.shown) root.closeMini() }    // Lemon closed
@@ -245,8 +246,8 @@ PanelWindow {
     function dragMove(dy, dx) {
         _lastDy = dy
         // sideways only makes the capsule, or (to the left) takes it back:
-        // its end goes with the finger
-        const side = Math.max(stays ? -1 : 0, Math.min(stays ? 0 : 1, (dx || 0) / (Theme.islandLong - Theme.islandDot))) * pillPull
+        // its end goes with the finger (it grows as much on the other side)
+        const side = Math.max(stays ? -1 : 0, Math.min(stays ? 0 : 1, 2 * (dx || 0) / (Theme.islandLong - Theme.islandDot))) * pillPull
         const way = _from + dy + side
         _way = way
         _peak = Math.max(_peak, way)
@@ -385,14 +386,14 @@ PanelWindow {
     Behavior on priced { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
     // how much of a capsule it is
     readonly property real shape: locked ? 1 : Math.max(pill, bell, priced)
-    property real restX: Theme.islandX
-    Behavior on restX { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    property real restMid: Theme.islandMid
+    Behavior on restMid { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
     readonly property real compactWidth: locked ? pillWidth
         : Theme.islandDot + Math.max((Theme.islandLong - Theme.islandDot) * pill,
                                      (Math.min(pillWidth, Theme.islandLong) - Theme.islandDot) * Math.max(bell, priced))
     readonly property real compactH: Theme.islandDot + (compactHeight - Theme.islandDot) * shape
-    // its centre: the left end stays where the circle is
-    readonly property real compactX: locked ? width / 2 + compactShift : restX + compactWidth / 2
+    // it grows to both sides: the clock and the icons make way (StatusBar.qml)
+    readonly property real compactX: locked ? width / 2 + compactShift : restMid
     readonly property real compactY: Theme.barTop + (Theme.barHeight - Theme.barTop - compactH) / 2
     readonly property real openHeight: card.implicitHeight + 36
     function mix(a, b) { return a + (b - a) * root.p }

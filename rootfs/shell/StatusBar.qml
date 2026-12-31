@@ -46,15 +46,18 @@ PanelWindow {
         anchors { verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.barTop / 2 }
         ClockRow { anchors.verticalCenter: parent.verticalCenter }
     }
-    // a bit further in than the windows: gaps_out + gaps_in from the edge (scrolling layout)
+    // no nearer to the sides than the windows: gaps_out + gaps_in from the edge (scrolling layout)
     Binding { target: Theme; property: "barEdge"; value: HyprSettings.num("general.gaps_out", Theme.pick(6, 10)) + HyprSettings.num("general.gaps_in", Theme.pick(7, 10)) }
     Binding { target: Theme; property: "clockW"; value: left.width }
-    // the island's circle rests right after it (Island.qml), and pulled out it
-    // leaves room for the icons
-    Binding { target: Theme; property: "islandX"; value: left.x + left.goal + Theme.barGap }
-    Binding { target: Theme; property: "islandRoom"; value: bar.width - Theme.barEdge - icons.goal - Theme.barGap - Theme.islandX }
+    // The three together are in the middle of the screen. The island grows to
+    // both sides of a point that depends only on the other two, and each of
+    // them keeps its distance to the end on its side (as drawn, so they move
+    // as one), up to the edge of the screen.
+    Binding { target: Theme; property: "clockX"; value: Math.max(Theme.barEdge, Theme.islandStart - Theme.barGap - left.width) }
+    Binding { target: Theme; property: "islandMid"; value: (bar.width + left.goal - icons.goal) / 2 }
+    Binding { target: Theme; property: "islandRoom"; value: bar.width - 2 * (Theme.barEdge + Theme.barGap) - left.goal - icons.goal }
 
-    // The icons, next to the island: they go with its right end as it stretches
+    // The icons, on the other side of the island: they go with its right end as it stretches
     // and moves, up to the edge of the screen.
     BarPill {
         id: icons

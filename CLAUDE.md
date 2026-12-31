@@ -35,6 +35,11 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-31 (17:25): clock, island and icons in the middle of the screen (on the phone)
+
+- User request. The three are centred together; the island grows to both sides of a still point (`Theme.islandMid`) and pushes the clock to the left and the icons to the right, up to the windows' distance from the edges, also when it opens into the card. `StatusBar.qml` places them from the island's edges as drawn (`Theme.islandStart` / `islandEnd`). Replaces the places of the 17:05 entry.
+- Checked by calling the drag functions and with grim, also with Tor and without the cup. Not checked: a real finger, landscape, neo. Backups `*.bak-2026-12-31-centro`.
+
 ### 2026-12-31 (17:05): the calendar opens from the clock; the icons follow the island (on the phone)
 
 - User request. `ClockCard.qml` (new): the calendar comes out of the clock's pill (pull or tap) with the island's springs; it lives in the island's window and is no longer one of its pages (`island page` 0 is now the system; `qs ipc call island calendar`). `ClockRow.qml` (new): time and cup, shared by the bar and the card. The bar's pill hides only once the card is over it (`Theme.clockOpen`): two windows, else it blinked.

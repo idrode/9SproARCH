@@ -116,7 +116,8 @@ ShellRoot {
                 function close()  { island.close() }
                 function player() { island.openMini() }     // the song's small player
                 function wallpapers() { island.openWallpapers() }
-                function page(i: int) { island.openPage(i) }    // 0 date, 1 system, 2 notices, 3 GitHub, 4... wallpapers
+                function page(i: int) { island.openPage(i) }    // 0 system, 1 notices, 2 GitHub, 3... wallpapers
+                function calendar() { island.openCalendar() }     // out of the clock (ClockCard.qml)
                 function notices() { island.openNotices() }
                 function github() { island.openGitHub() }
             }

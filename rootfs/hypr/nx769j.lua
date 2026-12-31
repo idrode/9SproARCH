@@ -198,6 +198,14 @@ hl.layer_rule({
     match = { namespace = "^nx769j-(call|alarm|notif-banner|volume|camera-cover|record)$" },
     order = -2,
 })
+-- The floating dock's window comes and goes with it (Dock.qml, which has its
+-- own animation): without this, the newest would cover the edges' gestures.
+hl.layer_rule({
+    name  = "nx769j-dock-floating",
+    match = { namespace = "^nx769j-dock-floating$" },
+    no_anim = true,
+    order = 1,
+})
 
 -- The quick settings' options, over everything above. One by one: a bad or
 -- unknown one (the plugin not loaded yet) must not stop the others.

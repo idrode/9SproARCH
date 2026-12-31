@@ -8,7 +8,7 @@
 // Over the lock screen it stays a capsule in the centre. It is meant to become a control centre for
 // the open apps; for now it opens into a black card with the system view of
 // the laptop's island (SysHtopView: an htop-like header, text only) and the
-// calendar (DatePage). More panels go into the card's column; `mode` picks the one
+// notices, GitHub and wallpapers (the calendar opens from the clock: ClockCard.qml). More panels go into the card's column; `mode` picks the one
 // shown: "sys" (the default) or "wallpaper" (WallpaperPage.qml, opened
 // from the quick settings or `qs ipc call island wallpapers`). Back to
 // "sys" once closed.
@@ -59,13 +59,14 @@ PanelWindow {
     }
     Timer { interval: 1000; repeat: true; running: root.locked; onTriggered: lockCheck.running = true }
     readonly property bool cardOpen: progress > 0.001 || dragging
-    readonly property bool expanded: cardOpen || miniOpen      // the card or the small player
+    readonly property bool expanded: cardOpen || miniOpen || clock.shown     // the card, the small player or the calendar
     // the small player: 0 closed .. 1 open (past 1 while it bounces)
     property bool miniOpen: false
     property real mini: 0
     readonly property real m: Math.max(0, Math.min(1, mini))
     function openMini() {
         if (!Media.shown) return
+        clock.close()
         miniOpen = true
         mass.wake()
     }
@@ -75,7 +76,8 @@ PanelWindow {
         mass.wake()
     }
     Binding { target: Media; property: "held"; value: root.miniOpen }
-    Binding { target: Theme; property: "islandCard"; value: root.cardOpen }
+    Binding { target: Theme; property: "islandCard"; value: root.cardOpen || clock.shown }
+    Binding { target: Theme; property: "islandEnd"; value: root.locked || root.eR < 40 ? Theme.islandX + Theme.islandDot : root.eR }
     Connections {
         target: Media
         function onShownChanged() { if (!Media.shown) root.closeMini() }    // Lemon closed
@@ -162,11 +164,11 @@ PanelWindow {
             }
         }
     }
-    // pages, swiped sideways: date, system, notices, GitHub, then the wallpapers 8 by 8
+    // pages, swiped sideways: system, notices, GitHub, then the wallpapers 8 by 8
     property int page: 0                       // the last one seen: reopens there
     readonly property var pages: {
         if (locked) return [{ k: "notif" }]
-        const p = [{ k: "date" }, { k: "sys" }, { k: "notif" }, { k: "github" }]
+        const p = [{ k: "sys" }, { k: "notif" }, { k: "github" }]
         const n = Math.max(1, Math.ceil(wallFiles.count / 8))
         for (let i = 0; i < n; i++) p.push({ k: "wall", start: i * 8 })
         return p
@@ -198,7 +200,7 @@ PanelWindow {
     }
     Timer { id: bellTimer; interval: 2000; onTriggered: root.bellOn = false }
 
-    function open()   { closeMini(); wantOpen = true; mass.wake() }
+    function open()   { clock.close(); closeMini(); wantOpen = true; mass.wake() }
     function pageOf(k) { return pages.findIndex(x => x.k === k) }
     function openWallpapers() { openPage(pageOf("wall")) }
     function openNotices() { openPage(pageOf("notif")) }
@@ -219,7 +221,7 @@ PanelWindow {
         }
     }
     function openPage(i) { if (locked) i = 0; page = i; pager.positionViewAtIndex(i, ListView.Beginning); pager.currentIndex = i; open() }
-    function close()  { closeMini(); wantOpen = false; mass.wake() }
+    function close()  { clock.close(); closeMini(); wantOpen = false; mass.wake() }
     function toggle() { wantOpen ? close() : open() }
 
     // ── Dragging: finger px <-> progress ────────────────────────────────
@@ -282,7 +284,8 @@ PanelWindow {
     // capsuleHit, not capsule: Region maps the item to the scene with its
     // transforms, and the capsule's show / hide Scale is not a geometry
     // change, so the region taken while it was small stayed small.
-    mask: Region { item: root.expanded ? scrim : (Status.barHidden && !root.locked ? noInput : capsuleHit) }
+    mask: Region { item: root.expanded ? scrim : (Status.barHidden && !root.locked ? noInput : capsuleHit)
+                   Region { item: clock.hit } }
     Item { id: noInput; width: 0; height: 0 }
     // Closed, the finger goes to this one, a bit bigger than the circle.
     // Once it drags the card is "open", but the drag must stay here.
@@ -345,24 +348,24 @@ PanelWindow {
         id: scrim
         anchors.fill: parent
         color: "#000000"
-        opacity: 0.45 * root.p
+        opacity: 0.45 * Math.max(root.p, clock.p)
         // Pointer handlers under the card get its taps too: close only
         // when the tap is outside the card.
         TapHandler {
             enabled: root.expanded && !root.dragging
             onTapped: eventPoint => {
                 const p = scrim.mapToItem(capsule, eventPoint.position)
-                if (!capsule.contains(p)) root.close()
+                if (clock.shown ? !clock.holds(scrim, eventPoint.position) : !capsule.contains(p)) root.close()
             }
         }
         DragHandler {
-            enabled: root.cardOpen && !gripDrag.active
+            enabled: clock.shown ? clock.wantOpen : root.cardOpen && !gripDrag.active
             grabPermissions: root.dragGrab
             target: null
             xAxis.enabled: false
             dragThreshold: 8
-            onActiveChanged: active ? root.dragStart() : root.dragEnd()
-            onActiveTranslationChanged: if (active) root.dragMove(activeTranslation.y)
+            onActiveChanged: { const o = clock.shown ? clock : root; active ? o.dragStart() : o.dragEnd() }
+            onActiveTranslationChanged: if (active) (clock.shown ? clock : root).dragMove(activeTranslation.y)
         }
     }
 
@@ -386,7 +389,7 @@ PanelWindow {
     Behavior on restX { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
     readonly property real compactWidth: locked ? pillWidth
         : Theme.islandDot + Math.max((Theme.islandLong - Theme.islandDot) * pill,
-                                     (pillWidth - Theme.islandDot) * Math.max(bell, priced))
+                                     (Math.min(pillWidth, Theme.islandLong) - Theme.islandDot) * Math.max(bell, priced))
     readonly property real compactH: Theme.islandDot + (compactHeight - Theme.islandDot) * shape
     // its centre: the left end stays where the circle is
     readonly property real compactX: locked ? width / 2 + compactShift : restX + compactWidth / 2
@@ -425,8 +428,9 @@ PanelWindow {
         width: Math.max(20, root.eR - root.eL)
         height: Math.max(20, root.eB - root.eT)
         radius: Theme.r(root.mix(root.base(root.compactH / 2, 34), 40))
-        // black, no border (iPhone); neo: white
-        color: !Theme.neo ? "#000000" : root.expanded ? Theme.qsPanel : Theme.islandBack
+        // closed, the colour of the bar's pills; black as it opens; neo: white
+        readonly property real dark: Math.max(0, Math.min(1, Math.max(root.p, root.m) * 2))
+        color: !Theme.neo ? Qt.rgba(Theme.barPill.r * (1 - dark), Theme.barPill.g * (1 - dark), Theme.barPill.b * (1 - dark), 1) : root.expanded ? Theme.qsPanel : Theme.islandBack
         Behavior on color { enabled: Theme.neo; ColorAnimation { duration: 180 } }
         border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Qt.rgba(1, 1, 1, 0.3 * root.p), Theme.ink) }
         visible: opacity > 0        // also with an app fullscreen (user request)
@@ -461,7 +465,7 @@ PanelWindow {
             CoverArt { size: 30; radius: Theme.r(15) }
             Label {
                 opacity: Math.max(0, root.shape * 2 - 1)
-                width: Theme.islandWidth - 30 - 9 - 9 - 16
+                width: Math.max(0, (root.locked ? Theme.islandWidth : Math.min(Theme.islandWidth, Theme.islandLong)) - 30 - 9 - 9 - 16)
                 anchors.verticalCenter: parent.verticalCenter
                 text: Media.title
                 textFormat: Text.PlainText
@@ -558,8 +562,7 @@ PanelWindow {
                     required property int index
                     width: card.width
                     height: item ? item.implicitHeight : 0
-                    sourceComponent: modelData.k === "date" ? datePage
-                                   : modelData.k === "sys" ? sysPage
+                    sourceComponent: modelData.k === "sys" ? sysPage
                                    : modelData.k === "notif" ? notifPage
                                    : modelData.k === "github" ? githubPage : wallPage
                     property int wallStart: modelData.start || 0
@@ -593,7 +596,15 @@ PanelWindow {
         visible: opacity > 0
     }
 
-    Component { id: datePage; DatePage { viewWidth: card.width } }
+    // the calendar, out of the clock's pill
+    ClockCard {
+        id: clock
+        z: 2
+        allowed: !root.locked && !Status.barHidden
+        onOpening: { root.closeMini(); root.wantOpen = false; mass.wake() }
+    }
+    function openCalendar() { if (clock.allowed) clock.open() }
+
     Component { id: sysPage; SysHtopView { sysState: sysInfo; viewWidth: card.width; viewHeight: 112 } }
     Component { id: notifPage; NotifPage { viewWidth: card.width; maxHeight: root.height * 0.6; locked: root.locked; onLeave: root.close()
                                            active: root.cardOpen && !!root.pages[root.page] && root.pages[root.page].k === "notif" } }

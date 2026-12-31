@@ -1,4 +1,4 @@
-// Right side of the status bar (the keep-awake cup is by the clock): Tailscale (only while up), silence, Bluetooth, mobile
+// Right side of the status bar (the keep-awake cup is by the clock): Tor and Tailscale (only while up), silence, Bluetooth, mobile
 // network, wifi, battery.
 // Used by the bar (StatusBar.qml) and, in the same place, by the quick
 // settings while they cover it (QuickPanel.qml).
@@ -9,6 +9,15 @@ RowLayout {
     id: icons
     property real numberK: 0    // 0..1: the battery shows its percentage inside
     spacing: 6
+
+    // Tor (Tor.qml): only while it is on or connecting, its rings waving.
+    TorIcon {
+        visible: Tor.on || Tor.connecting
+        implicitWidth: Theme.barGlyph + 1; implicitHeight: Theme.barGlyph + 1
+        connecting: Tor.connecting; on: Tor.on
+        color: Theme.fg
+        Layout.alignment: Qt.AlignVCenter
+    }
 
     // Tailscale: the nine dots, only while it is up or connecting.
     TailscaleIcon {

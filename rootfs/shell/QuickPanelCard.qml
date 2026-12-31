@@ -850,7 +850,7 @@ PanelWindow {
         id: barIcons
         visible: panel.shown > 0
         numberK: panel.p1
-        readonly property real barX: panel.width - Theme.barPad - width
+        readonly property real barX: Theme.barIconsX + Theme.barPillPad
         readonly property real barY: (Theme.barHeight + Theme.barTop - height) / 2
         readonly property real endX: sheet.x + sheet.width - 6 - width
         readonly property real endY: Math.max(barY, sheet.y - 30 - height / 2)      // pushed up, not off the screen

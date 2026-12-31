@@ -1,4 +1,4 @@
-// Android-style status bar: clock on the left; Bluetooth, wifi, mobile
+// Android-style status bar, in two pills (BarPill.qml): clock on the left; Bluetooth, wifi, mobile
 // network and battery on the right. Reserves its height so windows start
 // below it, and stays when an app goes fullscreen. Text, Bluetooth and the
 // charging bolt in kitty's font (CaskaydiaCove Nerd Font); wifi, signal and
@@ -19,7 +19,7 @@ PanelWindow {
     exclusiveZone: Math.round(Theme.barHeight * Status.barZoneP)
     // stays mapped while its contents fade out with the island
     visible: !Status.barHidden || Status.barFade > 0 || Status.barZoneP > 0
-    color: "transparent"     // just the text over the wallpaper / apps
+    color: "transparent"     // just the pills over the wallpaper / apps
     WlrLayershell.namespace: "nx769j-statusbar"
     TouchLog { name: "nx769j-statusbar" }   // press log (TouchLog.qml)
 
@@ -37,27 +37,32 @@ PanelWindow {
                     height: 3; color: Theme.ink }
     }
 
-    BarText {
-        id: clock
-        opacity: bar.contentOpacity
-        anchors { left: parent.left; leftMargin: Theme.barPad
-                  verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.barTop / 2 }
-        text: Qt.formatDateTime(Status.now, "HH:mm")
+    // The clock. Pulled down or tapped, the calendar comes out of it: that is
+    // ClockCard.qml, over it in the island's window, which hides this one.
+    BarPill {
+        id: left
+        opacity: Theme.clockOpen ? 0 : bar.contentOpacity
+        x: Theme.clockX
+        anchors { verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.barTop / 2 }
+        ClockRow { anchors.verticalCenter: parent.verticalCenter }
     }
+    // a bit further in than the windows: gaps_out + gaps_in from the edge (scrolling layout)
+    Binding { target: Theme; property: "barEdge"; value: HyprSettings.num("general.gaps_out", Theme.pick(6, 10)) + HyprSettings.num("general.gaps_in", Theme.pick(7, 10)) }
+    Binding { target: Theme; property: "clockW"; value: left.width }
+    // the island's circle rests right after it (Island.qml), and pulled out it
+    // leaves room for the icons
+    Binding { target: Theme; property: "islandX"; value: left.x + left.goal + Theme.barGap }
+    Binding { target: Theme; property: "islandRoom"; value: bar.width - Theme.barEdge - icons.goal - Theme.barGap - Theme.islandX }
 
-    BarGlyph {
-        id: cup
+    // The icons, next to the island: they go with its right end as it stretches
+    // and moves, up to the edge of the screen.
+    BarPill {
+        id: icons
+        atRight: true
         opacity: bar.contentOpacity
-        visible: KeepAwake.on                               // quick settings: the screen never turns off alone
-        anchors { left: clock.right; leftMargin: 6; verticalCenter: clock.verticalCenter }
-        text: "\u{F0176}"                                   // coffee
+        x: Math.min(Theme.islandEnd + Theme.barGap, bar.width - Theme.barEdge - width)
+        anchors { verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.barTop / 2 }
+        BarIcons { anchors.verticalCenter: parent.verticalCenter }
     }
-    // the island's circle rests right after them (Island.qml)
-    Binding { target: Theme; property: "islandX"; value: (cup.visible ? cup.x + cup.width : clock.x + clock.width) + 44 }
-
-    BarIcons {
-        opacity: bar.contentOpacity
-        anchors { right: parent.right; rightMargin: Theme.barPad
-                  verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.barTop / 2 }
-    }
+    Binding { target: Theme; property: "barIconsX"; value: icons.x }
 }

@@ -156,19 +156,32 @@ Singleton {
     readonly property int islandWidth:  180
     readonly property int islandShort:  124      // "negro", with nothing to say: only its orange line
     readonly property int islandDot:    40       // at rest: a circle, right of the clock / coffee cup
-    readonly property int islandLong:   248      // the circle pulled out, before the card
+    // the circle pulled out, before the card: up to the icons' pill
+    readonly property int islandLong:   Math.max(100, Math.min(248, islandRoom))
+    property real islandRoom: 248                // how long it can get (StatusBar.qml says)
+    property real islandEnd: 140                 // its right edge as drawn (Island.qml says)
+    property real barIconsX: 1000                // that pill's left edge (StatusBar.qml says)
+    readonly property int barGap:       22      // clock, island, icons: between each two
+    readonly property real clockX:      barEdge + 10     // the clock's pill
+    property real clockW: 80
+    property bool clockOpen: false               // the calendar is out of it (ClockCard.qml)
     property bool islandStays: false             // left as a long capsule (Island.qml)
     property real islandX: 100                   // its left edge (StatusBar.qml says)
     readonly property int islandHeight: 48
     readonly property int islandShift:  -20
-    function islandRight(screenW) { return Math.max(screenW / 2 + islandShift + islandShort / 2, islandStays ? islandX + islandLong + 8 : 0) }    // the quick settings' pull zone starts here
+    function islandRight(screenW) { return Math.min(barIconsX, screenW) - 10 }    // the quick settings' pull zone starts here: the icons
     readonly property int barText:     13   // default size of Label (whole shell)
     readonly property int barIcon:     17   // default size of Icon (whole shell)
     // The status bar's own text and glyphs: kitty's font (Nerd Font icons).
     readonly property string barFont:  "CaskaydiaCove NF"
     readonly property int barFontSize: 16
     readonly property int barGlyph:    19
-    readonly property int barPad:      14   // side margins, away from the rounded corners
+    // the bar's pills (BarPill.qml) keep the windows' distance to the sides of the
+    // screen (StatusBar.qml says); the text and icons go inside them
+    property real barEdge:             13
+    readonly property int barPillPad:  12
+    readonly property color barPill:   pick("#1c1e26", islandBack)     // kitty's background (dark-theme.auto.conf)
+    readonly property real barPad:     barEdge + barPillPad
 
     // An app fullscreen (three fingers up) on the shown workspace: all
     // the bars stay, the bottom one too: its gestures work there as well.

@@ -1,4 +1,4 @@
-// The island's date page. Top: on the left the selected day's number, big,
+// The calendar's card (ClockCard.qml). Top: on the left the selected day's number, big,
 // with the weekday (mint) and the month; on the right the month, Monday
 // first, ‹ › to change it, today in a mint circle, the selected day in a
 // mint ring, a dot under days with events. Tap a day to select it.

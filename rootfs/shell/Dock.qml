@@ -155,6 +155,9 @@ PanelWindow {
     }
     readonly property int headroom: 6       // over the plate, for its corners (Corners.qml)
 
+    // The floating one has a window only while it is seen: a full-screen window
+    // costs ~60 MB, also when it is empty.
+    visible: !floating || shown || plate.p > 0.001
     WlrLayershell.namespace: floating ? "nx769j-dock-floating" : "nx769j-dock"
     TouchLog { name: floating ? "nx769j-dock-floating" : "nx769j-dock" }   // press log (TouchLog.qml)
     // Top, not Bottom: Hyprland gives touches only to Top / Overlay layers

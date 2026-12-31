@@ -35,6 +35,20 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2026-12-31 (17:05): the calendar opens from the clock; the icons follow the island (on the phone)
+
+- User request. `ClockCard.qml` (new): the calendar comes out of the clock's pill (pull or tap) with the island's springs; it lives in the island's window and is no longer one of its pages (`island page` 0 is now the system; `qs ipc call island calendar`). `ClockRow.qml` (new): time and cup, shared by the bar and the card. The bar's pill hides only once the card is over it (`Theme.clockOpen`): two windows, else it blinked.
+- The icons' pill rests right of the island and goes with its right end as drawn (`Theme.islandEnd`), up to the screen's edge; the long island is as long as they leave room for (`Theme.islandRoom`). The clock is 10 px further in; 22 px between the three (`Theme.barGap`). The quick settings' pull zone starts at the icons (`Theme.islandRight`) and their icons fly from there.
+- Checked by calling the drag functions and with grim. Not checked: a real finger, the lock screen, neo, a song or a price in the island, the event form.
+- Backups `*.bak-2026-12-31-calendario`.
+
+### 2026-12-31 (16:40): status bar in two pills, Tor's icon, the floating dock's window (on the phone)
+
+- User request: the clock and the cup in a pill, the icons on the right in another, in kitty's background colour (`Theme.barPill`, #1c1e26), and the closed island too, which turns black as it opens; both stretch with what they hold. `BarPill.qml` (new), `StatusBar.qml`. Their distance to the sides is the windows' (`gaps_out` + `gaps_in`, read from `HyprSettings`; `Theme.barEdge`). The island pulled out ends before the icons' pill (`Theme.islandLong`). neo: white with a black line, not looked at.
+- `BarIcons.qml`: `TorIcon` while Tor is on or connecting. Checked with a pretended state, not with the real service.
+- Memory: a full-screen window costs ~60 MB even empty (40 of graphics), measured with a test shell; reloads leave little. `Dock.qml`: the floating dock has a window only while seen; `nx769j.lua` keeps it under the gestures (`order = 1`). The drawer and the quick settings could do the same.
+- Backups `*.bak-2026-12-31-pildoras`.
+
 ### 2026-12-31 (16:20): the right time on the PIN screen (on the phone)
 
 - The PIN screen at boot showed the time the phone went off (30 December: 11:06 when it was 15:24). The PMIC's clock counts with the phone off but from 1970 and cannot be set, so systemd started from timesyncd's last file.

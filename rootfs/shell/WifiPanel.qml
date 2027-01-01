@@ -35,7 +35,7 @@ Item {
     // like the sound faders next to it
     property bool square: false
     readonly property int easeMs: 420
-    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.flat ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
     // size of the quick settings' buttons (QuickPanel passes the Wi-Fi tile's):
     // the bottom buttons take it
     property real tileW: 120
@@ -194,7 +194,8 @@ Item {
     MouseArea { anchors.fill: parent; enabled: wp.isOpen; onClicked: wp.close() }
 
     readonly property real e: Math.max(0, Math.min(1, t))   // no overshoot for colours / fades
-    readonly property real maxH: height - toY - 24
+    property real topY: toY      // the highest it may go
+    readonly property real maxH: height - topY - 24
     property real targetH: Math.min(maxH, body.implicitHeight + 36)
     // unfolding more networks or switching to the QR: the island's spring
     Behavior on targetH {
@@ -227,7 +228,7 @@ Item {
             GlassEdge {}
             anchors.fill: parent
             radius: box.radius
-            color: wp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel    // black, like the quick settings card
+            color: wp.square ? Theme.hue(Theme.slabTop, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel    // black, like the quick settings card
             border { width: wp.square ? Theme.line(1) : Theme.line(0); color: wp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.ink }
         }
         Rectangle {             // the button's own colour, fading out as it grows
@@ -258,7 +259,7 @@ Item {
                         Layout.fillWidth: true
                         text: wp.qrMode ? "Compartir Wi‑Fi" : "Wi‑Fi"
                         color: Theme.qsInk
-                        font { family: Theme.textFont; pixelSize: Theme.hue(17, 22); weight: Theme.hue(Font.Normal, Font.DemiBold); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) }
+                        font { family: Theme.textFont; pixelSize: Theme.pad ? 26 : Theme.hue(17, 22); weight: Theme.pad ? Font.Bold : Theme.hue(Font.Normal, Font.DemiBold); capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 3 : 0 }
                     }
                     // scanning dot
                     Rectangle {
@@ -275,16 +276,16 @@ Item {
                     Rectangle {
                         visible: !wp.qrMode
                         readonly property bool on: wp.info ? wp.info.powered : Status.wifiPowered
-                        implicitWidth: 52; implicitHeight: 30; radius: wp.rad(15)
+                        implicitWidth: Theme.pad ? 56 : 52; implicitHeight: 30; radius: wp.rad(15)
                         color: on ? Theme.qsMint : Theme.qsOff
-                        border.width: Theme.line(1)
+                        border.width: Theme.pad ? 0 : Theme.line(1)
                         border.color: Theme.edge(on ? Theme.qsMint : Theme.qsHairline)
                         Behavior on color { ColorAnimation { duration: 160 } }
                         Rectangle {
-                            width: 22; height: 22; radius: wp.rad(11)
-                            y: 4
-                            x: parent.on ? parent.width - width - 4 : 4
-                            color: parent.on ? Theme.qsMintInk : Theme.qsOffInk
+                            width: Theme.pad ? 34 : 22; height: Theme.pad ? 26 : 22; radius: wp.rad(height / 2)
+                            y: Theme.pad ? 2 : 4
+                            x: parent.on ? parent.width - width - y : y
+                            color: Theme.pad ? "#ffffff" : parent.on ? Theme.qsMintInk : Theme.qsOffInk
                             Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                         }
                         TapHandler { onTapped: wp.setPower(!parent.on) }
@@ -318,8 +319,8 @@ Item {
                         Layout.topMargin: 4
                         text: wp.nets.length ? "Redes disponibles" : "Buscando redes…"
                         color: Theme.qsInkVariant
-                        font { family: Theme.textFont; pixelSize: 11; weight: Font.Medium
-                               letterSpacing: 1.4; capitalization: Font.AllUppercase }
+                        font { family: Theme.textFont; pixelSize: Theme.pad ? 14 : 11; weight: Font.Medium
+                               letterSpacing: Theme.pad ? 0 : 1.4; capitalization: Theme.pad ? Font.MixedCase : Font.AllUppercase }
                     }
 
                     // the others; all of them scroll if they do not fit
@@ -612,7 +613,7 @@ Item {
                     : (tap.pressed ? Theme.qsPlainPress : Theme.qsPlain)
         opacity: enabled ? 1 : 0.4
         border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
-        HardShadow { off: 4; visible: Theme.neo && pb.enabled && pb.tile }
+        HardShadow { off: 4; visible: Theme.hard && pb.enabled && pb.tile }
         scale: tap.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
         Row {

@@ -8,11 +8,12 @@ ShellRoot {
     // a call in progress: no sleep, proximity sensor turns the screen off at the ear (InCall.qml)
     readonly property bool inCall: InCall.active
 
-    // qs ipc call theme set negro|neo|tarjeta, qs ipc call theme get  (Theme.qml)
+    // qs ipc call theme set negro|neo|noctara|tarjeta, qs ipc call theme get  (Theme.qml)
     IpcHandler {
         target: "theme"
         function set(name: string) { Theme.setTheme(Theme.valid(name)) }
         function get(): string { return Theme.name }
+        function side(): void { Theme.setSide(!Theme.sideOpen) }      // "noctara": folds / unfolds its bar
     }
 
     Variants {
@@ -24,6 +25,7 @@ ShellRoot {
             Wallpaper { screen: perScreen.modelData; locked: island.locked }   // at the bottom, under everything
             Home { id: homeScreen; screen: perScreen.modelData; drawer: drawer; panel: perScreen.quickPanel }   // apps and folders over the wallpaper
             Island { id: island; screen: perScreen.modelData }
+            SideBar { screen: perScreen.modelData; island: island; panel: perScreen.quickPanel; drawer: drawer; gestures: gestures }     // "noctara": on the left or on top
             QuickPanelCard { id: cardPanel; screen: perScreen.modelData; off: false }     // the three themes
             readonly property var quickPanel: cardPanel
             AppDrawer { id: drawer; screen: perScreen.modelData }
@@ -111,6 +113,7 @@ ShellRoot {
             IpcHandler {
                 target: "island"
                 function lock()   { island.locked = true }
+                function leaving() { island.leave() }      // the lock screen starts to go
                 function toggle() { island.toggle() }
                 function open()   { island.open() }
                 function close()  { island.close() }
@@ -118,6 +121,8 @@ ShellRoot {
                 function wallpapers() { island.openWallpapers() }
                 function page(i: int) { island.openPage(i) }    // 0 system, 1 notices, 2 GitHub, 3... wallpapers
                 function calendar() { island.openCalendar() }     // out of the clock (ClockCard.qml)
+                function pull(px: int) { if (!island.dragging) island.dragStart(); island.dragMove(px, 0) }     // tests: a finger that has gone px
+                function drop() { island.dragEnd() }
                 function notices() { island.openNotices() }
                 function github() { island.openGitHub() }
             }

@@ -95,7 +95,7 @@ Item {
         if (armed) { pictured = true; return }
         const o = Hyprland.activeToplevel ? Hyprland.activeToplevel.lastIpcObject : null
         from = o && o.at && o.size ? Qt.rect(o.at[0], o.at[1], o.size[0], o.size[1])
-             : Qt.rect(0, Theme.barHeight, width, height - Theme.barHeight - Theme.navHeight)
+             : Qt.rect(0, Theme.barRoom, width, height - Theme.barRoom)
         cx = from.x + from.width / 2; cy = from.y + from.height / 2
         w = from.width; h = from.height
         shade = 1; cover = 1
@@ -183,9 +183,9 @@ Item {
         noShot.stop()
         const o = opening.lastIpcObject
         const fw = o && o.size ? o.size[0] : width - 30
-        const fh = o && o.size ? o.size[1] : height - Theme.barHeight - Theme.navHeight
+        const fh = o && o.size ? o.size[1] : height - Theme.barRoom
         // on the tape it comes to the middle
-        from = Qt.rect(o && o.floating ? o.at[0] : (width - fw) / 2, o && o.at ? o.at[1] : Theme.barHeight, fw, fh)
+        from = Qt.rect(o && o.floating ? o.at[0] : (width - fw) / 2, o && o.at ? o.at[1] : Theme.barRoom, fw, fh)
         cx = to.x + to.width / 2; cy = to.y + to.height / 2
         w = to.width; h = to.height
         vx = vy = vw = vh = 0

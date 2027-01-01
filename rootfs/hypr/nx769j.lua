@@ -97,12 +97,13 @@ hl.config({
 
 -- The neo theme (neobrutalism; chosen in the quick settings, Theme.qml):
 -- square windows, a thick black line and a hard shadow, with room for it.
-local NEO = (function ()
+local THEME = (function ()
     local f = io.open(os.getenv("HOME") .. "/.local/state/nx769j-theme")
     local name = f and f:read("l")
     if f then f:close() end
-    return name == "neo"
+    return name
 end)()
+local NEO, SIDE = THEME == "neo", THEME == "noctara"
 if NEO then
     hl.config({
         general = {
@@ -127,6 +128,33 @@ if NEO then
     })
 end
 
+-- Noctara (after github.com/deadduck-09/Noctara-Dots): square windows, a blue
+-- line round the one in use, a hard shadow with room for it. They reach the top
+-- of the screen, under the shell's icons; it puts a bar on the left.
+if SIDE then
+    hl.config({
+        general = {
+            gaps_out    = { top = 0, right = 6, bottom = 6, left = 6 },
+            gaps_in     = { top = 0, right = 3, bottom = 3, left = 3 },
+            border_size = 2,
+            col = {
+                active_border   = "rgb(1f5fa8)",
+                inactive_border = "rgb(a3aba5)",
+            },
+        },
+        decoration = {
+            rounding = 0,
+            shadow = {
+                enabled = true,
+                sharp   = true,
+                range   = 1,
+                offset  = { 5, 5 },
+                color   = "rgb(1c211e)",
+            },
+        },
+    })
+end
+
 -- KDE (Kirigami) apps in their phone UI: Angelfish, and any other.
 hl.env("QT_QUICK_CONTROLS_MOBILE", "1")
 
@@ -142,7 +170,9 @@ hl.on("hyprland.start", function ()
     -- gives the apps no pointer, and the plugin's touch selection on kitty
     -- (PhoneTouch.cpp: a long press = a double click) needs one.
     hl.exec_cmd(os.getenv("HOME") .. "/src/nx769j-vpointer/nx769j-vpointer")
-    hl.exec_cmd("qs")
+    -- MALLOC_CONF (jemalloc): fewer arenas, no huge pages, what is freed goes back
+    -- sooner. With its defaults half of the shell's memory was half-empty huge pages.
+    hl.exec_cmd("MALLOC_CONF=narenas:4,thp:never,dirty_decay_ms:2000,muzzy_decay_ms:0,background_thread:true qs")
     hl.exec_cmd("nx769j-rotate")
 end)
 
@@ -198,6 +228,13 @@ hl.layer_rule({
     match = { namespace = "^nx769j-(call|alarm|notif-banner|volume|camera-cover|record)$" },
     order = -2,
 })
+-- The pill and its gestures too: nothing is reserved for them at the bottom, where
+-- the keyboard reaches now (NavBar.qml).
+hl.layer_rule({
+    name  = "nx769j-gestures-order",
+    match = { namespace = "^nx769j-gestures$" },
+    order = -1,
+})
 -- The floating dock's window comes and goes with it (Dock.qml, which has its
 -- own animation): without this, the newest would cover the edges' gestures.
 hl.layer_rule({
@@ -209,15 +246,16 @@ hl.layer_rule({
 
 -- The quick settings' options, over everything above. One by one: a bad or
 -- unknown one (the plugin not loaded yet) must not stop the others.
--- The looks are kept for each theme: the neo ones begin with "neo.".
+-- The looks are kept for each theme: those of neo and noctara begin with its name.
 local function look(key)
     return key:match("^general%.gaps") or key:match("^general%.border")
         or key:match("^general%.col%.") or key:match("^decoration%.")
 end
 for line, value in pairs(SETTINGS) do
-    local neo = line:match("^neo%.(.+)$")
-    local key = neo or line
-    local use = neo and NEO or not neo and not (NEO and look(key))
+    local own, rest = line:match("^(neo)%.(.+)$")
+    if not own then own, rest = line:match("^(noctara)%.(.+)$") end
+    local key = rest or line
+    local use = own and own == THEME or not own and not ((NEO or SIDE) and look(key))
     if use and key ~= "hz" then
         local names = {}
         for name in key:gmatch("[^.]+") do

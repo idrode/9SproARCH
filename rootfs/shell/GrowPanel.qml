@@ -12,13 +12,14 @@ Item {
         if (!b) return Qt.rect(0, 0, 0, 0)
         const bx = b.parent.x + b.x, by = b.parent.y + b.y
         const gx = boxX >= 0 ? boxX : toLeft ? bx + b.width - w : bx
-        return Qt.rect(gx, by + b.height - Math.max(b.height + 12, lift) - fullHeight, w, fullHeight)
+        return Qt.rect(gx, level ? by + b.height - fullHeight : by + b.height - Math.max(b.height + 12, lift) - fullHeight, w, fullHeight)
     }
     anchors.fill: parent
 
     property Item button: null      // what it grows out of
     property real boxWidth: 300
     property bool toLeft: false     // it keeps the button's right side, not the left one
+    property bool level: false      // it stays level with the button's lower side, beside it
     property real boxX: -1          // or its left side ends here
     property real lift: 0           // px up from the button's lower side
     Behavior on lift { enabled: gp.isOpen; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
@@ -83,10 +84,10 @@ Item {
         width: bw + ((gp.square ? gp.boxWidth : Math.min(gp.boxWidth, gp.width - 40)) - bw) * gp.e
         height: bh + (gp.fullHeight - bh) * gp.hk
         x: gp.boxX >= 0 ? bx + (gp.boxX - bx) * gp.e : gp.toLeft ? bx + bw - width : bx
-        y: by + bh - height - (gp.square ? Math.max(bh + 12, gp.lift) : gp.lift) * gp.e
+        y: gp.level ? by + bh - height : by + bh - height - (gp.square ? Math.max(bh + 12, gp.lift) : gp.lift) * gp.e
         opacity: gp.square ? Math.min(1, gp.e * 4) : 1      // fades in over its button
         radius: gp.square ? Theme.r(18 + 12 * gp.e) : Theme.r(bh / 2 + (32 - bh / 2) * gp.e)
-        color: gp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
+        color: gp.square ? Theme.hue(Theme.slabTop, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
         border { width: Theme.line(1); color: gp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.edge("#333333") }
         HardShadow { off: 6; opacity: gp.e }
         MouseArea { anchors.fill: parent }      // not a tap outside

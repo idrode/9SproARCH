@@ -30,9 +30,10 @@ Item {
     Text {
         visible: root.thin
         anchors.centerIn: parent
+        renderType: Theme.pad ? Text.NativeRendering : Text.QtRendering     // solid ones show cuts otherwise (Badge.qml)
         text: root.thin ? root.line : ""
         color: root.color
-        font { family: Theme.icons; pixelSize: root.size; variableAxes: ({ "FILL": 0, "wght": root.weight, "opsz": 40 }) }
+        font { family: Theme.icons; pixelSize: root.size; variableAxes: ({ "FILL": Theme.pad ? 1 : 0, "wght": Theme.pad ? 500 : root.weight, "opsz": 40 }) }
     }
     MultiEffect {
         visible: !root.thin

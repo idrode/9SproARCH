@@ -1,4 +1,4 @@
-// A pill of the status bar, in kitty's background colour (Theme.barPill): as wide as what it
+// A pill of the status bar, in the colour of Theme.barPill: as wide as what it
 // holds, and it stretches to the right when an icon comes or goes. With `atRight`
 // what it holds goes with its right end (new icons come in on the left).
 import QtQuick
@@ -20,7 +20,7 @@ Item {
         anchors.fill: parent
         radius: Theme.r(height / 2)
         color: Theme.barPill
-        border { width: Theme.line(0); color: Theme.ink }
+        border { width: Theme.name === "negro" ? 1 : Theme.line(0); color: Theme.name === "negro" ? Theme.hair : Theme.ink }
     }
     Item {      // an icon that comes is uncovered by the end that moves
         anchors.fill: parent

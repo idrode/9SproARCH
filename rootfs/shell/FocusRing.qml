@@ -16,8 +16,8 @@ Rectangle {
     width: from.width + (to.width - from.width) * u
     height: from.height + (to.height - from.height) * u
     color: "transparent"
-    border { width: Theme.hue(0, Theme.pick(2, 8)); color: Theme.focus }
-    readonly property real push: Theme.pick(0, 11)      // neo: a second, magenta shadow under the black one
+    border { width: Theme.pad ? 1.5 : Theme.hue(0, Theme.pick(2, 8)); color: Theme.focus }
+    readonly property real push: Theme.pick(0, 11)      // neo: a second, orange shadow under the black one
 
     // "negro": the corners, a bit outside; they come from further out
     property real gap: 3

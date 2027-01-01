@@ -11,7 +11,7 @@ Rectangle {
     property bool dark: false
     property bool square: false     // square corners ("tarjeta" theme)
     readonly property color bg: Theme.mango ? Theme.slab : Theme.glass ? "#e6000000" : dark ? Theme.pick("#242827", Theme.ink) : Theme.neo ? Theme.qsAction : Theme.qsWhite
-    readonly property color ink: Theme.glass ? "#ffffff" : dark ? "#ffffff" : Theme.qsWhiteInk
+    readonly property color ink: Theme.glass ? Theme.tone("#ffffff") : dark ? "#ffffff" : Theme.qsWhiteInk
     signal tapped()
 
     width: size; height: size

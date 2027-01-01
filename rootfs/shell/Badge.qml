@@ -14,13 +14,13 @@ Rectangle {
     property int size: 46
     property bool pressed: false
     property real k: 1
-    readonly property color ink: Theme.mango ? (kind === "mint" ? Theme.sky : "#ffffff") : kind === "dark" ? Theme.qsRowInk : "#101012"
+    readonly property color ink: Theme.thin ? (kind === "mint" ? Theme.sky : Theme.tone("#ffffff")) : kind === "dark" ? Theme.qsRowInk : "#101012"
 
     implicitWidth: size; implicitHeight: size
     width: size; height: size
     radius: Theme.r(size * (0.34 + 0.16 * Math.max(pressed ? 1 : 0, 1 - Math.min(1, k))))
     Behavior on radius { enabled: bd.k >= 1; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-    color: Theme.mango ? "transparent" : kind === "mint" ? Theme.qsMint : kind === "white" ? Theme.qsWhite : Theme.win("#2effffff", Theme.pick("#3a3a3c", "#ffffff"))
+    color: Theme.thin ? "transparent" : kind === "mint" ? Theme.qsMint : kind === "white" ? Theme.qsWhite : Theme.win("#2effffff", Theme.pick("#3a3a3c", "#ffffff"))
     Behavior on color { ColorAnimation { duration: 180 } }
     border { width: Theme.line(0); color: Theme.ink }
     scale: 0.4 + 0.6 * k
@@ -32,7 +32,7 @@ Rectangle {
         renderType: Text.NativeRendering     // the thick ones show cuts where their strokes cross otherwise
         color: bd.ink
         font { family: Theme.icons; pixelSize: Math.round(bd.size * 0.6)
-               variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(300, 700), "opsz": 24 }) }
+               variableAxes: ({ "FILL": (Theme.thin ? 0 : 1), "wght": (Theme.thin ? 300 : 700), "opsz": 24 }) }
     }
     BarGlyph { visible: bd.nerd !== ""; anchors.centerIn: parent; text: bd.nerd; font.pixelSize: Math.round(bd.size * 0.58); color: bd.ink }
     Loader {

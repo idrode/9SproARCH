@@ -28,7 +28,7 @@ PanelWindow {
     readonly property real shown: snapReady || snapGaveUp ? progress : 0
     readonly property real p1: Math.min(1, shown)
     readonly property real stretch: Math.max(0, shown - 1) * 220     // px, past the end and in the bounce
-    onP1Changed: if (!off || expanded) Status.quickPanel = p1    // the bar fades out
+    onP1Changed: if (!off || expanded) Status.quickPanel = solo !== "" ? 0 : p1    // the bar fades out
 
     SpringAnimation { id: springAnim; target: panel; property: "progress"
                       spring: 3.2; damping: 0.32; mass: 1; epsilon: 0.002 }
@@ -77,7 +77,55 @@ PanelWindow {
     Timer { id: snapWait; interval: 200; onTriggered: panel.snapGaveUp = true }
     function open()     { opening(); goTo(1) }
     function openFull() { opening(); goTo(2) }
-    function close()    { goTo(0) }
+    function close() {
+        if (solo === "") { goTo(0); return }
+        for (const p of [wifiPanel, btPanel, tsPanel, hyprPanel, powerMenu, profilePanel]) if (p.isOpen) p.close()
+    }
+
+    // ── One panel alone, from a button of the bar of "noctara" (SideBar.qml) ──
+    // Only that panel, beside the bar: no clock, buttons nor blur behind.
+    // The bar stays in reach: another button changes to its panel, the same
+    // one closes it. `spot` is the button, in screen coordinates.
+    property string solo: ""
+    readonly property real soloX: Theme.sideW + 8
+    readonly property real soloY: Theme.barHeight + 8
+    readonly property real subX: solo !== "" ? soloX : sheet.x
+    readonly property real subW: solo !== "" ? width - soloX - 8 : cardWidth
+    function openAlone(what, spot, page) {
+        const all = { wifi: wifiPanel, bluetooth: btPanel, tailscale: tsPanel, settings: hyprPanel, power: powerMenu }
+        const key = what + (page || "")
+        if (solo === key && soloOpen) { close(); return }
+        if (solo === "" && progress > 0) return        // the whole panel is there
+        springAnim.stop(); easeAnim.stop(); arrive.stop(); settle.stop(); moreAnim.stop()
+        // the edge of the bar, beside or under the icon
+        soloSpot.x = Theme.sideW; soloSpot.y = spot.y
+        soloSpot.width = 1; soloSpot.height = spot.height
+        const before = solo
+        solo = key
+        if (before === "") { refresh(); snapGaveUp = true; more = 0; progress = 1 }
+        const next = all[what]
+        soloChanging = true      // between one and the next nothing is shown: not the end of it
+        for (const p of [wifiPanel, btPanel, tsPanel, hyprPanel, powerMenu, profilePanel]) if (p.shown) p.dismiss()
+        if (what === "power") powerMenu.open()
+        else next.openFrom(soloSpot)
+        if (what === "settings") hyprPanel.showPage(page || "home")
+        soloChanging = false
+    }
+    // the top of a panel h tall: its lower side level with its icon's, where it fits
+    function soloTop(h) {
+        return Math.max(soloY, Math.min(height - Theme.navHeight - 10, soloSpot.y + soloSpot.height) - h)
+    }
+    readonly property bool soloOpen: wifiPanel.isOpen || btPanel.isOpen || tsPanel.isOpen || hyprPanel.isOpen || powerMenu.isOpen || profilePanel.isOpen
+    property bool soloChanging: false
+    onSubShownChanged: if (!subShown && !soloOpen && !soloChanging && solo !== "") { progress = 0; solo = "" }
+    Item { id: soloSpot; readonly property real radius: 0; readonly property color bg: Theme.sSurface }
+    Item {      // what takes the finger then: all but the bar
+        id: soloZone
+        x: Theme.sideW; y: panel.soloY - 8
+        width: panel.width - x; height: panel.height - y
+        Rectangle { anchors.fill: parent; color: "#000000"; visible: panel.solo !== ""
+                    opacity: 0.45 * Math.max(panel.subE, powerMenu.e) }
+    }
     function toggle()   { expanded ? close() : open() }
     function openSound() { open(); soundLater.restart() }
     function openPower() { if (progress < 0.5) open(); powerLater.restart() }
@@ -152,7 +200,7 @@ PanelWindow {
     property real _lastDy: 0
     function dragStart() {
         springAnim.stop(); easeAnim.stop(); arrive.stop(); settle.stop(); moreAnim.stop(); opening()
-        _d1 = Math.min(420, height * 0.6)
+        _d1 = Math.min(420, (height > 100 ? height : screen.height) * 0.6)     // no size yet while unmapped
         _d2 = Math.max(120, moreGrid.implicitHeight + 40)
         _fromPx = Math.min(1, progress) * _d1 + Math.max(0, Math.min(1, more)) * _d2
         dragging = true
@@ -179,16 +227,14 @@ PanelWindow {
     WlrLayershell.namespace: "nx769j-quick-settings"
     TouchLog { name: "nx769j-quick-settings" }
     WlrLayershell.keyboardFocus: typing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-    mask: Region { item: panel.expanded ? scrim : panel.off ? null : pullZone }
-
-    Item {
-        id: pullZone
-        z: Theme.neo ? -2 : 0
-        anchors { top: parent.top; right: parent.right }
-        width: parent.width - Theme.islandRight(parent.width)
-        height: Status.islandOpen ? 0 : Status.barHidden ? Theme.edgePull : Theme.barHeight + 6
-        QuickDrag { panel: panel }
-    }
+    mask: Region { item: panel.solo !== "" ? soloZone : panel.expanded ? scrim : null }
+    // No window while closed: its buffers are some 60 MB. It stays a little
+    // after closing, so opening it again is at once. The bar's pull zone, which
+    // must always be there, is in Gestures.qml.
+    visible: expanded || dragging || snapLoader.active || linger.running
+    onExpandedChanged: if (expanded) linger.stop(); else linger.restart()
+    onDraggingChanged: if (!dragging && progress === 0) snapLoader.active = false      // a pull that went nowhere
+    Timer { id: linger; interval: 10000 }
 
     Loader {
         id: snapLoader
@@ -202,6 +248,7 @@ PanelWindow {
     }
     Item {
         id: behind
+        visible: panel.solo === ""
         z: Theme.neo ? -2 : 0         // neo: the focus is a shadow, under the cards
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: parent.height - Theme.barHeight * (1 - panel.p1)
@@ -216,8 +263,9 @@ PanelWindow {
             blurMax: 64
             blurMultiplier: 0.6
             blur: panel.p1
+            saturation: Theme.veilFade * panel.p1
         }
-        Rectangle { anchors.fill: parent; color: Theme.pick("#000000", Theme.cyan); opacity: Theme.pick(0.5, 0.82) * panel.p1 }     // neo: the screen shows a little through the cyan
+        Rectangle { anchors.fill: parent; color: Theme.pick("#000000", Theme.white); opacity: Theme.pick(0.5, Theme.veil) * panel.p1 }
     }
 
     Rectangle {
@@ -290,7 +338,7 @@ PanelWindow {
         anchors.fill: parent
         color: Theme.pick("#101012", "transparent")
         opacity: panel.shown > 0 ? 0.18 * panel.p1 : 0
-        visible: opacity > 0
+        visible: opacity > 0 && panel.solo === ""
     }
     // ── The cards: down from above, as in the other themes, to their place ───────────────────────────────────────────────────
     Item {
@@ -307,7 +355,7 @@ PanelWindow {
         readonly property real yOpen: midY + (Theme.barHeight + 4 - midY) * panel.drop - push * (1 - Math.min(1, panel.drop))
         // past 1 the spring pushes it a little further down and back
         y: yOpen - (1 - panel.p1) * (height + yOpen + 8) + Math.max(0, panel.shown - 1) * 70
-        visible: panel.shown > 0
+        visible: panel.shown > 0 && panel.solo === ""
         opacity: Math.min(1, panel.p1 / 0.4) * (panel.low ? 1 - hyprPanel.e : 1)     // the settings go over it
         scale: 0.94 + 0.06 * Math.min(1, panel.p1 / 0.4)
         transformOrigin: Item.Top
@@ -357,17 +405,16 @@ PanelWindow {
                     opacity: Math.max(0, 1 - panel.narrow * 2)
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: Theme.mango ? Qt.formatDateTime(Status.now, "HH") + "<font color=\"" + Theme.orange + "\">:</font>" + Qt.formatDateTime(Status.now, "mm")
+                        text: Theme.thin ? Qt.formatDateTime(Status.now, "HH") + "<font color=\"" + Theme.orange + "\">:</font>" + Qt.formatDateTime(Status.now, "mm")
                                           : Qt.formatDateTime(Status.now, "HH:mm")
-                        textFormat: Theme.mango ? Text.StyledText : Text.PlainText
+                        textFormat: Theme.thin ? Text.StyledText : Text.PlainText
                         font.family: Theme.textFont
-                        font.weight: Theme.hue(Font.Thin, Theme.pick(Font.Medium, Font.Bold))
+                        font.weight: Theme.pad ? Font.DemiBold : Theme.hue(Font.Thin, Theme.pick(Font.Medium, Font.Bold))
                         font.pixelSize: panel.low ? 72 : 112
                         color: Theme.qsInk
                     }
-                    SecondsRule {
+                    BrightnessRule {
                         visible: Theme.name === "negro" && !panel.low
-                        active: visible && panel.shown > 0 && clockCol.opacity > 0
                         Layout.alignment: Qt.AlignHCenter
                         Layout.bottomMargin: 14
                     }
@@ -376,10 +423,10 @@ PanelWindow {
                         text: Status.now.toLocaleDateString(Qt.locale("es_ES"), "dddd d 'de' MMMM")
                         font.family: Theme.textFont
                         font.weight: Theme.pick(Font.Medium, Font.Bold)
-                        font.pixelSize: Theme.hue(12, 15)
-                        font.capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase)
-                        font.letterSpacing: Theme.hue(3, 0)
-                        color: Theme.hue(Theme.sky, Theme.qsInk)
+                        font.pixelSize: Theme.thin ? 12 : Theme.pad ? 17 : 15
+                        font.capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase
+                        font.letterSpacing: Theme.thin ? 3 : 0
+                        color: Theme.pad ? "#b8ffffff" : Theme.hue(Theme.sky, Theme.qsInk)
                     }
                 }
                 // narrow: the hour over the minutes
@@ -396,7 +443,7 @@ PanelWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: Qt.formatDateTime(Status.now, modelData)
                             font.family: Theme.textFont
-                            font.weight: Theme.hue(Font.Thin, Theme.pick(Font.Medium, Font.Bold))
+                            font.weight: Theme.pad ? Font.DemiBold : Theme.hue(Font.Thin, Theme.pick(Font.Medium, Font.Bold))
                             font.pixelSize: panel.low ? 52 : 60
                             color: modelData === "mm" ? Theme.hue(Theme.sky, Theme.qsInk) : Theme.qsInk
                         }
@@ -423,8 +470,8 @@ PanelWindow {
                             // open, the right one points back
                             rotation: arrow.modelData < 0 ? 180 : 180 * soundPanel.e
                             ShapePath {
-                                strokeWidth: Theme.hue(1.75, Theme.pick(3, 5)); capStyle: Theme.pick(ShapePath.RoundCap, ShapePath.SquareCap); joinStyle: Theme.pick(ShapePath.RoundJoin, ShapePath.MiterJoin)
-                                strokeColor: Theme.hue(Theme.orange, Theme.pick("#b3ffffff", Theme.ink))
+                                strokeWidth: Theme.pad ? 2.5 : Theme.hue(1.75, Theme.pick(3, 5)); capStyle: Theme.pick(ShapePath.RoundCap, ShapePath.SquareCap); joinStyle: Theme.pick(ShapePath.RoundJoin, ShapePath.MiterJoin)
+                                strokeColor: Theme.pad ? "#8cffffff" : Theme.hue(Theme.orange, Theme.pick("#b3ffffff", Theme.ink))
                                 fillColor: "transparent"
                                 startX: 3; startY: 3
                                 PathLine { x: 13; y: 13 }
@@ -615,7 +662,7 @@ PanelWindow {
             QuickTile {
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: Theme.hue(on ? 16 : height / 2, Theme.r(24))
+                radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24))
                 iconSize: 32
                 icon: "usb-bold"
                 label: "USB"; line: "usb"
@@ -629,12 +676,12 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.wifiButton = wifiTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: Theme.hue(on ? 16 : height / 2, Theme.r(24))
+                radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24))
                 iconSize: 32
                 kind: "white"
                 glyph: Component {
                     WifiIcon {
-                        thin: Theme.mango
+                        thin: Theme.thin
                         implicitWidth: 40; implicitHeight: 40
                         powered: Status.wifiPowered
                         bars: Status.wifiBars()
@@ -653,12 +700,12 @@ PanelWindow {
                 id: cellTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: Theme.hue(on ? 16 : height / 2, Theme.r(24))
+                radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24))
                 iconSize: 32
                 kind: "white"
                 glyph: Component {
                     CellIcon {
-                        thin: Theme.mango
+                        thin: Theme.thin
                         implicitWidth: 40; implicitHeight: 40
                         powered: Status.cellOn
                         bars: Status.cellBars()
@@ -677,7 +724,7 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.tsButton = tsTile
                 ratio: panel.tileRatio
                 stretch: panel.stretch / 4
-                radius: Theme.hue(on ? 16 : height / 2, Theme.r(24))
+                radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24))
                 iconSize: 32
                 kind: "vpn"
                 glyph: Component {
@@ -696,7 +743,7 @@ PanelWindow {
             }
         }
         property Component torch: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8
                 id: torchTile
                 icon: "flashlight-bold"; label: "Linterna"; line: "flashlight_on"
                 available: Torch.available
@@ -710,10 +757,10 @@ PanelWindow {
             }
         }
         property Component bt: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8
                 id: btTile
                 kind: "white"
-                glyph: Component { BtIcon { thin: Theme.mango; implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: btTile.ink } }
+                glyph: Component { BtIcon { thin: Theme.thin; implicitWidth: 40; implicitHeight: 40; powered: Status.btOn; color: btTile.ink } }
                 label: "Bluetooth"
                 active: Status.btOn
                 onTapped: Status.setBluetooth(!Status.btOn)
@@ -722,22 +769,22 @@ PanelWindow {
                 onMovableChanged: if (movable) panel.btButton = btTile
             }
         }
-        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; line: "translate"
+        property Component translate: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8; icon: "translate-bold"; label: "Traductor"; line: "translate"
                 onTapped: { panel.close(); Translator.screen() }          // the screen, translated in its place
                 holdable: true
                 onHeld: { panel.close(); Translator.openApp("") } } }
         property Component rotation: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8
                 id: rotTile
-                glyph: Component { RotateIcon { thin: Theme.mango; implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: rotTile.ink } }
+                glyph: Component { RotateIcon { thin: Theme.thin; implicitWidth: 40; implicitHeight: 40; powered: !Status.rotationLocked; color: rotTile.ink } }
                 label: "Rotación"
                 active: !Status.rotationLocked
                 onTapped: Status.setRotationLocked(!Status.rotationLocked)
             }
         }
-        property Component alarm: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8; icon: "alarm-bold"; label: "Alarma"; line: "alarm"; available: false } }
+        property Component alarm: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8; icon: "alarm-bold"; label: "Alarma"; line: "alarm"; available: false } }
         property Component record: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8
                 icon: "record-bold"; label: "Grabar"; line: "radio_button_checked"
                 active: Recorder.active
                 onTapped: {
@@ -747,27 +794,27 @@ PanelWindow {
             }
         }
         property Component mic: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8
                 id: micTile
-                glyph: Component { MicIcon { thin: Theme.mango; implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: micTile.ink } }
+                glyph: Component { MicIcon { thin: Theme.thin; implicitWidth: 40; implicitHeight: 40; powered: !Status.micMuted; color: micTile.ink } }
                 label: "Micro"
                 available: Status.source !== null
                 active: !Status.micMuted
                 onTapped: Status.setMicMuted(!Status.micMuted)
             }
         }
-        property Component qr: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8; icon: "qr-bold"; label: "QR"; line: "qr_code_2"; available: false } }
+        property Component qr: Component { QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8; icon: "qr-bold"; label: "QR"; line: "qr_code_2"; available: false } }
         property Component awake: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8
                 id: awakeTile
-                glyph: Component { CupIcon { thin: Theme.mango; implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: awakeTile.ink } }
+                glyph: Component { CupIcon { thin: Theme.thin; implicitWidth: 40; implicitHeight: 40; powered: KeepAwake.on; color: awakeTile.ink } }
                 label: "Pantalla encendida"
                 active: KeepAwake.on
                 onTapped: KeepAwake.set(!KeepAwake.on)
             }
         }
         property Component charge: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8
                 id: chargeTile
                 glyph: Component { BarGlyph { text: "\u{F0081}"; font.pixelSize: 40; color: chargeTile.ink } }
                 label: "Carga hasta el 80 %"; line: "battery_5_bar"
@@ -776,7 +823,7 @@ PanelWindow {
             }
         }
         property Component tor: Component {
-            QuickTile { ratio: panel.tileRatio; radius: Theme.hue(on ? 16 : height / 2, Theme.r(24)); iconSize: 32; stretch: panel.stretch / 8
+            QuickTile { ratio: panel.tileRatio; radius: Theme.r(Theme.hue(on && Theme.side ? 16 : height / 2, 24)); iconSize: 32; stretch: panel.stretch / 8
                 id: torTile
                 kind: "vpn"
                 glyph: Component { TorIcon { connecting: Tor.connecting; on: Tor.on; color: torTile.ink } }
@@ -796,7 +843,7 @@ PanelWindow {
         width: panel.cardWidth - 28
         height: 60
         y: panel.height - Theme.navHeight - 14 - height + 30 * (1 - panel.p1)
-        visible: panel.shown > 0
+        visible: panel.shown > 0 && panel.solo === ""
         opacity: panel.p1 * (1 - Math.min(1, panel.subE * 1.6)) * (panel.low ? 1 - panel.more : 1)
         readonly property bool ready: panel.p1 >= 0.9 && !panel.subShown
         QuickDrag { panel: panel; enabled: !panel.subShown }
@@ -804,7 +851,7 @@ PanelWindow {
             id: powerButton
             opacity: Math.max(0, 1 - powerMenu.e * 4)     // it becomes its panel
             square: true
-            radius: Theme.hue(height / 2, Theme.r(18))
+            radius: Theme.r(Theme.hue(height / 2, 18))
             anchors.right: parent.right
             size: 60
             ready: lastRow.ready
@@ -814,19 +861,19 @@ PanelWindow {
         QuickRound {
             id: photoButton
             square: true
-            radius: Theme.hue(height / 2, Theme.r(18))
+            radius: Theme.r(Theme.hue(height / 2, 18))
             anchors { right: powerButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
             size: 50
             dark: true
             opacity: Math.max(0, 1 - profilePanel.e * 4) * (1 - hyprPanel.e)
             ready: lastRow.ready
             onTapped: profilePanel.open()
-            ProfilePhoto { anchors { fill: parent; margins: Theme.hue(5, 7) } radius: Theme.hue(height / 2, Theme.r(4)) }
+            ProfilePhoto { anchors { fill: parent; margins: Theme.hue(5, 7) } radius: Theme.r(Theme.hue(height / 2, 4)) }
         }
         QuickRound {
             id: fetchBar
             square: true
-            radius: Theme.hue(height / 2, Theme.r(18))
+            radius: Theme.r(Theme.hue(height / 2, 18))
             opacity: Math.max(0, 1 - fetchPanel.e * 4) * (1 - hyprPanel.e)
             anchors.verticalCenter: parent.verticalCenter
             size: 50
@@ -848,7 +895,7 @@ PanelWindow {
     // back to the bar when the clock makes way for something
     BarIcons {
         id: barIcons
-        visible: panel.shown > 0
+        visible: panel.shown > 0 && panel.solo === ""
         numberK: panel.p1
         readonly property real barX: Theme.barIconsX + Theme.barPillPad
         readonly property real barY: (Theme.barHeight + Theme.barTop - height) / 2
@@ -862,9 +909,10 @@ PanelWindow {
     WifiPanel {
         z: 1        // over the settings, which open it too
         id: wifiPanel
-        toX: sheet.x
-        toW: panel.cardWidth
-        toY: typing ? Theme.barHeight + 4 : Theme.barHeight + 4 + panel.square + panel.gap     // under the clock
+        topY: panel.solo !== "" ? panel.soloY : toY
+        toX: panel.subX
+        toW: panel.subW
+        toY: panel.solo !== "" ? (typing ? panel.soloY : panel.soloTop(targetH)) : typing ? Theme.barHeight + 4 : Theme.barHeight + 4 + panel.square + panel.gap     // under the clock
         corner: panel.corner
         square: true
         tileW: panel.tileW
@@ -874,9 +922,10 @@ PanelWindow {
     BtPanel {
         z: 1
         id: btPanel
-        toX: sheet.x
-        toW: panel.cardWidth
-        toY: typing ? Theme.barHeight + 4 : Theme.barHeight + 4 + panel.square + panel.gap
+        topY: panel.solo !== "" ? panel.soloY : toY
+        toX: panel.subX
+        toW: panel.subW
+        toY: panel.solo !== "" ? (typing ? panel.soloY : panel.soloTop(targetH)) : typing ? Theme.barHeight + 4 : Theme.barHeight + 4 + panel.square + panel.gap
         corner: panel.corner
         square: true
         tileW: panel.tileW
@@ -885,9 +934,10 @@ PanelWindow {
     TailscalePanel {
         z: 1
         id: tsPanel
-        toX: sheet.x
-        toW: panel.cardWidth
-        toY: Theme.barHeight + 4 + panel.square + panel.gap
+        topY: panel.solo !== "" ? panel.soloY : toY
+        toX: panel.subX
+        toW: panel.subW
+        toY: panel.solo !== "" ? panel.soloTop(targetH) : Theme.barHeight + 4 + panel.square + panel.gap
         corner: panel.corner
         square: true
         tileW: panel.tileW
@@ -895,14 +945,14 @@ PanelWindow {
     }
     SettingsPanel {
         id: hyprPanel
-        toX: sheet.x
-        toW: panel.cardWidth
+        toX: panel.subX
+        toW: panel.subW
         // under the clock; on its side there is no height for both: over it
-        toBottom: panel.low ? panel.height - 14 : lastRow.y - 12
-        toY: topLimit
+        toBottom: panel.solo !== "" ? panel.height - Theme.navHeight - 10 : panel.low ? panel.height - 14 : lastRow.y - 12
+        toY: panel.solo !== "" ? panel.soloTop(targetH) : topLimit
         square: true
         corner: panel.corner
-        topLimit: Theme.barHeight + 4 + (panel.low ? 0 : panel.square + panel.gap)
+        topLimit: panel.solo !== "" ? panel.soloY : Theme.barHeight + 4 + (panel.low ? 0 : panel.square + panel.gap)
         facts: fetchPanel.rows
         cover: Math.max(wifiPanel.e, btPanel.e, tsPanel.e, profilePanel.e)
         onAsk: (what, from) => {
@@ -936,9 +986,12 @@ PanelWindow {
     ProfilePanel { id: profilePanel; button: photoButton; square: true; pass: (x, y) => panel.rowTap(x, y); boxX: lastRow.x; boxWidth: powerButton.x - 12; onLeave: panel.close() }
     PowerMenu {
         id: powerMenu
-        button: powerButton
+        button: panel.solo !== "" ? soloSpot : powerButton
+        level: panel.solo !== ""
+        boxX: panel.solo === "" ? -1 : panel.soloX
+        toLeft: true
         square: true
-        pass: (x, y) => panel.rowTap(x, y)
+        pass: (x, y) => panel.solo === "" && panel.rowTap(x, y)
         onChosen: key => {
             panel.close()
             if (key === "lock") Status.lock()
@@ -966,6 +1019,6 @@ PanelWindow {
         z: Theme.neo ? -1 : 100
         // not while it slides in
         opacity: Math.max(0, Math.min(1, (panel.p1 - 0.9) * 10))
-        visible: panel.shown > 0
+        visible: panel.shown > 0 && panel.solo === ""
     }
 }

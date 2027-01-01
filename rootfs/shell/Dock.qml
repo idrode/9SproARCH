@@ -272,10 +272,10 @@ PanelWindow {
         width: root.plateWidth(root.count)
         Behavior on width { enabled: root.hosting; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         radius: Theme.r(Theme.dockRadius)
-        color: Theme.pick("#000000", Theme.dockBack)    // the island's black, no border
-        border { width: Theme.line(0); color: Theme.ink }
+        color: Theme.name === "negro" ? Theme.frost : Theme.pick("#000000", Theme.dockBack)
+        border { width: Theme.neo ? Theme.line(0) : 1; color: Theme.neo ? Theme.ink : Theme.sd(Theme.sLine, Theme.name === "negro" ? "#2effffff" : "transparent") }
         HardShadow { off: 5 }
-        Corners { anchors.fill: parent; radius: plate.radius; on: Theme.name === "negro" }
+        Corners { anchors.fill: parent; radius: plate.radius; on: false }
 
         // The window onto the row: inside the plate's margins, where its round
         // corners do not reach the icons.
@@ -379,7 +379,7 @@ PanelWindow {
                             anchors.fill: parent
                             visible: extra.plus
                             radius: Theme.r(width * 0.2237)
-                            color: Theme.pick("#1c1c1e", Theme.white)
+                            color: Theme.name === "negro" ? Theme.iconLow : Theme.pick("#1c1c1e", Theme.white)
                             border { width: Theme.line(1); color: Theme.edge("#26ffffff") }
                             Icon { anchors.centerIn: parent; text: "add"; font.pixelSize: 34; color: Theme.fg }
                         }

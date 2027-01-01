@@ -8,7 +8,7 @@ Item {
     id: cs
     property real radius: 24        // of what they hold
     property real gap: 3            // how far out of it
-    property bool on: Theme.mango   // the dock's are always there
+    property bool on: false      // off since negro is iPad-like (2027-01-01)
     Repeater {
         model: cs.on ? 4 : 0
         Shape {

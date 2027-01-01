@@ -24,5 +24,5 @@ Rectangle {
     Block { x: -50; y: root.height * 0.27; width: 260; height: 120; color: Theme.mint; rotation: -8 }
     Block { x: root.width * 0.30; y: root.height * 0.46; width: 230; height: 150; color: Theme.cyan; rotation: 4 }
     Block { x: root.width * 0.70; y: root.height * 0.62; width: 220; height: 110; color: Theme.white; rotation: -14 }
-    Block { x: root.width * 0.07; y: root.height * 0.70; width: 90; height: 90; color: Theme.magenta; rotation: 9 }
+    Block { x: root.width * 0.07; y: root.height * 0.70; width: 90; height: 90; color: Theme.neoOrange; rotation: 9 }
 }

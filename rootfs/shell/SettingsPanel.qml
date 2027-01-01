@@ -44,7 +44,7 @@ Item {
     property bool square: false
     property real toY: 80
     property real corner: 6
-    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 26) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.flat ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 26) : Math.min(n, 6) : Theme.r(n) }
 
     // ── the style ───────────────────────────────────────────────────────
     QtObject {
@@ -61,11 +61,11 @@ Item {
         readonly property color textDim:       Theme.win("#b4b4ba", Theme.pick("#a6a6ab", Theme.qsMuted))
         readonly property color outline:       Theme.win("#8e8e93", Theme.pick("#8e8e93", "#000000"))
         readonly property color badge:         Theme.hue("transparent", Theme.win("#2effffff", Theme.pick("#3a3a3c", Theme.qsAction)))      // round icons
-        readonly property color slide:         Theme.hue(Theme.orange, Theme.win("#00ffb7", Theme.pick(Theme.qsMint, Theme.qsAccent)))
+        readonly property color slide:         Theme.hue(Theme.pad ? Theme.sky : Theme.orange, Theme.win("#00ffb7", Theme.pick(Theme.qsMint, Theme.qsAccent)))
         readonly property color primaryText:   Theme.qsMintText
-        readonly property int outer: hp.rad(24)     // corners of a group, and between its rows
-        readonly property int inner: hp.rad(8)
-        readonly property int gap: Theme.pick(4, -3)      // neo: the rows share their black line
+        readonly property int outer: hp.rad(Theme.pad ? 26 : 24)     // corners of a group, and between its rows
+        readonly property int inner: Theme.pad ? 0 : hp.rad(8)
+        readonly property int gap: Theme.pad ? 0 : Theme.pick(4, -3)      // neo: the rows share their black line
         readonly property var spatial: [0.42, 1.67, 0.21, 0.9, 1, 1]     // a little bounce
         readonly property var effects: [0.34, 0.8, 0.34, 1, 1, 1]
         readonly property string font: Theme.font
@@ -180,7 +180,7 @@ Item {
         case "devices":  return Status.btDevice ? Status.btDevice.name : Status.btOn ? "Bluetooth activado" : "Bluetooth apagado"
         case "screen":   return "Brillo al " + Math.round(Status.brightness * 100) + " % · " + Math.round(HyprSettings.num("hz", 120)) + " Hz"
         case "sound":    return Silence.on ? "En silencio por el interruptor lateral" : "Multimedia al " + Math.round(Sounds.level("media") * 100) + " %"
-        case "style":    return Theme.name === "neo" ? "Neobrutalista" : Theme.name === "tarjeta" ? "Tarjetas" : "Negro"
+        case "style":    return Theme.name === "neo" ? "Neobrutalista" : Theme.side ? "Noctara" : Theme.name === "tarjeta" ? "Tarjetas" : "Negro"
         case "battery":  return Status.batteryPct + " %" + (Status.charging ? " · cargando" : "")
         case "storage":  return disk ? size(disk.used) + " usados de " + size(disk.size) : "Espacio usado y libre"
         case "security": return fingers > 0 ? "Bloqueo y " + (fingers === 1 ? "1 huella" : fingers + " huellas") : "Bloqueo del teléfono"
@@ -282,7 +282,7 @@ Item {
             color: Theme.qsShadow
             opacity: hp.e
         }
-        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: hp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : m3.surface
+        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: hp.square ? Theme.hue(Theme.slabTop, Theme.pick("#f2000000", Theme.white)) : m3.surface
                     border { width: hp.square ? Theme.line(1) : Theme.line(1); color: hp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.edge("#333333") } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
@@ -642,6 +642,7 @@ Item {
         }
         ThemeChoice { key: "negro"; title: "Negro"; hint: "Negro OLED, con cian, naranja y blanco en el panel rápido" }
         ThemeChoice { key: "neo"; title: "Neobrutalista"; hint: "Esquinas cuadradas, sombras duras, cian, blanco y negro" }
+        ThemeChoice { key: "noctara"; title: "Noctara"; hint: "Gris claro y azul, con detalles naranjas, sombras duras y una barra que se despliega con la flecha" }
         ThemeChoice { key: "tarjeta"; title: "Tarjetas"; hint: "Negro, con esquinas redondas y menta en el panel rápido" }
         Item { implicitHeight: 1 }
     } }
@@ -759,14 +760,14 @@ Item {
     component Title: Text {
         anchors.verticalCenter: parent.verticalCenter
         color: m3.text
-        font { family: m3.font; pixelSize: Theme.hue(17, 26); weight: Font.Medium; capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) }
+        font { family: m3.font; pixelSize: Theme.pad ? 28 : Theme.hue(17, 26); weight: Theme.pad ? Font.Bold : Font.Medium; capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 3 : 0 }
     }
     component Section: Text {
         Layout.leftMargin: 8
         Layout.topMargin: 16
         Layout.bottomMargin: 10
-        color: m3.primaryText
-        font { family: m3.font; pixelSize: Theme.hue(12, 14); weight: Font.Medium; capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(2, 0) }
+        color: Theme.pad ? m3.textDim : m3.primaryText
+        font { family: m3.font; pixelSize: Theme.pad ? 15 : Theme.hue(12, 14); weight: Theme.pad ? Font.DemiBold : Font.Medium; capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 2 : 0 }
     }
 
     // Rows joined in a block: big corners outside, small ones between them.
@@ -794,9 +795,9 @@ Item {
         readonly property color bg: color       // a panel can grow out of it
         Layout.fillWidth: true
         radius: m3.outer
-        topLeftRadius: first || pressed ? m3.outer : m3.inner
+        topLeftRadius: first || pressed && !Theme.pad ? m3.outer : m3.inner
         topRightRadius: topLeftRadius
-        bottomLeftRadius: last || pressed ? m3.outer : m3.inner
+        bottomLeftRadius: last || pressed && !Theme.pad ? m3.outer : m3.inner
         bottomRightRadius: bottomLeftRadius
         Behavior on topLeftRadius { Spatial {} }
         Behavior on bottomLeftRadius { Spatial {} }
@@ -828,7 +829,9 @@ Item {
                 rowRise.restart()
             }
         }
-        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
+        border { width: Theme.pad ? 0 : Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
+        property real ruleAt: 20        // where the line over it begins: under the texts
+        Rectangle { visible: Theme.pad && !row.first; x: row.ruleAt; width: parent.width - x; height: 1; color: Theme.hair }
         Behavior on color { Fade {} }
     }
     component Bar: Rectangle {
@@ -845,6 +848,7 @@ Item {
     // Nothing to touch: a name with its value at the right, or under it
     component InfoRow: Row_ {
         id: inf
+        ruleAt: icon !== "" ? 70 : 20
         property var value: ""
         property bool wrap: false
         property string icon
@@ -907,13 +911,14 @@ Item {
         property bool plain: false      // it does something, no page behind
         signal clicked()
         property string kind: "dark"
-        implicitHeight: photo ? 88 : 74
+        implicitHeight: photo ? 88 : Theme.pad ? 64 : 74
+        ruleAt: Theme.pad ? 68 : 76
         dim: enabled || !plain ? 1 : 0.55
         pressed: navTap.pressed
         Badge {
             id: badge
             anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-            size: nav.photo ? 62 : 48
+            size: nav.photo ? 62 : Theme.pad ? 40 : 48
             k: nav.k
             pressed: navTap.pressed
             kind: nav.key !== "" ? hp.kindOf(nav.key) : nav.kind
@@ -948,42 +953,45 @@ Item {
         signal toggled(bool v)
         signal opened()
         onToggled: v => { if (option !== "") HyprSettings.set(option, v) }
-        implicitHeight: hint === "" && !marked ? 60 : 74
+        implicitHeight: hint === "" && !marked ? (Theme.pad ? 54 : 60) : Theme.pad ? 64 : 74
+        ruleAt: marked ? 68 : 20
         pressed: swTap.pressed
         Badge {
             id: swBadge
             visible: sw.marked
             anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-            size: 48
+            size: Theme.pad ? 40 : 48
             icon: sw.icon; glyph: sw.glyph
             kind: sw.on ? sw.kind : "dark"
             k: sw.k
             pressed: swTap.pressed
         }
         Texts {
-            anchors { left: parent.left; leftMargin: sw.marked ? 76 : 20; right: swTrack.left; rightMargin: sw.more ? 28 : 16; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: sw.marked ? (Theme.pad ? 68 : 76) : 20; right: swTrack.left; rightMargin: sw.more ? 28 : 16; verticalCenter: parent.verticalCenter }
             title: sw.title; hint: sw.hint
         }
         Rectangle {
             id: swTrack
             anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
-            width: 52; height: 32; radius: hp.rad(16)
+            width: Theme.pad ? 56 : 52; height: Theme.pad ? 30 : 32; radius: Theme.pad ? 15 : hp.rad(16)
             color: sw.on ? m3.primary : m3.track
-            border.width: Theme.neo ? 3 : sw.on ? 0 : Theme.hue(1, 2)
+            border.width: Theme.pad ? 0 : Theme.neo ? 3 : sw.on ? 0 : Theme.hue(1, 2)
             border.color: m3.outline
             Behavior on color { Fade {} }
             Rectangle {
-                property real size: swTap.pressed ? 28 : sw.on ? 24 : 16
-                property real centre: sw.on ? 36 : 16
+                property real size: Theme.pad ? 26 : swTap.pressed ? 28 : sw.on ? 24 : 16
+                readonly property real long: Theme.pad ? (swTap.pressed ? 40 : 34) : size     // a capsule, longer while held
+                property real centre: Theme.pad ? (sw.on ? 54 - long / 2 : 2 + long / 2) : sw.on ? 36 : 16
                 Behavior on size { Spatial {} }
                 Behavior on centre { Spatial {} }
-                width: size; height: size; radius: hp.rad(size / 2)
-                x: centre - size / 2
+                width: long; height: size; radius: hp.rad(size / 2)
+                x: centre - width / 2
                 anchors.verticalCenter: parent.verticalCenter
-                color: sw.on ? m3.primaryInk : m3.outline
+                color: Theme.pad ? "#ffffff" : sw.on ? m3.primaryInk : m3.outline
                 Behavior on color { Fade {} }
                 Icon {
                     anchors.centerIn: parent
+                    visible: !Theme.pad
                     text: "check"; font.pixelSize: 17; color: m3.primary
                     opacity: sw.on ? 1 : 0
                     scale: sw.on ? 1 : 0.4
@@ -1214,7 +1222,8 @@ Item {
         property string unit: ""
         property string icon            // with one, at its left
         property string kind: "mint"
-        readonly property real inset: icon !== "" ? 78 : 20
+        readonly property real inset: icon !== "" ? (Theme.pad ? 68 : 78) : 20
+        ruleAt: inset
         property real value: HyprSettings.num(option, min)
         signal moved(real v)
         signal released()
@@ -1225,7 +1234,7 @@ Item {
         Badge {
             visible: sl.icon !== ""
             anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-            size: 48
+            size: Theme.pad ? 40 : 48
             icon: sl.icon
             kind: Math.round(sl.frac * 100) > 0 ? sl.kind : "dark"
             k: sl.k
@@ -1251,20 +1260,20 @@ Item {
             readonly property real hx: sl.frac * Math.min(1, Math.max(0, sl.k)) * (width - 4)       // left of the handle's place
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, track.hx - 6); height: Theme.hue(4, 28)
+                width: Math.max(0, track.hx - (Theme.pad ? 0 : 6)); height: Theme.pad ? 6 : Theme.hue(4, 28)
                 visible: width > 2
                 topLeftRadius: Math.min(hp.rad(14), width / 2); bottomLeftRadius: topLeftRadius; topRightRadius: hp.rad(4); bottomRightRadius: topRightRadius
                 color: m3.slide
-                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
+                border { width: Theme.pad ? 0 : Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                x: track.hx + 10
-                width: Math.max(0, track.width - x); height: Theme.hue(4, 28)
+                x: track.hx + (Theme.pad ? 0 : 10)
+                width: Math.max(0, track.width - x); height: Theme.pad ? 6 : Theme.hue(4, 28)
                 visible: width > 2
                 topLeftRadius: hp.rad(4); bottomLeftRadius: topLeftRadius; topRightRadius: Math.min(hp.rad(14), width / 2); bottomRightRadius: topRightRadius
                 color: Theme.hue("#3dffffff", m3.secondary)
-                border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
+                border { width: Theme.pad ? 0 : Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                 Rectangle {
                     visible: parent.width > 18 && !Theme.mango
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
@@ -1274,10 +1283,10 @@ Item {
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                x: track.hx + 2 - width / 2
-                width: Theme.neo ? 6 : drag.sliding ? 2 : 4; height: Theme.hue(26, 42); radius: hp.rad(width / 2)
+                x: Theme.pad ? track.hx * (track.width - width) / Math.max(1, track.width - 4) : track.hx + 2 - width / 2
+                width: Theme.pad ? (drag.sliding ? 44 : 38) : Theme.neo ? 6 : drag.sliding ? 2 : 4; height: Theme.pad ? (drag.sliding ? 28 : 24) : Theme.hue(26, 42); radius: hp.rad(width / 2)
                 Behavior on width { Spatial {} }
-                color: Theme.edge(m3.primary)
+                color: Theme.pad ? "#ffffff" : Theme.edge(m3.primary)
             }
         }
         MouseArea {

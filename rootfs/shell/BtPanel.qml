@@ -43,7 +43,7 @@ Item {
     property bool square: false
     property real corner: 40
     readonly property int easeMs: 420
-    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.flat ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
 
     function openFrom(tile) {
         from = tile.mapToItem(bp, 0, 0, tile.width, tile.height)
@@ -255,7 +255,8 @@ Item {
     MouseArea { anchors.fill: parent; enabled: bp.isOpen; onClicked: bp.close() }
 
     readonly property real e: Math.max(0, Math.min(1, t))   // no overshoot for colours / fades
-    readonly property real maxH: height - toY - 24
+    property real topY: toY      // the highest it may go
+    readonly property real maxH: height - topY - 24
     property real targetH: Math.min(maxH, body.implicitHeight + 36)
     Behavior on targetH {
         enabled: bp.isOpen && !openAnim.running && !openEase.running
@@ -286,7 +287,7 @@ Item {
             anchors.fill: parent
             radius: box.radius
             border { width: bp.square ? Theme.line(1) : Theme.line(0); color: bp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.ink }
-            color: bp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
+            color: bp.square ? Theme.hue(Theme.slabTop, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
         }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
@@ -317,7 +318,7 @@ Item {
                         Layout.fillWidth: true
                         text: "Bluetooth"
                         color: Theme.qsInk
-                        font { family: Theme.textFont; pixelSize: Theme.hue(17, 22); weight: Theme.hue(Font.Normal, Font.DemiBold); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) }
+                        font { family: Theme.textFont; pixelSize: Theme.pad ? 26 : Theme.hue(17, 22); weight: Theme.pad ? Font.Bold : Theme.hue(Font.Normal, Font.DemiBold); capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 3 : 0 }
                     }
                     Rectangle {     // searching dot
                         visible: bp.scanning
@@ -331,16 +332,16 @@ Item {
                     }
                     Rectangle {     // on / off switch
                         visible: bp.adapter !== null
-                        implicitWidth: 52; implicitHeight: 30; radius: bp.rad(15)
+                        implicitWidth: Theme.pad ? 56 : 52; implicitHeight: 30; radius: bp.rad(15)
                         color: bp.powered ? Theme.qsMint : Theme.qsOff
-                        border.width: Theme.line(1)
+                        border.width: Theme.pad ? 0 : Theme.line(1)
                         border.color: Theme.edge(bp.powered ? Theme.qsMint : Theme.qsHairline)
                         Behavior on color { ColorAnimation { duration: 160 } }
                         Rectangle {
-                            width: 22; height: 22; radius: bp.rad(11)
-                            y: 4
-                            x: bp.powered ? parent.width - width - 4 : 4
-                            color: bp.powered ? Theme.qsMintInk : Theme.qsOffInk
+                            width: Theme.pad ? 34 : 22; height: Theme.pad ? 26 : 22; radius: bp.rad(height / 2)
+                            y: Theme.pad ? 2 : 4
+                            x: bp.powered ? parent.width - width - y : y
+                            color: Theme.pad ? "#ffffff" : bp.powered ? Theme.qsMintInk : Theme.qsOffInk
                             Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                         }
                         TapHandler { onTapped: Status.setBluetooth(!bp.powered) }
@@ -538,8 +539,8 @@ Item {
     component Section: Text {
         Layout.leftMargin: 4
         color: Theme.qsInkVariant
-        font { family: Theme.textFont; pixelSize: 11; weight: Font.Medium
-               letterSpacing: 1.4; capitalization: Font.AllUppercase }
+        font { family: Theme.textFont; pixelSize: Theme.pad ? 14 : 11; weight: Font.Medium
+               letterSpacing: Theme.pad ? 0 : 1.4; capitalization: Theme.pad ? Font.MixedCase : Font.AllUppercase }
     }
 
     component DeviceRow: ColumnLayout {
@@ -693,7 +694,7 @@ Item {
         Behavior on color { ColorAnimation { duration: 120 } }
         opacity: enabled ? 1 : 0.4
         border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
-        HardShadow { off: 4; visible: Theme.neo && pb.enabled && pb.tile }
+        HardShadow { off: 4; visible: Theme.hard && pb.enabled && pb.tile }
         scale: tap.pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
         Row {

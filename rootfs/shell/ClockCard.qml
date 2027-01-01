@@ -4,6 +4,8 @@
 // edge. It lives in the island's window, over it, so it needs none of its own;
 // while it is seen the bar's own pill is hidden (Theme.clockOpen) and this one
 // draws the clock.
+// "noctara", its bar unfolded: it comes out of the clock in that (SideBar.qml), to
+// the right, and is pushed back to the left.
 import QtQuick
 
 Item {
@@ -18,13 +20,15 @@ Item {
     readonly property bool shown: progress > 0.001 || dragging || wantOpen
     readonly property bool resting: !shown && !mass.running
     readonly property real p: Math.max(0, Math.min(1, progress))
-    readonly property real stretchPx: Math.max(0, progress - 1) * 220
+    readonly property bool onBar: Theme.side && Theme.sideK > 0.5 && Theme.sideClockH > 0
+    readonly property real stretchPx: onBar ? 0 : Math.max(0, progress - 1) * 220
     property alias hit: hit
     onAllowedChanged: if (!allowed) close()
 
     // the bar is another window: its pill goes only once this one is over it, and
     // is back before this one leaves, so it never blinks
     Binding { target: Theme; property: "clockOpen"; value: root.p > 0.04 }
+    Binding { target: Theme; property: "clockBeside"; value: root.shown && root.onBar }
 
     function open()   { opening(); wantOpen = true; mass.wake() }
     function close()  { wantOpen = false; if (progress > 0) mass.wake() }
@@ -32,7 +36,7 @@ Item {
     function holds(item, pos) { return card.contains(item.mapToItem(card, pos)) }
 
     // ── The finger ──────────────────────────────────────────────────────
-    readonly property real openDistance: Math.max(120, openHeight - Theme.islandDot)
+    readonly property real openDistance: onBar ? width - 16 - Theme.sideW : Math.max(120, openHeight - Theme.islandDot)
     property real _from: 0
     property real _lastDy: 0
     function soft(x, w) { return x <= -w ? 0 : x >= w ? x : (x + w) * (x + w) / (4 * w) }     // max(0, x), round at the corner
@@ -42,6 +46,7 @@ Item {
         dragging = true
         mass.wake()
     }
+    function along(t) { return onBar ? t.x : t.y }      // the way it opens
     function dragMove(dy) {
         _lastDy = dy
         const raw = soft(_from + dy - 6, 12) / openDistance
@@ -59,10 +64,15 @@ Item {
     readonly property real openHeight: page.implicitHeight + 36
     function mix(a, b) { return a + (b - a) * p }
     readonly property real pillY: Theme.barTop + (Theme.barHeight - Theme.barTop - Theme.islandDot) / 2
-    readonly property real gL: mix(Theme.clockX, 8) - stretchPx * 0.03
-    readonly property real gR: mix(Theme.clockX + Theme.clockW, width - 8) + stretchPx * 0.03
-    readonly property real gT: mix(pillY, 8)
-    readonly property real gB: gT + mix(Theme.islandDot, openHeight) + stretchPx
+    // level with the clock, as far as it fits; over the keyboard while the form is used
+    readonly property real openTop: !onBar ? 8 : Math.max(Theme.barHeight + 8,
+        Math.min(height - Theme.navHeight - 10 - (Events.editing && Status.keyboardShown ? 370 : 0) - openHeight,
+                 Theme.sideClockY + (Theme.sideClockH - openHeight) / 2))
+    onOpenTopChanged: if (shown) mass.wake()
+    readonly property real gL: mix(onBar ? Theme.sideW : Theme.clockX, 8 + Theme.sideW) - stretchPx * 0.03
+    readonly property real gR: mix(onBar ? Theme.sideW : Theme.clockX + Theme.clockW, width - 8) + stretchPx * 0.03
+    readonly property real gT: mix(onBar ? Theme.sideClockY : pillY, openTop)
+    readonly property real gB: gT + mix(onBar ? Theme.sideClockH : Theme.islandDot, openHeight) + stretchPx
     property real eL: 0; property real eR: 0; property real eT: 0; property real eB: 0    // as drawn
     onOpenHeightChanged: if (shown) mass.wake()
 
@@ -97,7 +107,7 @@ Item {
             lastP = root.progress
             const e = { eL: root.eL, eR: root.eR, eT: root.eT, eB: root.eB }
             for (let i = 0; i < n; i++) {
-                const thin = Math.max(-8, Math.min(14, v.eB * 0.007))
+                const thin = root.onBar ? 0 : Math.max(-8, Math.min(14, v.eB * 0.007))
                 pull(e, "eL", root.gL + thin, 30, 0.72, dt)
                 pull(e, "eR", root.gR - thin, 34, 0.68, dt)
                 pull(e, "eT", root.gT, 40, 0.9, dt)
@@ -119,7 +129,7 @@ Item {
     Item {
         id: hit
         x: 0; y: 0
-        width: root.allowed ? Theme.clockX + Theme.clockW + 8 : 0
+        width: root.allowed && !Theme.side ? Theme.clockX + Theme.clockW + 8 : 0
         height: root.allowed ? root.pillY + Theme.islandDot + 8 : 0
         TapHandler { enabled: root.allowed && !root.shown; onTapped: if (Date.now() - grip.ended > 150) root.open() }
         DragHandler {
@@ -134,18 +144,18 @@ Item {
         }
     }
 
-    HardShadow { parent: root; visible: Theme.neo && card.visible; x: card.x + 5; y: card.y + 5; width: card.width; height: card.height; z: 0 }
+    HardShadow { parent: root; visible: Theme.hard && card.visible; x: card.x + 5; y: card.y + 5; width: card.width; height: card.height; z: 0 }
     Rectangle {
         id: card
         visible: !root.resting
         x: root.eL
         y: root.eT
-        width: Math.max(20, root.eR - root.eL)
+        width: Math.max(root.onBar ? 0 : 20, root.eR - root.eL)
         height: Math.max(20, root.eB - root.eT)
         radius: Theme.r(root.mix(Theme.islandDot / 2, 40))
-        readonly property real dark: Math.max(0, 1 - 2 * root.p)      // the pill's colour, black as it opens
+        readonly property real dark: Theme.side || Theme.name === "negro" ? 1 : Math.max(0, 1 - 2 * root.p)      // the pill's colour; tarjeta: black as it opens
         color: Theme.neo ? Theme.qsPanel : Qt.rgba(Theme.barPill.r * dark, Theme.barPill.g * dark, Theme.barPill.b * dark, 1)
-        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Qt.rgba(1, 1, 1, 0.3 * root.p), Theme.ink) }
+        border { width: Theme.name === "negro" ? 1 : Theme.hue(1, Theme.line(0)); color: Theme.name === "negro" ? Theme.hair : Theme.hue(Qt.rgba(1, 1, 1, 0.3 * root.p), Theme.ink) }
         clip: true
 
         DragHandler {
@@ -153,21 +163,22 @@ Item {
             grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
                              | PointerHandler.ApprovesTakeOverByAnything
             target: null
-            xAxis.enabled: false
+            xAxis.enabled: root.onBar
+            yAxis.enabled: !root.onBar
             dragThreshold: 6
             onActiveChanged: active ? root.dragStart() : root.dragEnd()
-            onActiveTranslationChanged: if (active) root.dragMove(activeTranslation.y)
+            onActiveTranslationChanged: if (active) root.dragMove(root.along(activeTranslation))
         }
 
         ClockRow {
             x: Theme.barPillPad
             height: Theme.islandDot
             opacity: Math.max(0, 1 - root.p * 4)
-            visible: opacity > 0
+            visible: opacity > 0 && !root.onBar
         }
         DatePage {
             id: page
-            readonly property real full: root.width - 16
+            readonly property real full: root.width - 16 - Theme.sideW
             viewWidth: full - 36        // fixed: no reflow while it grows
             x: (card.width - width) / 2
             y: 18 + root.stretchPx / 2

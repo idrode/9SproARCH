@@ -37,7 +37,7 @@ GrowPanel {
                 property real k: 1
                 readonly property bool armed: pm.confirmKey === modelData.key
                 readonly property bool white: modelData.key === "lock"
-                readonly property color ink: Theme.mango && !armed ? (modelData.key === "off" ? Theme.orange : "#ffffff") : armed || white ? "#101012" : Theme.qsRowInk
+                readonly property color ink: Theme.mango && !armed ? (modelData.key === "off" ? Theme.orange : Theme.tone("#ffffff")) : armed || white ? "#101012" : Theme.qsRowInk
                 width: keys.room * (pm.confirmKey === "" ? 1 / 3 : armed ? 0.44 : 0.28)
                 Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
                 height: 88
@@ -48,7 +48,7 @@ GrowPanel {
                 Rectangle {
                     id: face
                     anchors.fill: parent
-                    radius: Theme.mango ? (opt.armed ? 22 : height / 2) : Theme.r(tap.pressed ? 44 : opt.armed ? 24 : 30)
+                    radius: Theme.r(Theme.mango ? (opt.armed ? 22 : height / 2) : (tap.pressed ? 44 : opt.armed ? 24 : 30))
                     Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                     color: opt.armed ? Theme.qsArmed : opt.white && !Theme.mango ? (tap.pressed ? Theme.qsWhitePress : Theme.qsWhite)
                          : tap.pressed ? Theme.qsRowPress : Theme.qsRow

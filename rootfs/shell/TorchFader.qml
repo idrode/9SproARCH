@@ -48,9 +48,9 @@ Item {
         // no room below (a low row, the screen on its side): it moves up
         y: root.from.y - Math.max(0, root.from.y + root.tall + 12 - root.height) * Math.min(1, root.e)
         radius: Theme.r(Math.min(width, height) / 2)
-        color: Theme.mango ? Theme.slab : Theme.glass ? "#2a2a2c" : Theme.qsOff
+        color: Theme.mango ? Theme.slabTop : Theme.glass ? "#2a2a2c" : Theme.qsOff
         border { width: Theme.line(1); color: Theme.edge(Theme.qsHairline) }
-        HardShadow { off: 5; visible: Theme.neo }
+        HardShadow { off: 5; visible: Theme.hard }
 
         Rectangle {
             id: lit

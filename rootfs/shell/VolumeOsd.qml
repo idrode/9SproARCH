@@ -82,7 +82,7 @@ PanelWindow {
     Item { id: none; width: 0; height: 0 }
 
     readonly property color mint: "#00ffb7"
-    readonly property bool lines: Theme.name === "negro"        // its colours, here also with the panel closed
+    readonly property bool lines: Theme.name === "negro" || Theme.side        // its colours, here also with the panel closed
 
     // everything slides in from the right edge
     Item {
@@ -109,7 +109,7 @@ PanelWindow {
             Rectangle {     // the black body
                 anchors.fill: parent
                 radius: root.lines ? width / 2 : Theme.r(30)
-                color: root.lines ? Theme.slab : Theme.pick("#e6000000", Theme.qsPanel)
+                color: root.lines ? Theme.frost : Theme.pick("#e6000000", Theme.qsPanel)
                 border.width: Theme.line(1)
                 border.color: root.lines ? Theme.hair : Theme.edge("#333333")
                 HardShadow { off: 5 }
@@ -177,7 +177,7 @@ PanelWindow {
                 muted: root.muted
                 tintOnMute: false
                 thin: root.lines
-                iconColor: root.lines && root.muted ? "#ffffff" : "#000000"
+                iconColor: root.lines && root.muted ? Theme.tone("#ffffff") : "#000000"
                 muteColor: root.lines ? Theme.orange : "#000000"
             }
 

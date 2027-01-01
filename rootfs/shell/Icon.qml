@@ -2,6 +2,7 @@
 import QtQuick
 
 Text {
+    renderType: Theme.pad ? Text.NativeRendering : Text.QtRendering     // solid ones show cuts otherwise
     property bool filled: true
     font.family: Theme.icons
     font.pixelSize: Theme.barIcon

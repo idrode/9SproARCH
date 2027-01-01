@@ -146,10 +146,10 @@ Scope {
     }
 
     // ── The grid ────────────────────────────────────────────────────────
-    readonly property int marginX: 12
+    readonly property real marginX: 12 + Theme.sideW       // on the left; 12 on the right (noctara: beside its bar)
     readonly property bool wide: sw > sh                         // on its side
     readonly property int cols: wide ? wideCols : uprightCols
-    readonly property real cellW: (sw - 2 * marginX) / cols
+    readonly property real cellW: (sw - marginX - 12) / cols
     readonly property int cellH: wide ? 106 : 118                // on its side: three rows
     readonly property int top: Theme.barHeight + (wide ? 36 : 50)              // room for "Quitar" above
     readonly property int bottomRoom: Theme.navHeight + Theme.dockMargin + Theme.dockHeight + (wide ? 0 : 8)
@@ -165,6 +165,9 @@ Scope {
     }
     readonly property int iconSize: Theme.homeIcon               // 76
     readonly property int tileSize: iconSize                     // a folder: as big as an app
+    readonly property color folderBack: Theme.name === "negro" ? Theme.frost : Theme.pick("#000000", Theme.dockBack)
+    readonly property int folderLine: Theme.name === "negro" ? 1 : Theme.line(0)
+    readonly property color folderEdge: Theme.name === "negro" ? Theme.hair : Theme.ink
     readonly property int miniIcon: 32                           // 2 x 32 + 4: 4 px of tile round them
 
     // where the icon of one of these desktop ids is, for minimising into it
@@ -697,19 +700,19 @@ Scope {
         Rectangle {
             id: removeZone
             x: root.marginX; y: Theme.barHeight + 4
-            width: parent.width - 2 * root.marginX; height: root.top - Theme.barHeight - 12
+            width: parent.width - root.marginX - 12; height: root.top - Theme.barHeight - 12
             radius: Theme.r(height / 2)
             readonly property bool hot: (root.carrying && root.inRemoveZone(DockApps.x, DockApps.y))
                                       || (folderDrag.on && root.inRemoveZone(folderDrag.x, folderDrag.y))
-            color: hot ? Theme.pick("#ff3b30", Theme.magenta) : Theme.pick("#000000", Theme.white)
+            color: hot ? Theme.pick("#ff3b30", Theme.neoOrange) : Theme.pick("#000000", Theme.white)
             border.width: Theme.line(0); border.color: Theme.ink
             opacity: root.removing ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             Row {
                 anchors.centerIn: parent
                 spacing: 8
-                Icon { text: "close"; font.pixelSize: 20; color: Theme.pick("#ffffff", Theme.ink) }
-                Label { text: "Quitar"; font.pixelSize: 15; color: Theme.pick("#ffffff", Theme.ink) }
+                Icon { text: "close"; font.pixelSize: 20; color: Theme.onWall }
+                Label { text: "Quitar"; font.pixelSize: 15; color: Theme.onWall }
             }
         }
 
@@ -744,7 +747,7 @@ Scope {
                     readonly property real near: Math.max(0, 1 - Math.abs(index - root.scroll))
                     width: 7 + 11 * near; height: 7
                     radius: Theme.r(3.5)
-                    color: Theme.pick("#ffffff", Theme.ink)
+                    color: Theme.onWall
                     opacity: 0.45 + 0.55 * near
                 }
             }
@@ -757,7 +760,7 @@ Scope {
             x: side > 0 ? parent.width - width : 0
             y: root.top; width: 7; height: root.rows * root.cellH
             radius: Theme.r(3.5)
-            color: Theme.pick("#ffffff", Theme.ink)
+            color: Theme.onWall
             opacity: now !== 0 ? 0.6 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
         }
@@ -883,15 +886,15 @@ Scope {
                     scale: cell.target ? 1.15 : tap.pressed && !tap.swiped ? 0.9 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 }
-                // a folder: black like the dock and the island
+                // a folder: as the dock and the island
                 Rectangle {
                     id: tile
                     visible: cell.isFolder
                     x: (parent.width - width) / 2; y: 10
                     width: root.tileSize; height: width
                     radius: Theme.r(width * 0.2237)
-                    color: cell.target ? Theme.pick("#26262a", Theme.mint) : Theme.pick("#000000", Theme.dockBack)
-                    border.width: Theme.line(0); border.color: Theme.ink
+                    color: cell.target ? (Theme.name === "negro" ? Qt.lighter(Theme.frost, 1.6) : Theme.pick("#26262a", Theme.mint)) : root.folderBack
+                    border.width: root.folderLine; border.color: root.folderEdge
                     opacity: cell.outOfTile ? 0 : 1
                     scale: cell.target ? 1.15 : tap.pressed && !tap.swiped ? 0.92 : 1
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
@@ -942,7 +945,7 @@ Scope {
                     elide: Text.ElideRight
                     text: cell.isFolder ? cell.modelData.folder.title : (cell.entry ? cell.entry.name : "")
                     font.pixelSize: 11
-                    color: Theme.pick("#ffffff", Theme.ink)
+                    color: Theme.onWall
                     style: Theme.neo ? Text.Normal : Text.Raised
                     styleColor: "#99000000"
                     opacity: cell.outOfTile ? 0 : 1
@@ -1038,8 +1041,8 @@ Scope {
             x: folderDrag.x - width / 2; y: folderDrag.y - height / 2
             scale: 1.12
             radius: Theme.r(width * 0.2237)
-            color: Theme.pick("#000000", Theme.dockBack)
-            border.width: Theme.line(0); border.color: Theme.ink
+            color: root.folderBack
+            border.width: root.folderLine; border.color: root.folderEdge
             HardShadow { off: 4 }
             Grid {
                 anchors.centerIn: parent
@@ -1115,7 +1118,7 @@ Scope {
             text: root.folderItem && root.folderItem.folder ? root.folderItem.folder.title : ""
             font.pixelSize: 24
             font.weight: Font.DemiBold
-            color: Theme.pick("#ffffff", Theme.ink)
+            color: Theme.onWall
             opacity: root.opened >= 0 ? Math.max(0, (big.pc - 0.4) / 0.6) : 0
         }
 
@@ -1130,8 +1133,8 @@ Scope {
             scale: root.tileSize / width + (1 - root.tileSize / width) * big.p
             opacity: big.folderSeen ? 1 : 0
             radius: Theme.r(34)
-            color: Theme.pick("#000000", Theme.white)
-            border.width: Theme.line(0); border.color: Theme.ink
+            color: Theme.name === "negro" ? Theme.frost : Theme.pick("#000000", Theme.white)
+            border.width: root.folderLine; border.color: root.folderEdge
             HardShadow { off: 6 }
             MouseArea { anchors.fill: parent; enabled: big.folderSeen; onClicked: root.menu = null }
         }

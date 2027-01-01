@@ -32,7 +32,7 @@ Item {
                 icon: page.rows.length ? "notifications_active" : "notifications"; kind: page.rows.length ? "mint" : "dark" }
         Column {
             anchors { left: bell.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
-            Label { text: "Avisos"; font { pixelSize: Theme.hue(17, 24); weight: Theme.hue(Font.Normal, Font.Medium); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) } }
+            Label { text: "Avisos"; font { pixelSize: Theme.pad ? 26 : Theme.hue(17, 24); weight: Theme.pad ? Font.Bold : Theme.hue(Font.Normal, Font.Medium); capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 3 : 0 } }
             Label { visible: page.rows.length > 0; text: page.rows.length + " sin leer"
                     font { pixelSize: 13; weight: Font.Normal } color: Theme.qsMuted }
         }

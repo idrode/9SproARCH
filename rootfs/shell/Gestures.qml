@@ -54,6 +54,17 @@ PanelWindow {
         item: bottomZone
         Region { item: leftZone }
         Region { item: rightZone }
+        Region { item: root.suspended ? null : pullZone }
+    }
+
+    // The bar, right of the island: pulls the quick settings down. Here and not
+    // in their own window, which is not there while they are closed.
+    Item {
+        id: pullZone
+        anchors { top: parent.top; right: parent.right }
+        width: parent.width - Theme.islandRight(parent.width)
+        height: Status.islandOpen ? 0 : Status.barHidden ? Theme.edgePull : Theme.barHeight + 6
+        QuickDrag { panel: root.panel }
     }
 
     // ── Actions ─────────────────────────────────────────────────────────
@@ -169,8 +180,7 @@ PanelWindow {
 
     Item {
         id: bottomZone
-        // Also with an app fullscreen: the bottom bar (NavBar.qml) keeps its
-        // room there, so it covers nothing of the app.
+        // Over the lowest strip of the app, which reaches the bottom (NavBar.qml).
         readonly property real side: 0
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: root.suspended ? 0 : Theme.navHeight
@@ -255,7 +265,9 @@ PanelWindow {
         }
     }
 
-    // The pill: follows the finger up a little, as feedback.
+    // The pill: follows the finger up a little, as feedback. Any app may be under
+    // it, light or dark: a thin edge of the opposite tone keeps it in sight;
+    // "negro": the grey of the dock, with no edge (user request).
     Rectangle {
         readonly property real lift: bottomZone.swiping ? Math.min(60, bottomZone.travel / 3) : 0
         // wider once the swipe is long enough for the overview
@@ -264,8 +276,15 @@ PanelWindow {
                : bottomZone.swiping && bottomZone.travel >= root.longDistance ? 190 : 110
         height: Theme.pick(4, 5)
         radius: Theme.r(2)
-        color: Theme.edge("#d0d0d0")
-        opacity: root.suspended ? 0 : 0.9
+        color: Theme.name === "negro" ? Theme.frost : Theme.sd(Theme.sOrange, Theme.pick("#d0d0d0", Theme.cyan))
+        Rectangle {
+            visible: Theme.name !== "negro"
+            z: -1
+            anchors { fill: parent; margins: Theme.neo ? -2 : -1 }
+            radius: Theme.r(3)
+            color: Theme.side ? "#b3ffffff" : Theme.neo ? Theme.ink : "#80000000"
+        }
+        opacity: root.suspended ? 0 : Theme.name === "negro" ? 1 : 0.9
         // scrubbing: it slides with the finger, so the sideways move shows
         x: bottomZone.scrubbing && bottomZone.swiping
            ? Math.max(8, Math.min(parent.width - width - 8, (parent.width - width) / 2 + bottomZone.dx))
@@ -290,7 +309,8 @@ PanelWindow {
         anchors { top: parent.top; bottom: parent.bottom
                   // ends well above the bottom: the bottom corners are the
                   // apps' toolbar buttons (Firefox's menu)
-                  topMargin: Theme.barHeight; bottomMargin: Theme.navHeight + root.edgeClear }
+                  topMargin: Theme.barHeight; bottomMargin: Theme.navHeight + root.edgeClear
+                                + (Status.keyboardShown ? 370 : 0) }      // this window is over the keyboard: not on its keys
         DragHandler {
             id: drag
             target: null
@@ -305,12 +325,14 @@ PanelWindow {
         property real lastPull: 0
     }
 
-    BackEdge { id: leftZone;  anchors.left: parent.left;   fromLeft: true }
+    BackEdge { id: leftZone;  anchors.left: parent.left; anchors.leftMargin: Theme.sideW; fromLeft: true }
     BackEdge { id: rightZone; anchors.right: parent.right; fromLeft: false }
 
     // The back membrane: a soft bulge that grows out of the edge under the
     // finger, stretches with resistance (rubber band) and, let go, springs
-    // back into the edge like the quick settings card. All black.
+    // back into the edge like the quick settings card. In the colour of the closed
+    // island. neo and noctara: a square slab with their line and hard shadow, and
+    // an arrow, lit once letting go does it.
     Repeater {
         model: [leftZone, rightZone]
         Shape {
@@ -348,12 +370,35 @@ PanelWindow {
             readonly property real d: Math.max(0, depth)
             readonly property real h: 170 + d * 2.2      // taller as it stretches
             readonly property real sx: edge.fromLeft ? 1 : -1
-            readonly property real x0: edge.fromLeft ? -2 : root.width + 2
+            readonly property real x0: edge.fromLeft ? Theme.sideW - 2 : root.width + 2
             function px(v) { return x0 + sx * v }
 
+            Item {
+                id: slab
+                visible: Theme.flat
+                x: mem.edge.fromLeft ? Theme.sideW : root.width - width
+                y: mem.cy - height / 2
+                width: mem.d; height: 116
+                HardShadow { off: 5 }
+                Rectangle {
+                    anchors.fill: parent
+                    color: Theme.barPill
+                    border { width: Theme.line(1); color: Theme.edge(Theme.sLine) }
+                }
+                Icon {
+                    anchors.centerIn: parent
+                    visible: mem.d > 26
+                    text: mem.edge.fromLeft ? "chevron_left" : "chevron_right"
+                    font.pixelSize: 30
+                    color: Theme.sd(Theme.sOrange, Theme.ink)
+                    opacity: mem.edge.pull > root.backDistance ? 1 : 0.35
+                    Behavior on opacity { NumberAnimation { duration: 100 } }
+                }
+            }
             ShapePath {
-                fillColor: "#000000"   // black, like the OLED around it
-                strokeColor: "transparent"   // all black, no outline
+                fillColor: Theme.flat ? "transparent" : Theme.barPill
+                strokeColor: Theme.flat ? "transparent" : "#4dffffff"      // as the cards: kitty has the same background
+                strokeWidth: 1
                 startX: mem.x0; startY: mem.cy - mem.h / 2
                 PathCubic {
                     control1X: mem.x0;               control1Y: mem.cy - mem.h * 0.22

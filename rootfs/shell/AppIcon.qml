@@ -5,7 +5,9 @@
 //    square: they fill the tile and are cropped to the iOS curve. So do ours
 //    drawn with their own background (hyperV, cARMera, Fondos).
 //  * Linux icons are mostly transparent glyphs (kitty, htop...): they get a
-//    light tile behind them and sit inset on it.
+//    light tile behind them and sit inset on it; in "negro" the tile is the grey of the
+//    quick settings' buttons, and our own icons come without their background (icons/negro/).
+//    Brand ones (Android, Wasap...) keep theirs.
 import Quickshell
 import QtQuick
 import QtQuick.Effects
@@ -15,24 +17,27 @@ Item {
 
     property string icon: ""
     readonly property real corner: Theme.r(width * 0.2237)
-    readonly property bool bleed: icon.indexOf("droidloom-") === 0 || ["hyperv", "carmera", "nx769j-fondos", "nx769j-telefono", "nx769j-mensajes", "nx769j-wasap", "rmtube", "traductor", "legcord", "lemon"].indexOf(icon) >= 0
-    readonly property url src: icon !== "" ? Quickshell.iconPath(icon, "application-x-executable") : ""
+    readonly property bool bleed: own !== "" || icon.indexOf("droidloom-") === 0 || ["hyperv", "carmera", "nx769j-fondos", "nx769j-telefono", "nx769j-mensajes", "nx769j-wasap", "rmtube", "traductor", "legcord", "lemon"].indexOf(icon) >= 0
+    readonly property bool grey: Theme.name === "negro"
+    readonly property string own: !grey ? "" : icon === "hyperv" ? "hyperv.png"
+        : ["nx769j-telefono", "nx769j-mensajes", "nx769j-fondos", "nx769j-github", "traductor", "lemon", "carmera"].indexOf(icon) >= 0 ? icon + ".svg" : ""
+    readonly property url src: own !== "" ? Qt.resolvedUrl("icons/negro/" + own) : icon !== "" ? Quickshell.iconPath(icon, "application-x-executable") : ""
 
     implicitWidth: 60
     implicitHeight: 60
     width: implicitWidth
     height: width
 
-    HardShadow { off: 4 }
+    HardShadow { off: root.width < 40 ? 2 : 4 }
 
     // tile behind glyph icons
     Rectangle {
         anchors.fill: parent
         radius: root.corner
-        visible: !root.bleed
+        visible: !root.bleed || root.own !== ""
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#ffffff" }
-            GradientStop { position: 1.0; color: Theme.pick("#d9dbe3", "#ffffff") }
+            GradientStop { position: 0.0; color: root.grey ? Theme.iconTop : "#ffffff" }
+            GradientStop { position: 1.0; color: root.grey ? Theme.iconLow : Theme.pick("#d9dbe3", "#ffffff") }
         }
     }
 

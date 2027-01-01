@@ -42,8 +42,8 @@ PanelWindow {
     readonly property bool expanded: progress > 0
     // where the sheet stops: the top edge of the windows (nx769j.lua: their
     // gaps_out below the bar's reserved room; none with the bar hidden)
-    readonly property real sheetTop: Math.round(Theme.barHeight * Status.barZoneP) + Theme.pick(6, 10)
-    readonly property real span: Math.max(1, height - sheetTop)   // what it travels
+    readonly property real sheetTop: Theme.side ? 0 : Math.round(Theme.barHeight * Status.barZoneP) + Theme.pick(6, 10)
+    readonly property real span: Math.max(1, (height > 100 ? height : screen.height) - sheetTop)   // what it travels
     property real gain: 1                       // sheet px per finger px
     NumberAnimation { id: openAnim; target: drawer; property: "progress"; to: 1
                       duration: 380; easing.type: Easing.OutCubic }
@@ -52,6 +52,7 @@ PanelWindow {
 
     function opening() {
         if (progress !== 0) return
+        if (Theme.side && Status.keyboardShown) Status.setKeyboard(false)      // it would be over the drawer there
         query.text = ""
         grid.positionViewAtBeginning()
         snapGaveUp = false
@@ -157,13 +158,18 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: Theme.side ? WlrLayer.Top : WlrLayer.Overlay      // noctara: under the strip's icons and line
     WlrLayershell.namespace: "nx769j-app-drawer"
     TouchLog { name: "nx769j-app-drawer" }   // press log (TouchLog.qml)
     // the search field needs the keys (the on-screen keyboard types into
     // the focused surface): only while open
     WlrLayershell.keyboardFocus: drawer.progress === 1 ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region { item: drawer.expanded ? whole : nothing }
+    // no window while closed (its buffers are some 60 MB), but for a little after
+    visible: expanded || dragging || snapLoader.active || linger.running
+    onExpandedChanged: if (expanded) linger.stop(); else linger.restart()
+    onDraggingChanged: if (!dragging && progress === 0) snapLoader.active = false
+    Timer { id: linger; interval: 10000 }
 
     Item { id: nothing; width: 0; height: 0 }
     Item { id: whole; anchors.fill: parent }
@@ -244,13 +250,14 @@ PanelWindow {
             y: -sheet.y
             width: drawer.width; height: drawer.height
             source: snapLoader.item
-            visible: drawer.snapReady && !Theme.neo
+            visible: drawer.snapReady
             autoPaddingEnabled: false
             blurEnabled: true
             blurMax: 64
             blur: 1
+            saturation: Theme.veilFade
         }
-        Rectangle { anchors.fill: parent; color: "#000000"; opacity: drawer.card ? 0.9 : 0.45; visible: !Theme.neo }
+        Rectangle { anchors.fill: parent; color: Theme.sd(Theme.sSurface, Theme.pick("#000000", Theme.white)); opacity: drawer.card ? 0.9 : Theme.sd(0.78, Theme.pick(0.45, Theme.veil)) }
     }
 
     // ── The apps ────────────────────────────────────────────────────────
@@ -274,7 +281,7 @@ PanelWindow {
     Item {
         id: content
         anchors.fill: parent
-        anchors.topMargin: drawer.sheetTop + 32
+        anchors.topMargin: drawer.sheetTop + (Theme.side ? Theme.barHeight + 14 : 32)
         // keep the grid above the keyboard while it is up
         anchors.bottomMargin: Status.keyboardShown ? drawer.keyboardHeight : Theme.navHeight
         visible: drawer.shown > 0
@@ -288,8 +295,8 @@ PanelWindow {
             width: Math.min(parent.width - 76, 720)       // in line with the icons' sides
             height: 46
             radius: Theme.r(23)
-            color: Theme.pick("#33ffffff", "#ffffff")
-            border.color: Theme.edge(query.activeFocus ? "#88ffffff" : "#22ffffff")
+            color: Theme.sd(Theme.sFill, Theme.pick("#33ffffff", "#ffffff"))
+            border.color: Theme.edge(Theme.tone(query.activeFocus ? "#88ffffff" : "#22ffffff"))
             border.width: Theme.line(1)
             HardShadow { off: 5 }
             Behavior on border.color { ColorAnimation { duration: Theme.animFast } }

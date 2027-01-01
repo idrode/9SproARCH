@@ -79,12 +79,12 @@ ColumnLayout {
             Text {
                 text: page.cap(page.sel.toLocaleDateString(page.loc, "dddd"))
                 color: Theme.qsMintText
-                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(14, 18); weight: Theme.hue(Font.Medium, Font.Bold); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) }
+                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(14, 18); weight: Theme.hue(Font.Medium, Font.Bold); capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 3 : 0 }
             }
             Text {
                 text: page.sel.toLocaleDateString(page.loc, "MMMM yyyy")
                 color: Theme.qsMuted
-                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(11, 15); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(2, 0) }
+                font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(11, 15); capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 2 : 0 }
             }
             Item { visible: Theme.mango; width: 1; height: 12 }
             Row {       // "negro": the month as a rule, a mark for each day
@@ -99,7 +99,7 @@ ColumnLayout {
                         readonly property bool here: index + 1 === monthRule.day
                         anchors.verticalCenter: parent.verticalCenter
                         width: 1.5; height: here ? 12 : (index + 1) % 7 === 0 ? 8 : 4; radius: 0.75
-                        color: here ? Theme.orange : index + 1 < monthRule.day ? Theme.sky : "#3dffffff"
+                        color: here ? Theme.orange : index + 1 < monthRule.day ? Theme.sky : Theme.tone("#3dffffff")
                     }
                 }
             }
@@ -129,7 +129,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     text: page.cap(new Date(month.year, month.mon, 1).toLocaleDateString(page.loc, "MMMM yyyy"))
                     color: Theme.fg
-                    font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(12, 14); weight: Theme.hue(Font.Medium, Font.Bold); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(2, 0) }
+                    font { family: Theme.hue(Theme.font, Theme.barFont); pixelSize: Theme.hue(12, 14); weight: Theme.hue(Font.Medium, Font.Bold); capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 2 : 0 }
                 }
                 Icon {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }

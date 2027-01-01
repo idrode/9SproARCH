@@ -50,7 +50,7 @@ Rectangle {
                               : kind === "white" || kind === "action" ? Theme.qsWhite
                               : kind === "vpn" ? Theme.qsVpnOn
                               : Theme.qsMint
-    readonly property color ink: Theme.glass ? (!available ? "#8a8a90" : on ? "#101012" : "#ffffff")
+    readonly property color ink: Theme.glass ? (!available ? "#8a8a90" : on ? "#101012" : Theme.tone("#ffffff"))
                                : armed ? Theme.qsMintInk
                                : !on ? (available ? Theme.qsOffInk : Theme.pick(Theme.qsOffInk, "#808080"))
                                : kind === "white" || kind === "action" ? Theme.qsWhiteInk
@@ -64,13 +64,13 @@ Rectangle {
     property real roundness: on ? 0.32 : 0.5
     Behavior on roundness { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
     radius: Theme.r(Math.min(width, height) * roundness)
-    color: Theme.mango && !on && tap.pressed && available ? "#29ffffff" : Theme.glass ? (tap.pressed ? Qt.lighter(bg, 1.25) : bg) : tap.pressed && available && !Theme.neo ? Qt.lighter(bg, 1.35) : bg
+    color: Theme.mango && !on && tap.pressed && available ? Theme.tone("#29ffffff") : Theme.glass ? (tap.pressed ? Qt.lighter(bg, 1.25) : bg) : tap.pressed && available && !Theme.neo ? Qt.lighter(bg, 1.35) : bg
     border.width: Theme.mango ? (on ? 0 : 1) : Theme.glass ? 0 : Theme.line(1)
     GlassEdge { sunken: tap.pressed; drop: 3; shadow: "#000000" }
     border.color: Theme.edge(edge)
     // neo: pressed, it sinks onto its shadow
-    readonly property real sunk: Theme.neo && tap.pressed && !tap.lifted && available ? 4 : 0
-    HardShadow { off: 5 - tile.sunk; visible: Theme.neo && tile.available }
+    readonly property real sunk: Theme.hard && tap.pressed && !tap.lifted && available ? 4 : 0
+    HardShadow { off: 5 - tile.sunk; visible: Theme.hard && tile.available }
     transform: Translate { x: tile.sunk; y: tile.sunk }
     // the shape says it too: a pill while off, squarer when on
     Behavior on radius { enabled: Theme.mango && tile.stretch === 0; NumberAnimation { duration: 320; easing.type: Easing.OutBack } }

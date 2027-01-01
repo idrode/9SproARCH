@@ -68,7 +68,7 @@ Scope {
         Rectangle {
             anchors.fill: parent
             radius: Theme.r(width / 2)
-            color: Theme.pick(Theme.tileOn, Theme.magenta)
+            color: Theme.pick(Theme.tileOn, Theme.neoOrange)
             Rectangle {
                 width: parent.width / 2
                 height: parent.height / 2

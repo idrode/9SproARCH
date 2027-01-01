@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Fondos: three sheets in a pile, the upper one blue; after a picture the user chose. -->
+<defs>
+<linearGradient id="b" gradientUnits="userSpaceOnUse" x1="28" y1="0" x2="419" y2="0"><stop offset="0" stop-color="#3381ff"/><stop offset="1" stop-color="#2aa0ff"/></linearGradient>
+</defs>
+
+<g transform="translate(256 256) scale(.93) translate(-223.5 -223.5)" fill="none" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#fff">
+<path d="M112 248L28 272L223.5 342L315 309.500M342 299.500L419 272L335 248"/>
+<path d="M112 192.500L28 216L223.500 286L419 216L335 192.500"/>
+</g>
+<path d="M223.500 104.500L419 160L223.500 230L28 160Z" stroke="url(#b)"/>
+</g>
+</svg>

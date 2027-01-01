@@ -46,7 +46,7 @@ Item {
     property bool square: false
     property real corner: 40
     readonly property int easeMs: 420
-    function rad(n) { return Theme.neo ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
+    function rad(n) { return Theme.flat ? 0 : square ? Theme.glass ? Math.min(n, Theme.mango ? 24 : 18) : Math.min(n, 6) : Theme.r(n) }
 
     function openFrom(tile) {
         from = tile.mapToItem(tp, 0, 0, tile.width, tile.height)
@@ -182,7 +182,8 @@ Item {
     MouseArea { anchors.fill: parent; enabled: tp.isOpen; onClicked: tp.close() }
 
     readonly property real e: Math.max(0, Math.min(1, t))   // no overshoot for colours / fades
-    readonly property real maxH: height - toY - 24
+    property real topY: toY      // the highest it may go
+    readonly property real maxH: height - topY - 24
     property real targetH: Math.min(maxH, body.implicitHeight + 36)
     Behavior on targetH {
         enabled: tp.isOpen && !openAnim.running && !openEase.running
@@ -207,7 +208,7 @@ Item {
             color: Theme.qsShadow
             opacity: tp.e
         }
-        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: tp.square ? Theme.hue(Theme.slab, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
+        Rectangle { id: bg; GlassEdge {} anchors.fill: parent; radius: box.radius; color: tp.square ? Theme.hue(Theme.slabTop, Theme.pick("#f2000000", Theme.white)) : Theme.qsPanel
                     border { width: tp.square ? Theme.line(1) : Theme.line(0); color: tp.square ? Theme.hue(Theme.hair, Theme.edge("transparent")) : Theme.ink } }
         Rectangle {             // the button's own colour, fading out as it grows
             anchors.fill: parent
@@ -236,7 +237,7 @@ Item {
                         Layout.fillWidth: true
                         text: "Tailscale"
                         color: Theme.qsInk
-                        font { family: Theme.textFont; pixelSize: Theme.hue(17, 22); weight: Theme.hue(Font.Normal, Font.DemiBold); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(3, 0) }
+                        font { family: Theme.textFont; pixelSize: Theme.pad ? 26 : Theme.hue(17, 22); weight: Theme.pad ? Font.Bold : Theme.hue(Font.Normal, Font.DemiBold); capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 3 : 0 }
                     }
                     Switch {
                         on: tp.up || Status.tailscaleConnecting
@@ -368,8 +369,8 @@ Item {
     component Section: Text {
         Layout.leftMargin: 4
         color: Theme.qsInkVariant
-        font { family: Theme.textFont; pixelSize: 11; weight: Font.Medium
-               letterSpacing: 1.4; capitalization: Font.AllUppercase }
+        font { family: Theme.textFont; pixelSize: Theme.pad ? 14 : 11; weight: Font.Medium
+               letterSpacing: Theme.pad ? 0 : 1.4; capitalization: Theme.pad ? Font.MixedCase : Font.AllUppercase }
     }
     component Note: Text {
         Layout.fillWidth: true
@@ -381,16 +382,16 @@ Item {
     component Switch: Rectangle {
         id: sw
         property bool on: false
-        implicitWidth: 52; implicitHeight: 30; radius: tp.rad(15)
+        implicitWidth: Theme.pad ? 56 : 52; implicitHeight: 30; radius: tp.rad(15)
         color: on ? Theme.qsMint : Theme.qsOff
-        border.width: Theme.line(1)
+        border.width: Theme.pad ? 0 : Theme.line(1)
         border.color: Theme.edge(on ? Theme.qsMint : Theme.qsHairline)
         Behavior on color { ColorAnimation { duration: 160 } }
         Rectangle {
-            width: 22; height: 22; radius: tp.rad(11)
-            y: 4
-            x: sw.on ? parent.width - width - 4 : 4
-            color: sw.on ? Theme.qsMintInk : Theme.qsOffInk
+            width: Theme.pad ? 34 : 22; height: Theme.pad ? 26 : 22; radius: tp.rad(height / 2)
+            y: Theme.pad ? 2 : 4
+            x: sw.on ? parent.width - width - y : y
+            color: Theme.pad ? "#ffffff" : sw.on ? Theme.qsMintInk : Theme.qsOffInk
             Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         }
     }

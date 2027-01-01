@@ -77,7 +77,7 @@ Item {
                         height: visible ? 24 : 0
                         verticalAlignment: Text.AlignVCenter
                         text: Math.round(fader.frac * 100)
-                        color: fader.held ? Theme.pick(Theme.qsAccent, Theme.magentaText) : Theme.qsInk
+                        color: fader.held ? Theme.pick(Theme.qsAccent, Theme.neoOrangeText) : Theme.qsInk
                         scale: fader.held ? 1.3 : 1
                         Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
                         font { family: Theme.font; pixelSize: 15; weight: Font.Medium }
@@ -88,11 +88,11 @@ Item {
                                   left: parent.left; right: parent.right }
                         radius: Theme.hue(width / 2, Theme.r(24))
                         color: Theme.hue("transparent", Theme.win("#24ffffff", Theme.qsTrack))
-                        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
+                        border { width: Theme.pad ? 0 : Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                         readonly property real foot: 60       // the icon's squircle: the level starts at its top
                         readonly property real travel: height - foot
                         Repeater {         // "negro": a faint scale, one mark each 10 %
-                            model: Theme.mango ? 9 : 0
+                            model: Theme.thin ? 9 : 0
                             Rectangle {
                                 required property int index
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -103,15 +103,15 @@ Item {
                         }
                         Rectangle {        // grows out of the foot
                             // "negro": a shape of its own inside the line of the track
-                            readonly property real inset: Theme.hue(5, 0)
+                            readonly property real inset: Theme.thin ? 5 : 0
                             visible: fader.on || !Theme.mango
                             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: inset }
                             height: -2 * inset + Math.max(0, Math.min(track.height, track.foot + track.travel * fader.frac * fader.k))
                             Behavior on height { enabled: !drag.pressed && !rise.running; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                            radius: Theme.mango ? (fader.held ? 14 : width / 2) : Theme.r(24)
+                            radius: Theme.r(Theme.mango ? (fader.held && !Theme.pad ? 14 : width / 2) : 24)
                             Behavior on radius { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                             color: !fader.on ? Theme.win("#24ffffff", Theme.qsRow) : fader.modelData.kind === "media" ? Theme.pick(Theme.qsMint, Theme.mint) : Theme.qsWhite
-                            border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
+                            border { width: Theme.pad ? 0 : Theme.hue(1, Theme.line(0)); color: Theme.hue(Theme.hair, Theme.ink) }
                             Behavior on color { ColorAnimation { duration: 180 } }
                             Rectangle {     // the grip
                                 visible: fader.on && !Theme.mango
@@ -127,7 +127,7 @@ Item {
                             renderType: Text.NativeRendering      // as in Badge.qml
                             color: fader.on ? "#101012" : Theme.qsInk
                             scale: (0.4 + 0.6 * fader.k) * (fader.held ? 1.12 : 1)
-                            font { family: Theme.icons; pixelSize: Theme.hue(28, 32); variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(fader.on ? 400 : 300, 700), "opsz": 24 }) }
+                            font { family: Theme.icons; pixelSize: Theme.hue(28, 32); variableAxes: ({ "FILL": Theme.thin ? 0 : 1, "wght": Theme.thin ? (fader.on ? 400 : 300) : Theme.pad ? 500 : 700, "opsz": 24 }) }
                         }
                     }
                     MouseArea {

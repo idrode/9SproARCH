@@ -20,7 +20,7 @@ Column {
         property string value
         property string unit
         property string under
-        property color ink: "#ffffff"
+        property color ink: Theme.tone("#ffffff")
         width: (lines.view.viewWidth - 2) / 3
         spacing: 2
         Cap { anchors.horizontalCenter: parent.horizontalCenter; text: fig.cap }
@@ -35,7 +35,7 @@ Column {
     component Hairline: Rectangle { width: 1; height: 56; anchors.verticalCenter: parent.verticalCenter; color: Theme.hair }
     function gb(mb) { return (mb / 1024).toFixed(1).replace(".", ",") }
 
-    Cap { text: "Sistema"; color: "#ffffff"; leftPadding: 4; font { pixelSize: 17; weight: Font.Normal; letterSpacing: 3 } }
+    Cap { text: "Sistema"; color: Theme.tone("#ffffff"); leftPadding: 4; font { pixelSize: 17; weight: Font.Normal; letterSpacing: 3 } }
     Row {
         Figure { cap: "CPU"; value: lines.view.st ? Math.round(lines.view.st.cpuPercent) : ""; unit: "%"
                  ink: Theme.cpuLine(lines.view.st ? lines.view.st.cpuPercent : 0); under: lines.view.st && lines.view.st.coreUsage.length ? lines.view.st.coreUsage.length + " núcleos" : "" }
@@ -47,7 +47,7 @@ Column {
                  under: !lines.view.st ? "" : lines.view.st.swapTotalMB > 0 ? "de " + lines.gb(lines.view.st.swapTotalMB) : "sin swap" }
     }
     Rectangle {
-        width: parent.width; height: 64; radius: 24
+        width: parent.width; height: 64; radius: Theme.r(24)
         color: "transparent"
         border { width: 1; color: Theme.hair }
         Row {
@@ -59,7 +59,7 @@ Column {
                     width: (lines.view.viewWidth - 24) / 3
                     spacing: 4
                     Cap { anchors.horizontalCenter: parent.horizontalCenter; text: modelData[0]; font.pixelSize: 10 }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData[1]; color: "#ffffff"; font { family: Theme.font; pixelSize: 15 } }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData[1]; color: Theme.tone("#ffffff"); font { family: Theme.font; pixelSize: 15 } }
                 }
             }
         }
@@ -71,13 +71,13 @@ Column {
             Rectangle {
                 required property int index
                 readonly property var proc: lines.view.st && lines.view.st.topProcs[index] || null
-                width: (lines.view.viewWidth - 16) / 3; height: 40; radius: 20
+                width: (lines.view.viewWidth - 16) / 3; height: 40; radius: Theme.r(20)
                 color: "transparent"
                 border { width: 1; color: Theme.hair }
                 Text {
                     anchors { left: parent.left; leftMargin: 14; right: pct.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     text: parent.proc ? parent.proc.name : ""; elide: Text.ElideRight; textFormat: Text.PlainText
-                    color: "#ffffff"; font { family: Theme.font; pixelSize: 13 }
+                    color: Theme.tone("#ffffff"); font { family: Theme.font; pixelSize: 13 }
                 }
                 Text {
                     id: pct

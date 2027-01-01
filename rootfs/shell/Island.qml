@@ -5,7 +5,8 @@
 // into the card (`progress`), on the page seen last. Let go as a capsule it
 // stays so (`stays`), also after opening and closing the card, until it is
 // pushed back (to the left or up) into the circle.
-// Over the lock screen it stays a capsule in the centre. It is meant to become a control centre for
+// Over the lock screen it is the same circle in the same place, so nothing moves on unlocking; there only
+// with a notice or a song (`lockNews`). It is meant to become a control centre for
 // the open apps; for now it opens into a black card with the system view of
 // the laptop's island (SysHtopView: an htop-like header, text only) and the
 // notices, GitHub and wallpapers (the calendar opens from the clock: ClockCard.qml). More panels go into the card's column; `mode` picks the one
@@ -18,7 +19,7 @@
 // Pulled past open it stretches downwards like a rubber band; let go, it
 // goes on to open (with a little bounce) or closed, with the speed it had. Open, a drag up anywhere (card or screen)
 // closes it the same way. A tap opens it, a tap outside closes it.
-// With a song playing in Lemon (Media.qml) the circle shows its cover (the
+// With a song playing in Lemon (Media.qml) the circle shows a sample that keeps changing shape (Spectrum.qml; the
 // capsule, the title too), and a tap grows it only a little, into a small player
 // (`mini`, MiniPlayer.qml); a pull down still opens the whole card.
 // (Quick settings live in QuickPanel.qml, pulled from the bar's right part.)
@@ -47,8 +48,23 @@ PanelWindow {
     // nx769j-lock (IPC "island lock"); only the compositor can unset it.
     property bool locked: false
     property int unlockedPage: 0
+    // Unlocking (IPC "island leaving", from nx769j-greeter as it starts to blur):
+    // with the bar hidden it goes, as in the session, before
+    // that is seen. Only the look: `locked` still says what it may do.
+    property bool leaving: false
+    readonly property bool lockLook: locked && !leaving
+    // Locked, it is there only with something to say: a notice (those NotifPage
+    // lists there) or the song. Else it fades away, and comes back on unlocking
+    readonly property bool lockNews: Media.shown || Notifs.list.values.some(n => !Notifs.isCall(n) && !(n.hints && n.hints["x-nx769j-updates"]))
+    readonly property bool lockEmpty: lockLook && !lockNews && !expanded
+    property real lockK: lockEmpty ? 0 : 1
+    Behavior on lockK { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    function leave() { if (locked) { close(); leaving = true; leaveEnd.restart() } }
+    Timer { id: leaveEnd; interval: 5000; onTriggered: root.leaving = false }     // still locked: it went wrong
     onLockedChanged: {
         close()
+        leaving = false
+        if (locked) stays = false       // back from the lock screen as a circle
         if (locked) { unlockedPage = page; page = 0 } else page = unlockedPage
     }
     Process {
@@ -77,8 +93,8 @@ PanelWindow {
     }
     Binding { target: Media; property: "held"; value: root.miniOpen }
     Binding { target: Theme; property: "islandCard"; value: root.cardOpen || clock.shown }
-    Binding { target: Theme; property: "islandEnd"; value: root.locked || root.eR < 40 ? Theme.islandMid + Theme.islandDot / 2 : root.eR }
-    Binding { target: Theme; property: "islandStart"; value: root.locked || root.eR < 40 ? Theme.islandMid - Theme.islandDot / 2 : root.eL }
+    Binding { target: Theme; property: "islandEnd"; value: root.eR < 40 ? Theme.islandMid + Theme.islandDot / 2 : root.eR }
+    Binding { target: Theme; property: "islandStart"; value: root.eR < 40 ? Theme.islandMid - Theme.islandDot / 2 : root.eL }
     Connections {
         target: Media
         function onShownChanged() { if (!Media.shown) root.closeMini() }    // Lemon closed
@@ -100,7 +116,7 @@ PanelWindow {
     property bool wantOpen: false
     property bool stays: false          // at rest: a long capsule, not the circle
     onStaysChanged: mass.wake()
-    Binding { target: Theme; property: "islandStays"; value: root.stays && !root.locked }
+    Binding { target: Theme; property: "islandStays"; value: root.stays }
     property real eL: 0; property real eR: 0; property real eT: 0; property real eB: 0    // the edges as drawn
     onGLChanged: mass.wake()
     onGRChanged: mass.wake()
@@ -188,7 +204,7 @@ PanelWindow {
     // The animated value lives in Status (barShow), shared with the bar.
     readonly property real showP: Status.barShow
     // the open card is never scaled
-    readonly property real showK: expanded || locked ? 1 : Math.max(showP, bell)
+    readonly property real showK: expanded || lockLook ? 1 : Math.max(showP, bell)
 
     // the side switch was moved (Silence.qml): the closed capsule shows the
     // bell for a moment, also with the bar hidden
@@ -234,8 +250,8 @@ PanelWindow {
     // max(0, x), but round at the corner: one shape flows into the next
     function soft(x, w) { return x <= -w ? 0 : x >= w ? x : (x + w) * (x + w) / (4 * w) }
     function dragStart() {
-        // the small player and the lock screen have no circle to come from
-        if (miniOpen || locked || progress > 0.001) pill = 1
+        // the small player has no circle to come from
+        if (miniOpen || progress > 0.001) pill = 1
         // the way done so far, in px: circle to capsule, then to the card
         _from = pill * pillPull + Math.min(1, progress) * openDistance
         _way = _from
@@ -251,7 +267,7 @@ PanelWindow {
         const way = _from + dy + side
         _way = way
         _peak = Math.max(_peak, way)
-        if (!miniOpen && !locked) pill = stays ? Math.max(0, Math.min(1, way / pillPull)) : Math.max(0, 1 - soft(1 - way / pillPull, 0.25))
+        if (!miniOpen) pill = stays ? Math.max(0, Math.min(1, way / pillPull)) : Math.max(0, 1 - soft(1 - way / pillPull, 0.25))
         const raw = soft(way - pillPull, 34) / openDistance
         if (raw <= 1) { progress = Math.max(0, raw); return }
         const over = raw - 1            // rubber band past open
@@ -266,7 +282,7 @@ PanelWindow {
             // pulled down past the capsule: the card, unless it was being
             // taken back; else it stays a capsule, or goes back to the circle
             if (_way > pillPull + 40 && _peak - _way < 40) { open(); return }
-            stays = _way > pillPull * (stays ? 0.7 : 0.5)
+            stays = !locked && !Theme.side && _way > pillPull * (stays ? 0.7 : 0.5)
             close()
         }
         else if (_lastDy > 0) progress > 0.15 ? open() : close()
@@ -285,7 +301,7 @@ PanelWindow {
     // capsuleHit, not capsule: Region maps the item to the scene with its
     // transforms, and the capsule's show / hide Scale is not a geometry
     // change, so the region taken while it was small stayed small.
-    mask: Region { item: root.expanded ? scrim : (Status.barHidden && !root.locked ? noInput : capsuleHit)
+    mask: Region { item: root.expanded ? scrim : (root.lockEmpty || (Status.barHidden || root.onBar) && !root.locked ? noInput : capsuleHit)
                    Region { item: clock.hit } }
     Item { id: noInput; width: 0; height: 0 }
     // Closed, the finger goes to this one, a bit bigger than the circle.
@@ -293,8 +309,9 @@ PanelWindow {
     Item {
         id: capsuleHit
         z: 1
-        x: capsule.x - 8; y: 0
-        width: capsule.width + 16; height: capsule.y + capsule.height + 8
+        readonly property bool line: Theme.side && !root.locked
+        x: line ? root.lineX - width / 2 : capsule.x - 8; y: 0
+        width: line ? 110 : capsule.width + 16; height: line ? Theme.barHeight + 6 : capsule.y + capsule.height + 8
         // letting go of a drag over the capsule also came as a tap
         TapHandler { enabled: !root.expanded
                      onTapped: if (Date.now() - gripDrag.ended > 150) { Media.shown ? root.openMini() : root.open() }
@@ -308,7 +325,7 @@ PanelWindow {
             dragThreshold: 6
             grabPermissions: PointerHandler.CanTakeOverFromAnything
             onActiveChanged: {
-                if (active) { fromCircle = !root.locked; root.dragStart() }
+                if (active) { fromCircle = true; root.dragStart() }
                 else { ended = Date.now(); root.dragEnd(); fromCircle = false }
             }
             onActiveTranslationChanged: if (active) root.dragMove(activeTranslation.y, fromCircle ? activeTranslation.x : 0)
@@ -363,21 +380,25 @@ PanelWindow {
             enabled: clock.shown ? clock.wantOpen : root.cardOpen && !gripDrag.active
             grabPermissions: root.dragGrab
             target: null
-            xAxis.enabled: false
+            xAxis.enabled: clock.shown && clock.onBar
+            yAxis.enabled: !(clock.shown && clock.onBar)
             dragThreshold: 8
             onActiveChanged: { const o = clock.shown ? clock : root; active ? o.dragStart() : o.dragEnd() }
-            onActiveTranslationChanged: if (active) (clock.shown ? clock : root).dragMove(activeTranslation.y)
+            onActiveTranslationChanged: if (active) clock.shown ? clock.dragMove(clock.along(activeTranslation)) : root.dragMove(activeTranslation.y)
         }
     }
 
     // ── The capsule ─────────────────────────────────────────────────────
 
-    readonly property int cardWidth: width - 16
+    readonly property int cardWidth: width - 16 - Theme.sideW      // noctara: beside its bar
     // closed: size and place in Theme (islandWidth / Height / Shift)
     readonly property int compactHeight: Theme.islandHeight
-    readonly property int compactShift: Theme.islandShift
     // the capsule. "negro": short, but for a song or a price
-    readonly property bool bare: Theme.name === "negro" && !Media.shown && !Crypto.inIsland
+    // "noctara": no circle, only a line (sideLine) in the top strip; with the bar
+    // unfolded on the left the line is in it, and the card comes out from there
+    readonly property bool onBar: Theme.side && Theme.sideK > 0.5
+    readonly property real lineX: (Theme.sideWidth + Theme.barIconsX) / 2
+    readonly property bool bare: (Theme.name === "negro" || Theme.side) && !Media.shown && !Crypto.inIsland
     readonly property int restWidth: bare ? Theme.islandShort : Theme.islandWidth
     property real pillWidth: restWidth
     Behavior on pillWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
@@ -385,16 +406,16 @@ PanelWindow {
     property real priced: Crypto.inIsland && !Media.shown ? 1 : 0
     Behavior on priced { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
     // how much of a capsule it is
-    readonly property real shape: locked ? 1 : Math.max(pill, bell, priced)
+    readonly property real shape: Math.max(pill, bell, priced)
     property real restMid: Theme.islandMid
     Behavior on restMid { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-    readonly property real compactWidth: locked ? pillWidth
-        : Theme.islandDot + Math.max((Theme.islandLong - Theme.islandDot) * pill,
+    readonly property real compactWidth:
+        Theme.islandDot + Math.max((Theme.islandLong - Theme.islandDot) * pill,
                                      (Math.min(pillWidth, Theme.islandLong) - Theme.islandDot) * Math.max(bell, priced))
     readonly property real compactH: Theme.islandDot + (compactHeight - Theme.islandDot) * shape
     // it grows to both sides: the clock and the icons make way (StatusBar.qml)
-    readonly property real compactX: locked ? width / 2 + compactShift : restMid
-    readonly property real compactY: Theme.barTop + (Theme.barHeight - Theme.barTop - compactH) / 2
+    readonly property real compactX: Theme.side ? (lockLook ? width / 2 : onBar ? 3 + compactWidth / 2 : lineX) : restMid
+    readonly property real compactY: Theme.side ? (onBar && !lockLook ? Theme.sideLineY : lockLook ? 6 : -2) : Theme.barTop + (Theme.barHeight - Theme.barTop - compactH) / 2
     readonly property real openHeight: card.implicitHeight + 36
     function mix(a, b) { return a + (b - a) * root.p }
     // what the card grows from: the capsule or the small player
@@ -403,19 +424,19 @@ PanelWindow {
 
     // where the edges go (mass)
     readonly property real gW: mix(base(compactWidth, cardWidth), cardWidth) + stretchPx * 0.06
-    readonly property real gMid: mix(base(compactX, width / 2), width / 2)
+    readonly property real gMid: mix(base(compactX, (width + Theme.sideW) / 2), (width + Theme.sideW) / 2)
     readonly property real gL: gMid - gW / 2
     readonly property real gR: gMid + gW / 2
     readonly property real gT: mix(base(compactY, 8), 8)
     readonly property real gB: gT + mix(base(compactH, miniHeight), openHeight) + stretchPx
 
     Rectangle {     // neo: its hard shadow (a child would be clipped)
-        visible: Theme.neo && capsule.visible
+        visible: Theme.hard && capsule.visible
         opacity: capsule.opacity
         x: capsule.x + off; y: capsule.y + off
         readonly property real off: root.mix(4, 6)
         width: capsule.width; height: capsule.height
-        color: Theme.ink
+        color: Theme.sd(Theme.sShadow, Theme.ink)
         transform: Scale {
             origin.x: capsule.width / 2
             xScale: 0.35 + 0.65 * root.showK
@@ -429,13 +450,15 @@ PanelWindow {
         width: Math.max(20, root.eR - root.eL)
         height: Math.max(20, root.eB - root.eT)
         radius: Theme.r(root.mix(root.base(root.compactH / 2, 34), 40))
-        // closed, the colour of the bar's pills; black as it opens; neo: white
-        readonly property real dark: Math.max(0, Math.min(1, Math.max(root.p, root.m) * 2))
-        color: !Theme.neo ? Qt.rgba(Theme.barPill.r * (1 - dark), Theme.barPill.g * (1 - dark), Theme.barPill.b * (1 - dark), 1) : root.expanded ? Theme.qsPanel : Theme.islandBack
+        // "negro": the tone of the quick settings; the others, closed, the colour of the
+        // bar's pills and black as it opens; neo: white
+        readonly property real dark: Theme.side ? 0 : Math.max(0, Math.min(1, Math.max(root.p, root.m) * 2))
+        color: Theme.name === "negro" ? Theme.frost : !Theme.neo ? Qt.rgba(Theme.barPill.r * (1 - dark), Theme.barPill.g * (1 - dark), Theme.barPill.b * (1 - dark), 1) : root.expanded ? Theme.qsPanel : Theme.islandBack
         Behavior on color { enabled: Theme.neo; ColorAnimation { duration: 180 } }
-        border { width: Theme.hue(1, Theme.line(0)); color: Theme.hue(Qt.rgba(1, 1, 1, 0.3 * root.p), Theme.ink) }
+        border { width: Theme.name === "negro" ? 1 : Theme.hue(1, Theme.line(0)); color: Theme.name === "negro" ? Theme.hair : Theme.hue(Qt.rgba(1, 1, 1, 0.3 * root.p), Theme.ink) }
         visible: opacity > 0        // also with an app fullscreen (user request)
-        opacity: root.expanded || root.locked ? 1 : Math.min(1, root.showK * 2.5) * Status.barOpacity   // quick settings coming down
+        opacity: Math.max(root.lockK, root.bell) * (Theme.side && !root.lockLook ? Math.max(root.bell, Math.min(1, Math.max(root.p, root.m, root.pill) * 4))     // closed: only sideLine
+               : root.expanded || root.lockLook ? 1 : Math.min(1, root.showK * 2.5) * Status.barOpacity)   // quick settings coming down
         transform: Scale {
             origin.x: capsule.width / 2
             origin.y: 0               // grows down from the top edge
@@ -454,7 +477,7 @@ PanelWindow {
             onActiveTranslationChanged: if (active) root.dragMove(activeTranslation.y)
         }
 
-        // Closed: the song playing, its cover in the circle and the title
+        // Closed: the song playing, its wave in the circle and the title
         // too in the capsule.
         Row {
             x: 5 + 4 * root.shape
@@ -463,10 +486,10 @@ PanelWindow {
             opacity: Media.shown ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) : 0
             visible: opacity > 0
             Behavior on opacity { enabled: !root.expanded; NumberAnimation { duration: Theme.animNormal } }
-            CoverArt { size: 30; radius: Theme.r(15) }
+            Item { width: 30; height: 30; Spectrum { anchors.centerIn: parent; active: capsule.opacity > 0 } }
             Label {
                 opacity: Math.max(0, root.shape * 2 - 1)
-                width: Math.max(0, (root.locked ? Theme.islandWidth : Math.min(Theme.islandWidth, Theme.islandLong)) - 30 - 9 - 9 - 16)
+                width: Math.max(0, Math.min(Theme.islandWidth, Theme.islandLong) - 30 - 9 - 9 - 16)
                 anchors.verticalCenter: parent.verticalCenter
                 text: Media.title
                 textFormat: Text.PlainText
@@ -495,7 +518,7 @@ PanelWindow {
         Rectangle {
             anchors.centerIn: parent
             width: 18 + 10 * root.shape; height: 2.5; radius: height / 2
-            color: Theme.name === "negro" ? Theme.orange : Theme.fg
+            color: Theme.name === "negro" || Theme.side ? Theme.orange : Theme.fg
             opacity: !Media.shown && !Crypto.inIsland ? Math.max(0, 1 - Math.max(root.m, root.p, root.bell) * 3) : 0
             visible: opacity > 0
             Behavior on opacity { enabled: !root.expanded; NumberAnimation { duration: Theme.animNormal } }
@@ -595,6 +618,15 @@ PanelWindow {
         gap: 3 + 13 * (1 - near)
         opacity: near
         visible: opacity > 0
+    }
+
+    Rectangle {
+        id: sideLine
+        visible: Theme.side && !root.locked && !root.onBar && opacity > 0
+        opacity: Math.max(0, 1 - capsule.opacity * 2) * Status.barOpacity * Math.min(1, root.showP)
+        x: root.lineX - width / 2; y: (Theme.barHeight - height) / 2
+        width: 44; height: 4
+        color: Theme.sAccent        // as the time
     }
 
     // the calendar, out of the clock's pill

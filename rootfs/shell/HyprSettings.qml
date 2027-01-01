@@ -10,7 +10,7 @@ import QtQuick
 // every load, so it survives reloads (rotation) and restarts. "hz" is the
 // panel's refresh rate, the rest are hl.config options with dots. The looks
 // (gaps, border, decoration) are kept apart for each theme (Theme.qml): the
-// neo theme's lines begin with "neo.".
+// lines of neo and noctara begin with their name.
 Singleton {
     id: root
 
@@ -26,10 +26,14 @@ Singleton {
 
     property var values: ({})        // in use now; a colour is "aarrggbb aarrggbb 45deg"
     property var overrides: ({})     // option -> Lua text
+    readonly property string look: Theme.neo ? "neo." : Theme.side ? "noctara." : ""      // before its keys
     function isLook(k) { return /^(general\.(gaps|border|col)|decoration\.)/.test(k) }
-    function keyOf(k) { return Theme.neo && isLook(k) ? "neo." + k : k }
+    function keyOf(k) { return look !== "" && isLook(k) ? look + k : k }
     // of the theme in use: its own looks and what both share
-    function mine(key) { return key.startsWith("neo.") ? Theme.neo : !(Theme.neo && isLook(key)) }
+    function mine(key) {
+        const m = key.match(/^(neo|noctara)\./)
+        return m ? m[0] === look : !(look !== "" && isLook(key))
+    }
     readonly property bool changed: Object.keys(overrides).some(mine)
     Connections {           // the script reloads Hyprland: read it again after
         target: Theme

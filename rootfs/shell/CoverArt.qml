@@ -1,5 +1,5 @@
 // The cover of the song playing (Media.qml), cropped to a rounded square; a
-// note while there is none. Used by the island, closed and as a player.
+// note while there is none. Used by the small player and the widget.
 import Quickshell.Widgets
 import QtQuick
 

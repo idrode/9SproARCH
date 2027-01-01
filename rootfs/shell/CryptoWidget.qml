@@ -17,8 +17,8 @@ Rectangle {
     }
 
     radius: Theme.r(26)
-    color: Theme.pick("#000000", Theme.white)
-    border.width: Theme.line(0); border.color: Theme.ink
+    color: Theme.name === "negro" ? Theme.frost : Theme.pick("#000000", Theme.white)
+    border.width: Theme.name === "negro" ? 1 : Theme.line(0); border.color: Theme.name === "negro" ? Theme.hair : Theme.ink
     HardShadow { off: 5 }
 
     // ── One coin ────────────────────────────────────────────────────────

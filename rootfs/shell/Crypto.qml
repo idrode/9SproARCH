@@ -128,5 +128,5 @@ Singleton {
         const t = symbol.slice(symbol.indexOf(":") + 1).replace(/\.P$/, "")
         return { base: t.replace(/(?!^)(USDT|USDC|FDUSD)$/, ""), quote: "", kind: "", last: "—", pct: "", up: true, spark: null }
     }
-    function upColor(up) { return Theme.neo ? (up ? "#007a55" : Theme.magentaText) : (up ? "#00ffb7" : "#ff6b6b") }
+    function upColor(up) { return Theme.side ? (up ? Theme.sAccent : Theme.sError) : Theme.neo ? (up ? "#007a55" : Theme.neoOrangeText) : (up ? "#00ffb7" : "#ff6b6b") }
 }

@@ -53,7 +53,7 @@ Item {
         Column {
             anchors { left: face.right; leftMargin: 12; right: keys.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             spacing: 1
-            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: Theme.hue(20, 22); weight: Theme.hue(Font.Normal, Font.Medium); letterSpacing: Theme.hue(1, 0) }
+            Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: Theme.hue(20, 22); weight: Theme.hue(Font.Normal, Font.Medium); letterSpacing: Theme.thin ? 1 : 0 }
                     text: page.r ? page.r.name : GitHub.user ? GitHub.user.name : "GitHub" }
             Label { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; font { pixelSize: 13; weight: Font.Normal } color: Theme.qsMuted
                     text: page.r ? page.r.nameWithOwner.split("/")[0] + (page.r.isPrivate ? "  ·  privado" : "  ·  público")
@@ -294,7 +294,7 @@ Item {
     }
 
     // ── Pieces ──────────────────────────────────────────────────────────
-    component Head: Label { leftPadding: 6; topPadding: 6; font { pixelSize: Theme.hue(12, 14); capitalization: Theme.hue(Font.AllUppercase, Font.MixedCase); letterSpacing: Theme.hue(2, 0) } color: Theme.qsMintText }
+    component Head: Label { leftPadding: 6; topPadding: 6; font { pixelSize: Theme.hue(12, 14); capitalization: Theme.thin ? Font.AllUppercase : Font.MixedCase; letterSpacing: Theme.thin ? 2 : 0 } color: Theme.qsMintText }
     component Thick: Text {         // as in Badge.qml
         renderType: Text.NativeRendering
         font { family: Theme.icons; variableAxes: ({ "FILL": Theme.hue(0, 1), "wght": Theme.hue(300, 700), "opsz": 24 }) }

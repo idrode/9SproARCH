@@ -180,7 +180,7 @@ window { background: #ffffff; color: #000000; }
 .hint-arrow, .alarm label.alarm-time, .call label.call-hint { color: #000000; }
 .subtitle, .call label.call-app { color: rgba(0, 0, 0, 0.75); }
 .secret, .link { color: #000000; }
-.subtitle.error { color: #b000b0; }
+.subtitle.error { color: #b34700; }
 .hint-text, .date, .sb, .sb-text, .sb-small { color: #000000; }
 .lock .pad button, .kbd button, .sos, .card button {
   border-radius: 0; border: 3px solid #000000; background: #ffffff; color: #000000;
@@ -221,6 +221,16 @@ fn neo_theme() -> bool {
 fn show_session_below(on: bool) {
     let _ = std::process::Command::new("hyprctl")
         .args(["eval", &format!("hl.config({{ misc = {{ session_lock_xray = {on} }} }})")])
+        .env_remove("LD_PRELOAD")
+        .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+/// Tells the phone shell that the lock is going, so its island is already a
+/// circle between the bar's pills when the session shows (Island.qml).
+fn island_leaving() {
+    let _ = std::process::Command::new("qs")
+        .args(["ipc", "call", "island", "leaving"])
         .env_remove("LD_PRELOAD")
         .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
         .spawn();
@@ -1379,6 +1389,7 @@ impl Greeter {
         }
         self.busy.set(true); // no more typing
         if self.ctx.lock.borrow().is_some() {
+            island_leaving();
             show_session_below(true);
         }
         self.hold_live(true);

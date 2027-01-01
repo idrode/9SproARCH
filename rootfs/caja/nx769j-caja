@@ -1,0 +1,36 @@
+#!/bin/sh
+# nx769j-caja: the kernel log of the seconds after each wake-up, safe on disk.
+#
+# Since 27 Dec the phone wakes up, runs the sleep hooks and resets some seconds
+# later, before anything reaches the disk (nx769j-sleep.log keeps a hole the
+# size of its "post" line). So: after each wake-up, once a second for 30 s, the
+# end of the kernel log is written with fsync, one file per boot.
+#
+# nx769j-caja run      what the sleep hook starts (as a transient unit)
+# nx769j-caja last     the file of the boot before this one
+DIR=${DIR:-/var/log/nx769j-caja}
+ID=$(cat /proc/sys/kernel/random/boot_id)
+case $1 in
+run)
+	mkdir -p "$DIR"
+	f=$DIR/$ID.log
+	old=
+	i=0
+	while [ $i -lt "${SECS:-30}" ]; do
+		new=$(dmesg | tail -n 300)
+		if [ "$new" != "$old" ] || [ $((i % 5)) = 0 ]; then
+			# never truncate the good copy: write aside, then rename
+			{ echo "== $(date '+%F %T') up=$(cut -d' ' -f1 /proc/uptime) second $i after waking"; echo "$new"; } >"$f.new"
+			sync "$f.new" && mv "$f.new" "$f" && sync "$DIR"
+			old=$new
+		fi
+		i=$((i + 1))
+		sleep 1
+	done
+	ls -t "$DIR"/*.log | tail -n +11 | while read -r o; do rm -f "$o"; done ;;
+last)
+	f=$(ls -t "$DIR"/*.log 2>/dev/null | grep -v "$ID" | head -n 1)
+	[ -n "$f" ] || { echo "nothing yet"; exit 1; }
+	head -n 1 "$f"; tail -n "${2:-60}" "$f" ;;
+*) echo "usage: nx769j-caja run | last [LINES]" >&2; exit 2 ;;
+esac

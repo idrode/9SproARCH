@@ -1,0 +1,13 @@
+# /etc/systemd/system/. Loads the suspend trace (rootfs/rastro), late, so that a
+# fault in it never keeps the phone from starting.
+[Unit]
+Description=Trace of suspend in the PMIC, and PCIe resume guard
+After=multi-user.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/nx769j-rastro load
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target

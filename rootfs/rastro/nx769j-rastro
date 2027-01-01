@@ -1,0 +1,48 @@
+#!/bin/sh
+# nx769j-rastro load        loads the module and notes what the boot before left
+# nx769j-rastro name HASH   which devices have that hash (4 hex digits)
+# nx769j-rastro last        the last notes
+#
+# Run by nx769j-rastro.service. If the phone dies twice in the minute after
+# loading the module, it is not loaded any more: remove $STATE/fails to retry.
+KO=/usr/local/lib/nx769j-rastro/nx769j-rastro.ko
+STATE=/var/lib/nx769j-rastro
+LOG=/var/log/nx769j-rastro.log
+
+# The module's hash: 16 bits, h = h * 33 + c, from 5381.
+names() {
+	find /sys/devices -name uevent 2>/dev/null | awk -v want="$1" -F/ '
+	BEGIN { for (i = 32; i < 127; i++) ord[sprintf("%c", i)] = i }
+	{
+		n = $(NF - 1); h = 5381
+		for (i = 1; i <= length(n); i++) h = (h * 33 + ord[substr(n, i, 1)]) % 65536
+		if (sprintf("%04x", h) == want && !seen[n]++) printf "%s ", n
+	}'
+}
+
+case $1 in
+load)
+	grep -q '^nx769j_rastro ' /proc/modules && { echo "already loaded"; exit 0; }
+	[ "$(modinfo -F vermagic "$KO" | cut -d' ' -f1)" = "$(uname -r)" ] || { echo "built for another kernel: not loaded"; exit 1; }
+	mkdir -p "$STATE"
+	n=$(cat "$STATE/fails" 2>/dev/null || echo 0)
+	[ "$n" -ge 2 ] && { echo "the phone died twice after loading it: not loaded"; exit 1; }
+	echo $((n + 1)) >"$STATE/fails"
+	sync
+	insmod "$KO" || { echo "$n" >"$STATE/fails"; exit 1; }
+	sleep 1 # the journal takes a moment
+	said=$(journalctl -b -k --no-pager -o cat | grep '^nx769j-rastro: \(left\|it was\)' | tail -2)
+	{
+		echo "== $(date '+%F %T') rtc=$(cat /sys/class/rtc/rtc0/since_epoch) boot=$(cat /proc/sys/kernel/random/boot_id)"
+		echo "$said"
+		h=$(echo "$said" | sed -n 's/.*; device \([0-9a-f]\{4\}\),.*/\1/p')
+		[ -n "$h" ] && [ "$h" != 0000 ] && echo "device $h: $(names "$h")"
+		i=$(echo "$said" | sed -n 's/.*; interrupt \([0-9a-f]\{4\}\),.*/\1/p')
+		[ -n "$i" ] && echo "interrupt $((0x$i)): $(grep "^ *$((0x$i)):" /proc/interrupts | sed 's/.*  //')"
+	} >>"$LOG"
+	sleep 60
+	rm -f "$STATE/fails" ;;
+name) names "$2"; echo ;;
+last) tail -n "${2:-12}" "$LOG" ;;
+*) echo "usage: nx769j-rastro load | name HASH | last [LINES]" >&2; exit 2 ;;
+esac

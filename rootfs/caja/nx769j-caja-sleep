@@ -1,0 +1,7 @@
+#!/bin/sh
+# systemd-sleep hook: see nx769j-caja. If it still runs from the last wake-up,
+# it is started again, so the 30 s count from this one.
+[ "$1" = post ] || exit 0
+systemctl stop nx769j-caja.service 2>/dev/null
+systemd-run --quiet --no-block --collect --unit=nx769j-caja /usr/local/bin/nx769j-caja run
+exit 0

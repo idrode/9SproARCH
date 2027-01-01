@@ -35,6 +35,126 @@ Every new file gets a row in `rootfs/README.md` (destination and purpose,
 EN / ES). Notable progress goes to `docs/PROGRESS.md` (EN and ES lines) and,
 if it changes the status table, to `README.md` and `README.es.md`.
 
+### 2027-01-01 (21:15): the reset after waking, caught: the modem crashes and its restart takes the phone down (on the phone)
+
+- `rootfs/rastro/` and the short wakes (18:55 entry) are installed since 19:12; `rootfs/caja/` (new: the kernel log on disk, with fsync, each second for 30 s after waking) since about 20:45.
+- Reset at 20:55, on unlocking. Last lines: modem `fatal error received: lte_rrc_llc.c:7712 … DS_3GPP_BEARER_SWITCH_COMPLETE_IND not rcvd from DS in 2600ms`, `recovering modem`, `ipa: received modem starting event`, then nothing. Wi-Fi had come back well: not PCIe. One case recorded; that the 12 before are the same is not proven.
+- Main suspect, not tested: our IPA uses SM8550's `ipa_data_v5_5`, without `modem_halt_channels` (only Kaanapali has it).
+- Steps, the OnePlus 12R's sleep work and what is left of nx769j-push: **`docs/PENDIENTE.md`**.
+
+### 2027-01-01 (18:55): resets asleep and battery: a trace, a guard, short wakes; NOT INSTALLED yet (on the phone)
+
+- **Resets**: 25 since 9 Dec, all in s2idle: 13 in ~3,400 suspends with the Wi-Fi chip off (0.38 %), 10 in ~6,350 with Wi-Fi up (0.16 %). Cause not proven. Two candidates, both fixed upstream in `perpetua/v7.4`: (1) PCIe: no link on resume turns the controller off and the PCI core then reads it (20a2d2b2e3, from PR #398); (2) RPMh: a wait without limit for the power controller (`rpmh-rsc.c:665`; e26380a87d + ff3f8d782f, PR #401; seen by them on an Edge 70 and a OnePlus 12R after a sleep). (1) alone does not explain why 6 of the last 9 came at an RTC alarm after minutes without the usual wakes.
+- **`rootfs/rastro/`** (new, `sudo sh ~/rastro.sh`; `quitar` removes it): module that writes in 6 bytes of the PMIC (stock's `alarm-log`, 0x7176, unused here) which device callback was running and when, read back at the next boot into `/var/log/nx769j-rastro.log`; notes which interrupt ends each sleep; and does (1) without a new kernel (`guard=1`). Built with W=1, all its symbols are exported by the running kernel, the name decoder checked. **Never loaded yet.** Not loaded after two deaths within a minute of loading it.
+- **Wakes every ~51 s**: WhatsApp's server sends one small packet over a connection that is alive (8 disconnections in 1,485 suspends), most likely its `urn:xmpp:ping`. Wasap then threw that connection away and made another, and the phone stayed awake 18 s. Now (`~/src/wasap/src/nap.rs`, branch `push`) it keeps it and, if nothing else came, marks `$XDG_RUNTIME_DIR/nx769j-nap`; `nx769j-autosleep` then suspends at once. Any other wake keeps the 15 s. Checked: unit tests, autosleep with stand-in commands. Not checked: a real sleep. Install: `sh ~/siesta.sh` (`quitar` undoes it).
+- **For the laptop**: `kernel/patches/0036` = (1); applies after 0035. (2) does not apply to our 7.3 base: better to move to `perpetua/v7.4`, which also has the WCN7850 sleep work tested on the OnePlus 12R. For XO (`aosd` is still 0) see 310c92f882, the 12R's "full SoC power collapse": BCM sleep votes, GDSCs, regulators in AUTO. SM8650 needs its own version of it. Also `CONFIG_PM_DEBUG=y`.
+
+### 2027-01-01 (15:50): `negro`: cards, bar, dock, folders and icon tiles in kitty's background (on the phone)
+
+- User request: `slab`, `slabTop`, `frost`, `iconTop`, `iconLow` (`Theme.qml`) are all `#1c1e26` (kitty's `dark-theme.auto.conf`), each with the opacity it had. The white veils of buttons and rows (`#24ffffff`) stay. A folder with an icon over it: the same colour, lighter (`Home.qml`).
+- Checked with grim: bar pills, quick settings. Not looked at: home, dock, folders. Backup `~/.config/quickshell/.bak-kitty-2027-01-01/`.
+
+### 2027-01-01 (15:45): `negro`: icons and folders in the quick settings' greys (on the phone)
+
+- User request. Folders (tile, the one carried, the open card) in `Theme.frost` with the cards' hairline; the tiles of glyph icons in the grey of its buttons (`Theme.iconTop` / `iconLow`), lighter than the dock.
+- `icons/negro/`: our own icons without their background (Teléfono and Mensajes in white), used by `AppIcon.qml` only in this theme; change them too when an icon changes. Android icons, Wasap, RMTube, Discord keep their own.
+- Checked with grim: home, dock, an open folder. Widgets (`CryptoWidget.qml`, `MusicWidget.qml`) in `Theme.frost` too. Not checked: dragging. Backups `~/.config/quickshell/.bak-iconos-2027-01-01/`.
+
+### 2027-01-01 (15:30): `negro`: the seconds rule is now the brightness; one tone for bar, island, dock and volume (on the phone)
+
+- User request. `BrightnessRule.qml` replaces `SecondsRule.qml`: same 60 marks, filled up to the brightness; a sideways slide on it moves it with the finger, a tap does nothing. The hidden slide along the card's lower side stays.
+- `Theme.frost` (#2e2e31): the quick settings' card as measured with grim over the darkened screen. Dock, volume bar, island (also open), the clock and icons pills (`barPill`, so the back / forward shape too) and the calendar use it, with the cards' hairline. Solid: translucent, the icons showed through even blurred, so the layer rule `nx769j-dock-blur` is gone.
+- The gesture pill at the bottom (`Gestures.qml`) too, without its edge: over a black app it is hardly seen.
+- Checked with grim. Not checked: a real finger on the bar. Backups `~/.config/quickshell/.bak-tono-2027-01-01/`, `nx769j.lua.bak-2027-01-01-tono`.
+
+### 2027-01-01 (12:40): `negro` iPad-like: frosted cards, filled buttons, iOS lists (on the phone)
+
+- User request ("toques iPad con iOS 27", above all the menus of the quick settings: settings, volume). No refraction nor waves: the liquid glass was turned down on 2026-12-29.
+- `Theme.qml`: `pad` (negro with the quick settings or the island open) and `thin` (the thin-line drawing, now noctara only); `mango` is still both. `slab` translucent cards, `slabTop` nearly opaque for what opens over them. `hue("transparent", …)` gives a filled button.
+- Quick settings: solid icons, pills on and off, heavier clock, date in lower case; a soft white ring instead of the orange corners (`Corners.qml` off).
+- `SettingsPanel.qml`: groups in one block with a hairline between rows (`ruleAt`), iOS switches and sliders, large titles. Wi-Fi, Bluetooth, Tailscale: same titles and switches. Volume: plain capsules.
+- `Dock.qml`: frosted plate, blurred by the layer rule `nx769j-dock-blur` in `nx769j.lua`.
+- Checked with grim; noctara's sound page looks as before. Not checked: a finger, neo and tarjeta, on its side, the cost of the dock's blur. Backups `~/.config/quickshell/.bak-lineas-2027-01-01/`, `nx769j.lua.bak-2027-01-01-ipad`.
+
+### 2027-01-01 (11:50): neo's magenta details in orange (on the phone)
+
+- User request. `Theme.qml`: `magenta` / `magentaText` are now `neoOrange` #ff7a00 and `neoOrangeText` #b34700 (to be read on white); the middle CPU / memory line is #6a2a00. Older entries that say magenta in neo mean these.
+- kitty `neo.conf`: errors and the magenta slots in orange too. Lock screen: the error text in `CSS_NEO` (needs building and `sudo sh ~/bloqueo.sh`).
+- Backups `*.bak-2027-01-01-naranja`.
+
+### 2027-01-01 (01:30): folding noctara's bar leaves the window in its place (on the phone)
+
+- User report: with the bar hidden, a piece of the window before was seen on the left. Hyprland's scrolling layout gives the columns the new width but keeps the tape's offset, so the active one ends 46 px off for each window before it. `SideBar.qml`, `place()`: the active window is focused again as the room changes and once it has stopped, which puts it in its place; a workspace out of sight, when it is shown.
+- Checked with `hyprctl clients`, folding and unfolding with the last and the middle window of three. Backup `SideBar.qml.bak-2027-01-01-plegar`.
+
+### 2027-01-01 (01:20): back / forward shapes in each theme's looks; neo's backgrounds less colourful (on the phone)
+
+- User request. `Gestures.qml`: the shape that comes out of the sides has the colour of the closed island (`Theme.barPill`). noctara and neo: a square slab with their line, hard shadow and an arrow that lights up once letting go does it (60 px); noctara's left one comes out of the side bar. negro and tarjeta keep the round one, with a thin line (kitty has the same background).
+- neo: quick settings and app drawer over the blurred screen, its colours turned down (`Theme.veilFade`), under white at 62 % (`Theme.veil`), instead of cyan.
+- Checked with grim, the shapes held out by hand in a temporary copy. Not checked: a real finger. Backups `*.bak-2027-01-01-bordes`.
+
+### 2027-01-01 (01:15): no strip at the bottom, only the pill; orange details in noctara (on the phone)
+
+- User request, for all the themes. `NavBar.qml` draws nothing and keeps no room (only the pinned dock's, `Theme.dockRoom`): apps and keyboard reach the bottom, and the pill of `Gestures.qml` lies over them, with a thin edge so it is seen on any colour. The lowest 18 px (`Theme.navHeight`) still belong to the gestures: an app gets no taps there.
+- `nx769j.lua`: `nx769j-gestures` has order -1, or the keyboard covers the pill. The back strips end above the keyboard while it is shown.
+- noctara: `sOrange` `#d2600a` (also what `Theme.orange` is there): pill, window in use, mark under the clock, notices' dot, the song's wave, calendar arrows.
+- Checked with grim: the three looks, keyboard, pinned dock, overview. Not checked: a real finger, on its side. Backups `*.bak-2027-01-01-raya`.
+
+### 2027-01-01 (01:10): noctara in blue, light only; the calendar out of the bar's clock (on the phone)
+
+- User request. Accents `sPrimary` `#7fb2e6` and `sAccent` `#1f5fa8` in `Theme.qml` (the bar, its panels), the same blue round the window in use (`nx769j.lua`).
+- The dark one is gone: no `sDark`, no "Aspecto" in the settings, no `theme look`; `nx769j-sidebar` says only "open" or "folded".
+- `ClockCard.qml`, `onBar`: with the bar unfolded the calendar grows to the right from its clock (`Theme.sideClockY` / `sideClockH`), level with it, and is pushed back to the left. Above the keyboard while an event is written. Folded, or on its side, it still comes from the top.
+- Checked with grim. Not checked: a real finger, the event form, on its side. kitty's `noctara.conf` still has green (not in use, see 19:50). Backups `*.bak-2027-01-01-azul`.
+
+### 2026-12-31 (20:35): noctara light or dark, hard shadows, apps up to the top (on the phone)
+
+- User request. Ajustes > Fondo y tema > Aspecto, or `qs ipc call theme look light|dark`. `Theme.sDark`; the `s*` palette has both, and `nx769j-sidebar` says "open|folded light|dark" (Hyprland reads it too, for borders and shadows).
+- `HardShadow.qml` also in noctara (`Theme.hard`): near black, green on the dark one. A transparent button of the thin-line drawing is filled there (`sFill`): its shadow would show through.
+- The bar is only on the left: the top position is gone (user request), and `SideCells.qml` with it.
+- No room is kept at the top (`Theme.barRoom`, `gaps_out.top = 0`): the apps get there, under the arrow, the line and the icons. The strip is in the overlay layer and takes touches on the arrow only; the drawer is in the top layer, so it goes under them as well, and hides the keyboard as it opens.
+- A maximized app (three fingers) has no border nor shadow, as before.
+- Not checked: calls, alarms, notices, volume and screen on its side with the new shadows. Backups `*.bak-2026-12-31-oscuro`.
+
+### 2026-12-31 (20:25): less memory for the shell (on the phone)
+
+- `qs` used some 780 MB of its own and 700-760 MB of graphics after a day of edits. Not the theme: every reload leaves memory behind (a restart gives it back), and half of its own was huge pages (`AnonHugePages` 405 MB).
+- The quick settings and the drawer have no window while closed (10 s after closing); the bar's pull zone is now in `Gestures.qml`. Graphics memory 649 -> 482 MB in the same process.
+- `nx769j.lua` starts `qs` with `MALLOC_CONF` (Arch builds it with jemalloc). Measured after restarting it (20:32): own memory 788 -> 330 MB and huge pages 338 -> 10 MB, graphics 515 -> 487 MB, once everything had been opened; the system from 5634 to 4838 MB. How much is the restart and how much the options was not told apart.
+- Backups `*.bak-2026-12-31-ram`.
+
+### 2026-12-31 (20:15): each button of noctara's bar opens only its panel (on the phone)
+
+- User request. `QuickPanelCard.openAlone(what, spot, page)`: Wi-Fi, Bluetooth, Tailscale, settings (mobile data and Tor go to "Red e internet", the battery to its page) or the power menu, beside the bar, without clock, buttons nor blur. `solo` says which; the bar stays in reach (the mask leaves it out): another button changes panel, the same one closes it. Pulling down still opens the whole quick settings.
+- (20:20) Each panel grows out of its icon: `soloSpot` is the edge of the bar beside (or under) it, `soloTop()` keeps the lower side of the panel level with the icon where it fits; `topY` in the Wi-Fi, Bluetooth and Tailscale panels is the highest they may go. The icon stays lit while its panel is open. Backups `*.bak-2026-12-31-icono`.
+- `soloChanging`: between one panel and the next none is shown, and that must not end the alone mode.
+- The wallpaper button is gone from the bar (they are a page of the island's card). The line in the strip is `sAccent`, like the time, without border.
+- Checked with grim and `taptest`, both positions. Not tapped: Bluetooth, Tailscale, Tor, mobile data. Backups `*.bak-2026-12-31-solo`.
+
+### 2026-12-31 (19:50): noctara in light grey and green; its bar on the left or on top (on the phone)
+
+- User request. The repo it comes from has no grey and green (its colours come from the wallpaper): the palette is ours, `s*` in `Theme.qml`. `sPrimary` fills (dark ink on it), `sAccent` is for lines and texts. The theme is light: `tone()` turns round the whites and blacks that "negro" says by number, inside `hue()`, `win()` and `pick()`; a colour written by hand elsewhere needs `Theme.tone("#ffffff")`; `Theme.onWall` is a text on the wallpaper.
+- `SideBar.qml`: on the left or on top, under the strip (Ajustes > Fondo y tema > Posición de la barra; `qs ipc call theme sideAt top|left`). Position and whether it is open are kept in `~/.local/state/nx769j-sidebar`. Each workspace shows the icons of its apps (tap: that window; on the number shown: the overview).
+- The island's line: in the top strip, or in the bar when it is unfolded on the left (pulled to the right). It is the same island: capsule, then the card (system, notices, GitHub, wallpapers). Tests: `qs ipc call island pull <px>`, `drop`.
+- kitty does not follow this theme nor neo: `dark-theme.auto.conf` wins over `nx769j-theme.conf`. Not touched.
+- Checked with grim and `taptest`. Not checked: a real finger, on its side, folders open. Backups `*.bak-2026-12-31-gris`.
+
+### 2026-12-31 (19:00): a fourth theme, "noctara", with a bar on the left (on the phone)
+
+- User request, after github.com/deadduck-09/Noctara-Dots (GPL-3.0; its look, kitty colours and wallpaper, none of its shell code). Chosen in Ajustes > Fondo y tema, or `qs ipc call theme set noctara`.
+- `Theme.side`: palette `s*`, `sd(noctara, other)`; `flat` (neo or noctara) = square corners, also `r()`; `pick()` turns the blacks and greys of "negro" into its own (`tones`). The quick settings draw with the thin lines of "negro" (`mango`), in lilac.
+- New `SideBar.qml`: apps, workspaces, clock (calendar), song, notices, network, battery, settings, power. Folded until the arrow at the top left is tapped (`StatusBar.qml`, 36 px strip; `Theme.sideOpen`, test: `qs ipc call theme side`); it reserves its room (`sideW`), and the home screen, the cards and the back edge move beside it. Two fingers up hide it too.
+- The island has no circle here (only on the lock screen, now square): it opens from the bar. Quick settings: pulled from the top strip, right of the arrow.
+- Hyprland: square windows, gaps 6 / 3, 2 px lilac line. Looks changed in the settings are kept as `noctara.*` in `nx769j-hypr.conf`. Own wallpaper file `nx769j-wallpaper-noctara`.
+- Checked with grim and `taptest`; negro and neo look as before. Not done: keyboard, lock screen and Fondos app (they treat it as "negro"), on its side, the pixel font. Backups `*.bak-2026-12-31-noctara`.
+
+### 2026-12-31 (18:10): the island is a circle when the lock screen goes (on the phone)
+
+- User report: coming from the lock screen the island was over the two pills. It is a capsule there, and the shell only noticed the unlock by asking `hyprctl locked` every second.
+- `Island.qml`: over the lock screen it is now the same circle in the same place as in the session (user request), so unlocking moves nothing. Pulled there it opens the notices, but never stays a capsule (`stays`, also cleared on locking).
+- `nx769j-greeter` also calls `qs ipc call island leaving` as it starts to blur: only matters with the bar hidden (`lockLook`: the circle goes with the fade, not up to 1 s later). Built, not installed: `sudo sh ~/bloqueo.sh` (optional).
+- Checked with grim, also on the real lock screen (circle in its place); the moment of unlocking not captured. Backups `*.bak-2026-12-31-desbloqueo`, `Island.qml.bak-2026-12-31-circulo`.
+
 ### 2026-12-31 (17:25): clock, island and icons in the middle of the screen (on the phone)
 
 - User request. The three are centred together; the island grows to both sides of a still point (`Theme.islandMid`) and pushes the clock to the left and the icons to the right, up to the windows' distance from the edges, also when it opens into the card. `StatusBar.qml` places them from the island's edges as drawn (`Theme.islandStart` / `islandEnd`). Replaces the places of the 17:05 entry.
@@ -283,6 +403,12 @@ if it changes the status table, to `README.md` and `README.es.md`.
 ## Change log
 
 Newest first. What changed, where, and why: what the laptop needs to know.
+
+### 2026-12-31: a tap that drifts also brings the keyboard (on the phone)
+
+- User report: in Traductor the keyboard did not open on touching the text. The app was right (the field was in use); `PhoneTouch.cpp` only took as a tap a finger that moved up to 10 px in under 450 ms, while Qt accepts more, so wvkbd was never told.
+- Now, in every app: up to 16 px is a tap (`TAP_PX`); up to 28 px (`TAP_FIELD_PX`), or a slow one, only if that touch put a text field in use, so scrolling does not open it. A second finger or going further and back does not count (`noTap`).
+- Back to the previous one: `PhoneTouch.cpp.bak-2026-12-31-tapslop` and `scrolloverview.so.bak-2026-12-31-tapslop` in `~/src/hyprland-scroll-overview`.
 
 ### 2026-12-29: Discord (Legcord) and Reddit (on the phone, from the laptop)
 

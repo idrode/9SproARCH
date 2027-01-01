@@ -20,7 +20,13 @@
 # ticks means the phone has just woken: the wait starts again, so every
 # wake gets the whole GRACE. Started by Hyprland (nx769j.lua), next to
 # hypridle.
+#
+# Unless the app that caused the wake says it was for nothing: Wasap answers
+# the question WhatsApp's server asks every ~45 s and writes the time in
+# $XDG_RUNTIME_DIR/nx769j-nap. Then it suspends at once, instead of staying
+# awake 18 s out of every 51 (1 Jan). Any other wake keeps the whole GRACE.
 GRACE=${GRACE:-30}
+NAP=${NAP:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/nx769j-nap}
 USB=/sys/class/power_supply/qcom-battmgr-usb/online
 
 screen_on() { hyprctl -j monitors | grep -q '"dpmsStatus": *true'; }
@@ -29,17 +35,44 @@ inhibited() {
 	systemd-inhibit --list --what=sleep --mode=block --no-legend 2>/dev/null | grep -q .
 }
 
+# Up to 5 s, less if an app says the wake was for nothing since the last round
+# (the apps are frozen asleep: a mark from after it is from after the wake).
+# Only if the screen was off in the last round.
+pause() {
+	nap=
+	for _ in 1 2 3 4 5; do
+		sleep 1
+		[ -n "$off" ] && [ -r "$NAP" ] || continue
+		read -r t <"$NAP"
+		if [ "${t:-0}" -gt "$last" ]; then
+			nap=1
+			rm -f "$NAP"
+			break
+		fi
+	done
+	return 0
+}
+
 last=$(date +%s)
 since=
-while sleep 5; do
+off=
+while pause; do
 	now=$(date +%s)
 	[ $((now - last)) -gt 15 ] && since=
 	last=$now
 	if screen_on || plugged || inhibited; then
 		since=
+		off=
 		continue
 	fi
+	off=1
 	[ -z "$since" ] && since=$now
+	if [ -n "$nap" ]; then
+		since=
+		logger -t nx769j-autosleep "nothing new: suspending again"
+		systemctl suspend
+		continue
+	fi
 	if [ $((now - since)) -ge "$GRACE" ]; then
 		since=
 		logger -t nx769j-autosleep "screen off ${GRACE}s after wakeup: suspending again"

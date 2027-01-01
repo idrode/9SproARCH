@@ -1,0 +1,16 @@
+# ~/.config/systemd/user/. One push connection for all the Linux apps
+# (rust/nx769j-push). With no app registered it connects to nothing.
+[Unit]
+Description=Push channel for the phone's Linux apps
+Before=nx769j-wasap.service
+
+[Service]
+Type=dbus
+BusName=org.nx769j.Push
+ExecStart=%h/.local/bin/nx769j-push
+Restart=always
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target
